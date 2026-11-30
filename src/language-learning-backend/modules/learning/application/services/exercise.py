@@ -2,7 +2,7 @@ from uuid import UUID, uuid4
 
 from ...domain.entities import Exercise, Media
 from ...domain.exceptions import ExerciseNotFoundError, LessonNotFoundError
-from ...domain.repositories import ExerciseRepository, LessonRepository
+from ..repositories import ExerciseRepository, LessonRepository
 from ...domain.value_objects import Difficulty, ExerciseType, MediaType
 from ..commands import (
     CreateExerciseCommand,

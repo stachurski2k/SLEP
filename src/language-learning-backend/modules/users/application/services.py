@@ -8,7 +8,7 @@ from ..domain.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
 )
-from ..domain.repositories import UserRepository
+from .repositories import UserRepository
 from ..domain.value_objects import Email, Theme, UserRole
 from .commands import (
     CreateUserCommand,

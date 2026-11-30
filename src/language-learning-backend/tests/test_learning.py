@@ -9,7 +9,7 @@ from modules.learning.domain.exceptions import (
     LessonNotFoundError,
     UnitNotFoundError,
 )
-from modules.learning.domain.repositories import (
+from modules.learning.application.repositories import (
     ExerciseRepository,
     LessonRepository,
     UnitRepository,

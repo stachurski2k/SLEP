@@ -10,7 +10,7 @@ from ..domain.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
 )
-from ..domain.repositories import (
+from .repositories import (
     ExternalIdentityRepository,
     RefreshTokenRepository,
     UserCredentialsRepository,

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..domain.entities import Exercise, Lesson, Unit
-from ..domain.repositories import (
+from ..application.repositories import (
     ExerciseRepository,
     LessonRepository,
     UnitRepository,

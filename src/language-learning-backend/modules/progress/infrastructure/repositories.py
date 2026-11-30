@@ -4,7 +4,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.entities import LessonProgress, UserProgress
-from ..domain.repositories import LessonProgressRepository, UserProgressRepository
+from ..application.repositories import LessonProgressRepository, UserProgressRepository
 from .mappers import ProgressMapper
 from .models import LessonProgressModel, UserProgressModel
 

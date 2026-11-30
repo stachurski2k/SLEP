@@ -8,14 +8,14 @@ from modules.auth.presentation.dependencies import get_current_user_id
 from modules.progress.application.commands import CompleteLessonCommand
 from modules.progress.application.services import ProgressApplicationServiceImpl
 from modules.progress.domain.entities import LessonProgress, UserProgress
-from modules.progress.domain.repositories import (
+from modules.progress.application.repositories import (
     LessonProgressRepository,
     UserProgressRepository,
 )
 from modules.statistics.application.commands import RecordActivityCommand
+from modules.statistics.application.repositories import DailyActivityRepository
 from modules.statistics.application.services import StatisticsApplicationServiceImpl
 from modules.statistics.domain.entities import DailyActivity
-from modules.statistics.domain.repositories import DailyActivityRepository
 from modules.statistics.presentation.dependencies import get_statistics_service
 
 

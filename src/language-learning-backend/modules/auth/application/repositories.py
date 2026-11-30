@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from .entities import ExternalIdentity, RefreshToken, UserCredentials
+from ..domain.entities import ExternalIdentity, RefreshToken, UserCredentials
 
 
 class UserCredentialsRepository(ABC):

@@ -1,13 +1,14 @@
-from uuid import UUID
 from abc import ABC, abstractmethod
 from typing import List
+from uuid import UUID
 
-from .value_objects import Email
-from .entities import User
+from ..domain.entities import User
+from ..domain.value_objects import Email
+
 
 class UserRepository(ABC):
     """
-    Repository port for User agregate (domain collection)
+    Repository port for User aggregate (domain collection)
     """
 
     @abstractmethod
@@ -21,7 +22,7 @@ class UserRepository(ABC):
     @abstractmethod
     async def get_by_email(self, email: Email) -> User | None:
         ...
-    
+
     @abstractmethod
     async def get_by_username(self, username: str) -> User | None:
         ...
@@ -29,7 +30,7 @@ class UserRepository(ABC):
     @abstractmethod
     async def save(self, user: User) -> None:
         ...
-    
+
     @abstractmethod
     async def delete(self, user: User) -> None:
         ...

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from .entities import Exercise, Lesson, Unit
+from ..domain.entities import Exercise, Lesson, Unit
 
 
 class UnitRepository(ABC):

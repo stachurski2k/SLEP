@@ -2,7 +2,7 @@ from uuid import UUID, uuid4
 
 from ...domain.entities import Unit
 from ...domain.exceptions import UnitNotFoundError
-from ...domain.repositories import UnitRepository
+from ..repositories import UnitRepository
 from ..commands import CreateUnitCommand, UpdateUnitCommand
 from ..interfaces import UnitApplicationService
 
