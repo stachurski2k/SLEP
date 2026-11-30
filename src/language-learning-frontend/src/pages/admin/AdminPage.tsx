@@ -474,11 +474,8 @@ export default function AdminPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
-            Admin Panel · Course Management
+            Admin Panel
           </h2>
-          <p className="mt-1 mb-0 text-sm text-[#a8b0c3]">
-            Create and configure units, lessons, and interactive exercises based on model gestures.
-          </p>
         </div>
 
         {/* Poses status indicator badge */}
@@ -515,13 +512,6 @@ export default function AdminPage() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleOpenCreateUnit}
-            className={`${primaryButtonClass} !min-h-10 text-sm`}
-          >
-            + New Unit
-          </button>
         </div>
       </div>
 
@@ -538,70 +528,76 @@ export default function AdminPage() {
               <h3 className="m-0 text-base font-semibold text-white">
                 1. Units ({units.length})
               </h3>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {units.map((unit) => {
+                const isSelected = unit.id === activeUnitId
+                return (
+                  <div
+                    key={unit.id}
+                    onClick={() => void handleSelectUnit(unit.id)}
+                    className={`group flex cursor-pointer items-center justify-between rounded-xl border p-3.5 transition-colors ${
+                      isSelected
+                        ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-white'
+                        : 'border-slate-400/15 bg-[#0a0f18]/80 text-[#a8b0c3] hover:border-slate-400/30 hover:bg-white/5'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <span className="text-[0.7rem] font-bold tracking-wider text-emerald-400 uppercase">
+                        Unit #{unit.order}
+                      </span>
+                      <h4 className="m-0 truncate text-sm font-semibold text-white">
+                        {unit.title}
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleOpenEditUnit(unit)
+                        }}
+                        className="rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+                        title="Edit unit"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleDeleteUnit(unit.id)
+                        }}
+                        className="rounded p-1 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
+                        title="Delete unit"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
               <button
                 type="button"
                 onClick={handleOpenCreateUnit}
-                className="cursor-pointer text-xs text-emerald-400 hover:underline"
+                className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-400/30 bg-[#0a0f18]/80 p-3.5 text-sm font-semibold text-[#a8b0c3] transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-emerald-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
               >
-                + Add Unit
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add unit
               </button>
             </div>
-
-            {units.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                No units found. Click &quot;+ New Unit&quot; or import demo data.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {units.map((unit) => {
-                  const isSelected = unit.id === activeUnitId
-                  return (
-                    <div
-                      key={unit.id}
-                      onClick={() => void handleSelectUnit(unit.id)}
-                      className={`group flex cursor-pointer items-center justify-between rounded-xl border p-3.5 transition-colors ${
-                        isSelected
-                          ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-white'
-                          : 'border-slate-400/15 bg-[#0a0f18]/80 text-[#a8b0c3] hover:border-slate-400/30 hover:bg-white/5'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <span className="text-[0.7rem] font-bold tracking-wider text-emerald-400 uppercase">
-                          Unit #{unit.order}
-                        </span>
-                        <h4 className="m-0 truncate text-sm font-semibold text-white">
-                          {unit.title}
-                        </h4>
-                      </div>
-                      <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleOpenEditUnit(unit)
-                          }}
-                          className="rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
-                          title="Edit unit"
-                        >
-                          ✎
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void handleDeleteUnit(unit.id)
-                          }}
-                          className="rounded p-1 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
-                          title="Delete unit"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
           </div>
 
           {/* Column 2: Lessons - 4 cols */}
@@ -610,24 +606,11 @@ export default function AdminPage() {
               <h3 className="m-0 text-base font-semibold text-white">
                 2. Lessons {activeUnit ? `in: ${activeUnit.title}` : ''} ({lessons.length})
               </h3>
-              {activeUnit && (
-                <button
-                  type="button"
-                  onClick={handleOpenCreateLesson}
-                  className="cursor-pointer text-xs text-emerald-400 hover:underline"
-                >
-                  + Add Lesson
-                </button>
-              )}
             </div>
 
             {!activeUnit ? (
               <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                Select a unit on the left to manage its lessons.
-              </div>
-            ) : lessons.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                No lessons in this unit yet. Click &quot;+ Add Lesson&quot;.
+                {units.length === 0 ? 'Create a unit first' : 'Select a unit first'}
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -712,6 +695,25 @@ export default function AdminPage() {
                     </div>
                   )
                 })}
+                <button
+                  type="button"
+                  onClick={handleOpenCreateLesson}
+                  className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-400/30 bg-[#0a0f18]/80 p-3.5 text-sm font-semibold text-[#a8b0c3] transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-emerald-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add lesson
+                </button>
               </div>
             )}
           </div>
@@ -722,25 +724,17 @@ export default function AdminPage() {
               <h3 className="m-0 text-base font-semibold text-white">
                 3. Exercises {activeLesson ? `in: ${activeLesson.title}` : ''} ({exercises.length})
               </h3>
-              {activeLesson && (
-                <button
-                  type="button"
-                  onClick={handleOpenCreateExercise}
-                  className="cursor-pointer text-xs text-emerald-400 hover:underline"
-                >
-                  + Add Exercise
-                </button>
-              )}
             </div>
 
             {!activeLesson ? (
               <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                Select a lesson to view or create gesture exercises.
-              </div>
-            ) : exercises.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                This lesson does not have any exercises yet. Click &quot;+ Add Exercise&quot; to
-                create a sign recognition task.
+                {units.length === 0
+                  ? 'Create a unit first'
+                  : !activeUnit
+                    ? 'Select a unit first'
+                    : lessons.length === 0
+                      ? 'Create a lesson first'
+                      : 'Select a lesson first'}
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
@@ -805,6 +799,25 @@ export default function AdminPage() {
                     )}
                   </div>
                 ))}
+                <button
+                  type="button"
+                  onClick={handleOpenCreateExercise}
+                  className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-[24px] border border-dashed border-slate-400/30 bg-[#0a0f18]/80 p-4 text-sm font-semibold text-[#a8b0c3] transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-emerald-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add exercise
+                </button>
               </div>
             )}
           </div>

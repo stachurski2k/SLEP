@@ -191,11 +191,6 @@ export default function LoginPage() {
         <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
           {mode === 'login' ? 'Welcome back' : 'Create your account'}
         </h2>
-        <p className="mt-2 text-sm leading-6 text-[#a8b0c3]">
-          {mode === 'login'
-            ? 'Log in to continue your sign language practice.'
-            : 'Sign up with your email to start learning sign language.'}
-        </p>
 
         <div className="mt-6 grid gap-4">
           <label className="grid gap-2 text-sm font-medium text-[#dce2ee]">

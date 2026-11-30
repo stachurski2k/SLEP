@@ -113,12 +113,7 @@ export default function StatisticsPage() {
 
   return (
     <section className="mx-auto w-full max-w-6xl py-2">
-      <div>
-        <h2 className="m-0 text-2xl font-semibold tracking-tight text-white">Statistics</h2>
-        <p className="mt-1 mb-0 text-sm text-[#a8b0c3]">
-          Weekly activity and overall learning metrics.
-        </p>
-      </div>
+      <h2 className="m-0 text-2xl font-semibold tracking-tight text-white">Statistics</h2>
 
       {isLoading ? (
         <div className="flex min-h-[280px] items-center justify-center">

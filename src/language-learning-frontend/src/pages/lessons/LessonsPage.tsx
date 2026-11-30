@@ -67,19 +67,9 @@ export default function LessonsPage() {
 
   return (
     <section className="mx-auto w-full max-w-6xl py-2">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
-            Sign Language Lessons
-          </h2>
-          <p className="mt-1 mb-0 text-sm text-[#a8b0c3]">
-            {hasDynamicContent
-              ? `${units.length} units · ${totalDynamicLessons} lessons to practice`
-              : `${staticLessons.length} lessons · ${staticLessons.reduce((total, lesson) => total + lesson.signs.length, 0)} demo signs to practice`}
-          </p>
-        </div>
-
-      </div>
+      <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
+        Sign Language Lessons
+      </h2>
 
       {/* Overall Course Progress Card */}
       {!isLoading && hasDynamicContent && (
@@ -211,29 +201,36 @@ export default function LessonsPage() {
           <div className="mb-4 rounded-xl border border-sky-400/20 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
             ℹ️ No custom units found in database. Displaying standard demo lessons.
           </div>
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {staticLessons.map((lesson) => (
               <article
                 key={lesson.id}
-                className={`${panelClass} flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6`}
+                className={`${panelClass} flex flex-col justify-between gap-4 p-5 transition hover:border-emerald-500/30`}
               >
                 <div className="min-w-0">
-                  <p className="m-0 text-sm font-medium text-[#64d7bd]">
-                    Lesson {lesson.id} · {lesson.signs.length} signs
-                  </p>
-                  <h3 className="mt-1 mb-0 text-xl font-semibold text-white">{lesson.title}</h3>
-                  <p className="mt-2 mb-0 text-sm leading-relaxed text-[#a8b0c3]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#64d7bd]">
+                      Lesson {lesson.id}
+                    </span>
+                    <span className="rounded-full bg-slate-400/10 px-2 py-0.5 text-[0.68rem] font-semibold tracking-wide text-[#a8b0c3] uppercase">
+                      {lesson.signs.length} signs
+                    </span>
+                  </div>
+                  <h3 className="mt-1.5 mb-0 text-lg font-semibold text-white">{lesson.title}</h3>
+                  <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#a8b0c3]">
                     {lesson.signs.join(' · ')}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className={`${primaryButtonClass} w-full shrink-0 sm:w-auto`}
-                  onClick={() => navigate(getLessonPath(lesson.id))}
-                  aria-label={`Start lesson ${lesson.id}: ${lesson.title}`}
-                >
-                  Start lesson
-                </button>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    className={`${primaryButtonClass} w-full text-sm`}
+                    onClick={() => navigate(getLessonPath(lesson.id))}
+                    aria-label={`Start lesson ${lesson.id}: ${lesson.title}`}
+                  >
+                    Start lesson
+                  </button>
+                </div>
               </article>
             ))}
           </div>
