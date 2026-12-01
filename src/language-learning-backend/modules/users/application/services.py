@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 from typing import List
 
+from modules.auth.domain.repositories import UserCredentialsRepository
+
 from ..domain.entities import Preferences, User, UserProfile
 from ..domain.exceptions import (
     InvalidEmailError,
@@ -12,6 +14,7 @@ from ..domain.repositories import UserRepository
 from ..domain.value_objects import Email, Theme, UserRole
 from .commands import (
     CreateUserCommand,
+    GetOrProvisionAccountCommand,
     DeleteUserCommand,
     UpdatePreferencesCommand,
     UpdateProfileCommand,
@@ -25,8 +28,47 @@ class UserApplicationServiceImpl(UserApplicationService):
     Concrete implementation of UserApplicationService orchestrating the User aggregate.
     """
 
-    def __init__(self, user_repository: UserRepository) -> None:
+    def __init__(
+        self,
+        user_repository: UserRepository,
+        credentials_repository: UserCredentialsRepository,
+    ) -> None:
         self._user_repository = user_repository
+        self._credentials_repository = credentials_repository
+
+    async def getOrProvisionAccount(self, command: GetOrProvisionAccountCommand) -> UserDTO:
+        credentials = await self._credentials_repository.get_by_id(
+            command.userId, for_update=True,
+        )
+        if credentials is None:
+            raise UserNotFoundError("Account no longer exists.")
+
+        user = await self._user_repository.get_by_id(command.userId)
+        if user is None:
+            # Preserve profiles created through the older, separate users API.
+            user = await self._user_repository.get_by_email(Email(credentials.email))
+        if user is None:
+            user = User(
+                id=command.userId,
+                email=credentials.email,
+                username=f"user_{command.userId.hex}",
+                role=UserRole(credentials.role),
+                createdAt=credentials.createdAt,
+                profile=UserProfile(
+                    displayName=credentials.email.split("@")[0][:100],
+                    country=None,
+                ),
+                preferences=Preferences(
+                    notificationsEnabled=False,
+                    theme=Theme.DARK,
+                    dailyGoal=50,
+                ),
+            )
+            await self._user_repository.save(user)
+        elif user.role != UserRole(credentials.role):
+            user.role = UserRole(credentials.role)
+            await self._user_repository.save(user)
+        return self._to_dto(user)
 
     async def createUser(self, command: CreateUserCommand) -> UserDTO:
         email_vo = Email(command.email)

@@ -1,0 +1,61 @@
+@theme inline {
+  --color-foreground: var(--app-foreground);
+  --color-muted: var(--app-muted);
+  --color-subtle: var(--app-subtle);
+  --color-soft: var(--app-soft);
+  --color-accent: var(--app-accent);
+  --color-positive: var(--app-positive);
+  --color-warning: var(--app-warning);
+  --color-danger: var(--app-danger);
+  --color-info: var(--app-info);
+  --color-surface: var(--app-surface);
+  --color-surface-alt: var(--app-surface-alt);
+  --color-surface-raised: var(--app-surface-raised);
+  --color-panel-top: var(--app-panel-top);
+  --color-panel-bottom: var(--app-panel-bottom);
+}
+
+@layer base {
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --app-foreground: #f5f7fb;
+    --app-muted: #a8b0c3;
+    --app-subtle: #738099;
+    --app-soft: #dce2ee;
+    --app-accent: #64d7bd;
+    --app-positive: #6ee7b7;
+    --app-warning: #fcd34d;
+    --app-danger: #fda4af;
+    --app-info: #7dd3fc;
+    --app-surface: #070b12;
+    --app-surface-alt: #0a0f18;
+    --app-surface-raised: #0d1420;
+    --app-panel-top: rgb(17 24 35 / 96%);
+    --app-panel-bottom: rgb(10 15 23 / 96%);
+    --app-canvas-top: #0c121c;
+    --app-canvas-bottom: #080c12;
+    --app-panel-shadow: 0 24px 60px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 3%);
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --app-foreground: #0f172a;
+    --app-muted: #475569;
+    --app-subtle: #64748b;
+    --app-soft: #334155;
+    --app-accent: #047857;
+    --app-positive: #047857;
+    --app-warning: #92400e;
+    --app-danger: #be123c;
+    --app-info: #0369a1;
+    --app-surface: #ffffff;
+    --app-surface-alt: #f8fafc;
+    --app-surface-raised: #f1f5f9;
+    --app-panel-top: rgb(255 255 255 / 98%);
+    --app-panel-bottom: rgb(248 250 252 / 98%);
+    --app-canvas-top: #f1f5f9;
+    --app-canvas-bottom: #e8eef5;
+    --app-panel-shadow: 0 16px 40px rgb(15 23 42 / 6%), inset 0 1px 0 rgb(255 255 255 / 70%);
+  }
+}

@@ -473,12 +473,9 @@ export default function AdminPage() {
       {/* Top Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
-            Admin Panel · Course Management
+          <h2 className="m-0 text-3xl font-semibold tracking-tight text-foreground">
+            Admin Panel
           </h2>
-          <p className="mt-1 mb-0 text-sm text-[#a8b0c3]">
-            Create and configure units, lessons, and interactive exercises based on model gestures.
-          </p>
         </div>
 
         {/* Poses status indicator badge */}
@@ -488,8 +485,8 @@ export default function AdminPage() {
             onClick={() => setShowPosesModal(true)}
             className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold tracking-wide transition hover:brightness-110 ${
               posesInfo.source === 'model-service'
-                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-sky-400/30 bg-sky-500/10 text-sky-300'
+                ? 'border-emerald-400/30 bg-emerald-500/10 text-positive'
+                : 'border-sky-400/30 bg-sky-500/10 text-info'
             }`}
             title="Click to view all available gestures"
           >
@@ -502,31 +499,24 @@ export default function AdminPage() {
               {posesInfo.source === 'model-service' ? 'Model Service (live)' : 'lessons.ts database'} ·{' '}
               {posesInfo.poses.length} gestures
             </span>
-            <span className="text-white/40">👁</span>
+            <span className="text-foreground/40">👁</span>
           </button>
 
           {units.length === 0 && (
             <button
               type="button"
               onClick={() => void handleSeedFromLessons()}
-              className="cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-400/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/25"
+              className="cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-400/15 px-3.5 py-2 text-xs font-semibold text-positive transition hover:bg-emerald-400/25"
             >
               ⚡ Import data from lessons.ts
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleOpenCreateUnit}
-            className={`${primaryButtonClass} !min-h-10 text-sm`}
-          >
-            + New Unit
-          </button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="mt-12 flex justify-center text-slate-400">
+        <div className="mt-12 flex justify-center text-subtle">
           Loading course structure...
         </div>
       ) : (
@@ -535,99 +525,92 @@ export default function AdminPage() {
           {/* Column 1: Units - 3 cols */}
           <div className="flex flex-col gap-3 lg:col-span-3">
             <div className="flex items-center justify-between">
-              <h3 className="m-0 text-base font-semibold text-white">
+              <h3 className="m-0 text-base font-semibold text-foreground">
                 1. Units ({units.length})
               </h3>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {units.map((unit) => {
+                const isSelected = unit.id === activeUnitId
+                return (
+                  <div
+                    key={unit.id}
+                    onClick={() => void handleSelectUnit(unit.id)}
+                    className={`group flex cursor-pointer items-center justify-between rounded-xl border p-3.5 transition-colors ${
+                      isSelected
+                        ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-foreground'
+                        : 'border-slate-400/15 bg-surface-alt/80 text-muted hover:border-slate-400/30 hover:bg-foreground/5'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <span className="text-[0.7rem] font-bold tracking-wider text-positive uppercase">
+                        Unit #{unit.order}
+                      </span>
+                      <h4 className="m-0 truncate text-sm font-semibold text-foreground">
+                        {unit.title}
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleOpenEditUnit(unit)
+                        }}
+                        className="rounded p-1 text-xs text-subtle hover:bg-foreground/10 hover:text-foreground"
+                        title="Edit unit"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleDeleteUnit(unit.id)
+                        }}
+                        className="rounded p-1 text-xs text-danger hover:bg-rose-500/20 hover:text-danger"
+                        title="Delete unit"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
               <button
                 type="button"
                 onClick={handleOpenCreateUnit}
-                className="cursor-pointer text-xs text-emerald-400 hover:underline"
+                className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-400/30 bg-surface-alt/80 p-3.5 text-sm font-semibold text-muted transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-positive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
               >
-                + Add Unit
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add unit
               </button>
             </div>
-
-            {units.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                No units found. Click &quot;+ New Unit&quot; or import demo data.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {units.map((unit) => {
-                  const isSelected = unit.id === activeUnitId
-                  return (
-                    <div
-                      key={unit.id}
-                      onClick={() => void handleSelectUnit(unit.id)}
-                      className={`group flex cursor-pointer items-center justify-between rounded-xl border p-3.5 transition-colors ${
-                        isSelected
-                          ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-white'
-                          : 'border-slate-400/15 bg-[#0a0f18]/80 text-[#a8b0c3] hover:border-slate-400/30 hover:bg-white/5'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <span className="text-[0.7rem] font-bold tracking-wider text-emerald-400 uppercase">
-                          Unit #{unit.order}
-                        </span>
-                        <h4 className="m-0 truncate text-sm font-semibold text-white">
-                          {unit.title}
-                        </h4>
-                      </div>
-                      <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleOpenEditUnit(unit)
-                          }}
-                          className="rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
-                          title="Edit unit"
-                        >
-                          ✎
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void handleDeleteUnit(unit.id)
-                          }}
-                          className="rounded p-1 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
-                          title="Delete unit"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
           </div>
 
           {/* Column 2: Lessons - 4 cols */}
           <div className="flex flex-col gap-3 lg:col-span-4">
             <div className="flex items-center justify-between">
-              <h3 className="m-0 text-base font-semibold text-white">
+              <h3 className="m-0 text-base font-semibold text-foreground">
                 2. Lessons {activeUnit ? `in: ${activeUnit.title}` : ''} ({lessons.length})
               </h3>
-              {activeUnit && (
-                <button
-                  type="button"
-                  onClick={handleOpenCreateLesson}
-                  className="cursor-pointer text-xs text-emerald-400 hover:underline"
-                >
-                  + Add Lesson
-                </button>
-              )}
             </div>
 
             {!activeUnit ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                Select a unit on the left to manage its lessons.
-              </div>
-            ) : lessons.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                No lessons in this unit yet. Click &quot;+ Add Lesson&quot;.
+              <div className={`${panelClass} p-5 text-center text-sm text-subtle`}>
+                {units.length === 0 ? 'Create a unit first' : 'Select a unit first'}
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -640,27 +623,27 @@ export default function AdminPage() {
                       onClick={() => void handleSelectLesson(lesson.id)}
                       className={`group flex cursor-pointer flex-col gap-2 rounded-xl border p-3.5 transition-colors ${
                         isSelected
-                          ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-white'
-                          : 'border-slate-400/15 bg-[#0a0f18]/80 text-[#a8b0c3] hover:border-slate-400/30 hover:bg-white/5'
+                          ? 'border-emerald-300/40 bg-[linear-gradient(135deg,rgba(61,217,179,0.15),rgba(75,123,255,0.08))] text-foreground'
+                          : 'border-slate-400/15 bg-surface-alt/80 text-muted hover:border-slate-400/30 hover:bg-foreground/5'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-[0.68rem] font-bold text-[#64d7bd] uppercase">
+                            <span className="text-[0.68rem] font-bold text-accent uppercase">
                               Lesson #{lesson.order}
                             </span>
                             <span
                               className={`rounded px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider ${
                                 isPublished
-                                  ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'
-                                  : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                                  ? 'bg-emerald-400/15 text-positive border border-emerald-400/30'
+                                  : 'bg-amber-400/15 text-warning border border-amber-400/30'
                               }`}
                             >
                               {isPublished ? 'Published' : 'Draft'}
                             </span>
                           </div>
-                          <h4 className="mt-1 mb-0 text-sm font-semibold text-white">
+                          <h4 className="mt-1 mb-0 text-sm font-semibold text-foreground">
                             {lesson.title}
                           </h4>
                         </div>
@@ -673,7 +656,7 @@ export default function AdminPage() {
                                 e.stopPropagation()
                                 void handlePublishLesson(lesson.id)
                               }}
-                              className="cursor-pointer rounded bg-emerald-500/20 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                              className="cursor-pointer rounded bg-emerald-500/20 px-2 py-0.5 text-[0.68rem] font-semibold text-positive hover:bg-emerald-500/30"
                               title="Publish lesson for all learners"
                             >
                               Publish
@@ -685,7 +668,7 @@ export default function AdminPage() {
                               e.stopPropagation()
                               handleOpenEditLesson(lesson)
                             }}
-                            className="rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+                            className="rounded p-1 text-xs text-subtle hover:bg-foreground/10 hover:text-foreground"
                             title="Edit lesson"
                           >
                             ✎
@@ -696,7 +679,7 @@ export default function AdminPage() {
                               e.stopPropagation()
                               void handleDeleteLesson(lesson.id)
                             }}
-                            className="rounded p-1 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
+                            className="rounded p-1 text-xs text-danger hover:bg-rose-500/20 hover:text-danger"
                             title="Delete lesson"
                           >
                             ✕
@@ -705,13 +688,32 @@ export default function AdminPage() {
                       </div>
 
                       {lesson.description && (
-                        <p className="m-0 text-xs text-[#738099] line-clamp-2">
+                        <p className="m-0 text-xs text-subtle line-clamp-2">
                           {lesson.description}
                         </p>
                       )}
                     </div>
                   )
                 })}
+                <button
+                  type="button"
+                  onClick={handleOpenCreateLesson}
+                  className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-400/30 bg-surface-alt/80 p-3.5 text-sm font-semibold text-muted transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-positive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add lesson
+                </button>
               </div>
             )}
           </div>
@@ -719,28 +721,20 @@ export default function AdminPage() {
           {/* Column 3: Exercises - 5 cols */}
           <div className="flex flex-col gap-3 lg:col-span-5">
             <div className="flex items-center justify-between">
-              <h3 className="m-0 text-base font-semibold text-white">
+              <h3 className="m-0 text-base font-semibold text-foreground">
                 3. Exercises {activeLesson ? `in: ${activeLesson.title}` : ''} ({exercises.length})
               </h3>
-              {activeLesson && (
-                <button
-                  type="button"
-                  onClick={handleOpenCreateExercise}
-                  className="cursor-pointer text-xs text-emerald-400 hover:underline"
-                >
-                  + Add Exercise
-                </button>
-              )}
             </div>
 
             {!activeLesson ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                Select a lesson to view or create gesture exercises.
-              </div>
-            ) : exercises.length === 0 ? (
-              <div className={`${panelClass} p-5 text-center text-sm text-[#738099]`}>
-                This lesson does not have any exercises yet. Click &quot;+ Add Exercise&quot; to
-                create a sign recognition task.
+              <div className={`${panelClass} p-5 text-center text-sm text-subtle`}>
+                {units.length === 0
+                  ? 'Create a unit first'
+                  : !activeUnit
+                    ? 'Select a unit first'
+                    : lessons.length === 0
+                      ? 'Create a lesson first'
+                      : 'Select a lesson first'}
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
@@ -751,14 +745,14 @@ export default function AdminPage() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-slate-400">#{index + 1}</span>
-                        <span className="rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold tracking-wider text-emerald-300">
+                        <span className="text-xs font-bold text-subtle">#{index + 1}</span>
+                        <span className="rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold tracking-wider text-positive">
                           SIGN: {exercise.answer}
                         </span>
-                        <span className="rounded-md border border-slate-400/20 bg-slate-400/10 px-2 py-0.5 text-[0.68rem] text-[#a8b0c3]">
+                        <span className="rounded-md border border-slate-400/20 bg-slate-400/10 px-2 py-0.5 text-[0.68rem] text-muted">
                           {exercise.difficulty}
                         </span>
-                        <span className="rounded-md border border-slate-400/20 bg-slate-400/10 px-2 py-0.5 text-[0.68rem] text-[#a8b0c3]">
+                        <span className="rounded-md border border-slate-400/20 bg-slate-400/10 px-2 py-0.5 text-[0.68rem] text-muted">
                           {exercise.points} pts
                         </span>
                       </div>
@@ -766,7 +760,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenEditExercise(exercise)}
-                          className="rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+                          className="rounded p-1 text-xs text-subtle hover:bg-foreground/10 hover:text-foreground"
                           title="Edit exercise"
                         >
                           ✎
@@ -774,7 +768,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => void handleDeleteExercise(exercise.id)}
-                          className="rounded p-1 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
+                          className="rounded p-1 text-xs text-danger hover:bg-rose-500/20 hover:text-danger"
                           title="Delete exercise"
                         >
                           ✕
@@ -782,7 +776,7 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    <p className="m-0 text-sm font-medium text-white">{exercise.content}</p>
+                    <p className="m-0 text-sm font-medium text-foreground">{exercise.content}</p>
 
                     {exercise.media && exercise.media.length > 0 && (
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -792,7 +786,7 @@ export default function AdminPage() {
                             href={m.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-700/60 bg-black/40 px-2 py-0.5 text-[0.7rem] text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-400/20 bg-surface-raised/60 px-2 py-0.5 text-[0.7rem] text-muted hover:border-emerald-500/40 hover:text-positive"
                             title={`Open media: ${m.url}`}
                           >
                             <span>{m.type === 'video' ? '🎥' : '🖼️'}</span>
@@ -805,6 +799,25 @@ export default function AdminPage() {
                     )}
                   </div>
                 ))}
+                <button
+                  type="button"
+                  onClick={handleOpenCreateExercise}
+                  className="flex min-h-[72px] w-full cursor-pointer items-center justify-center gap-2 rounded-[24px] border border-dashed border-slate-400/30 bg-surface-alt/80 p-4 text-sm font-semibold text-muted transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/5 hover:text-positive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add exercise
+                </button>
               </div>
             )}
           </div>
@@ -817,10 +830,10 @@ export default function AdminPage() {
           <div className={`${panelClass} max-h-[85vh] w-full max-w-2xl overflow-hidden p-6`}>
             <div className="flex items-center justify-between border-b border-slate-400/15 pb-4">
               <div>
-                <h3 className="m-0 text-xl font-bold text-white">Available Gestures & Poses</h3>
-                <p className="mt-1 mb-0 text-xs text-[#a8b0c3]">
+                <h3 className="m-0 text-xl font-bold text-foreground">Available Gestures & Poses</h3>
+                <p className="mt-1 mb-0 text-xs text-muted">
                   Source:{' '}
-                  <span className="font-semibold text-emerald-400">
+                  <span className="font-semibold text-positive">
                     {posesInfo.source === 'model-service'
                       ? 'Model Service API'
                       : 'Local lessons.ts definitions'}
@@ -832,14 +845,14 @@ export default function AdminPage() {
                 <button
                   type="button"
                   onClick={() => void handleRefreshPoses()}
-                  className="cursor-pointer rounded-lg border border-slate-400/20 bg-slate-400/10 px-2.5 py-1 text-xs text-slate-300 transition hover:bg-slate-400/20 hover:text-white"
+                  className="cursor-pointer rounded-lg border border-slate-400/20 bg-slate-400/10 px-2.5 py-1 text-xs text-muted transition hover:bg-slate-400/20 hover:text-foreground"
                 >
                   ↻ Refresh
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPosesModal(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                  className="rounded-lg p-1 text-subtle hover:bg-foreground/10 hover:text-foreground"
                 >
                   ✕
                 </button>
@@ -861,7 +874,7 @@ export default function AdminPage() {
                 {filteredPoses.map((pose) => (
                   <div
                     key={pose}
-                    className="flex items-center justify-between rounded-xl border border-slate-400/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white"
+                    className="flex items-center justify-between rounded-xl border border-slate-400/15 bg-foreground/5 px-3 py-2 text-xs font-semibold text-foreground"
                   >
                     <span>{pose}</span>
                   </div>
@@ -873,7 +886,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 onClick={() => setShowPosesModal(false)}
-                className="cursor-pointer rounded-xl border border-slate-400/20 bg-slate-400/10 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-400/20"
+                className="cursor-pointer rounded-xl border border-slate-400/20 bg-slate-400/10 px-5 py-2.5 text-sm font-medium text-foreground transition hover:bg-slate-400/20"
               >
                 Close
               </button>
@@ -886,12 +899,12 @@ export default function AdminPage() {
       {showUnitModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className={`${panelClass} w-full max-w-md p-6`}>
-            <h3 className="m-0 text-xl font-bold text-white">
+            <h3 className="m-0 text-xl font-bold text-foreground">
               {editingUnitId ? 'Edit Unit' : 'New Unit'}
             </h3>
             <form onSubmit={(e) => void handleSaveUnit(e)} className="mt-5 flex flex-col gap-4">
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Unit title</label>
+                <label className="text-xs font-semibold text-muted">Unit title</label>
                 <input
                   type="text"
                   required
@@ -903,7 +916,7 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Order</label>
+                <label className="text-xs font-semibold text-muted">Order</label>
                 <input
                   type="number"
                   min="1"
@@ -920,7 +933,7 @@ export default function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setShowUnitModal(false)}
-                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white"
+                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-muted hover:text-foreground"
                 >
                   Cancel
                 </button>
@@ -937,13 +950,13 @@ export default function AdminPage() {
       {showLessonModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className={`${panelClass} w-full max-w-md p-6`}>
-            <h3 className="m-0 text-xl font-bold text-white">
+            <h3 className="m-0 text-xl font-bold text-foreground">
               {editingLessonId ? 'Edit Lesson' : 'New Lesson'}
             </h3>
-            <p className="mt-1 text-xs text-emerald-400">Unit: {activeUnit?.title}</p>
+            <p className="mt-1 text-xs text-positive">Unit: {activeUnit?.title}</p>
             <form onSubmit={(e) => void handleSaveLesson(e)} className="mt-5 flex flex-col gap-4">
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Lesson title</label>
+                <label className="text-xs font-semibold text-muted">Lesson title</label>
                 <input
                   type="text"
                   required
@@ -955,7 +968,7 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Lesson description</label>
+                <label className="text-xs font-semibold text-muted">Lesson description</label>
                 <textarea
                   rows={3}
                   placeholder="Short description of what learners will practice..."
@@ -966,7 +979,7 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Order</label>
+                <label className="text-xs font-semibold text-muted">Order</label>
                 <input
                   type="number"
                   min="1"
@@ -983,7 +996,7 @@ export default function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setShowLessonModal(false)}
-                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white"
+                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-muted hover:text-foreground"
                 >
                   Cancel
                 </button>
@@ -1000,10 +1013,10 @@ export default function AdminPage() {
       {showExerciseModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className={`${panelClass} max-h-[90vh] w-full max-w-lg overflow-y-auto p-6`}>
-            <h3 className="m-0 text-xl font-bold text-white">
+            <h3 className="m-0 text-xl font-bold text-foreground">
               {editingExerciseId ? 'Edit Exercise' : 'New Exercise'}
             </h3>
-            <p className="mt-1 text-xs text-emerald-400">Lesson: {activeLesson?.title}</p>
+            <p className="mt-1 text-xs text-positive">Lesson: {activeLesson?.title}</p>
 
             <form
               onSubmit={(e) => void handleSaveExercise(e)}
@@ -1012,10 +1025,10 @@ export default function AdminPage() {
               {/* Target pose selection (Answer) */}
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#a8b0c3]">
+                  <label className="text-xs font-semibold text-muted">
                     Target sign / gesture (Answer) *
                   </label>
-                  <span className="text-[0.7rem] text-slate-400">
+                  <span className="text-[0.7rem] text-subtle">
                     Source: {posesInfo.source}
                   </span>
                 </div>
@@ -1024,7 +1037,7 @@ export default function AdminPage() {
                 <select
                   value={exerciseForm.answer}
                   onChange={(e) => handlePoseSelect(e.target.value)}
-                  className={`${inputClass} mt-1 w-full bg-[#0d1420] text-white`}
+                  className={`${inputClass} mt-1 w-full bg-surface-raised text-foreground`}
                 >
                   {posesInfo.poses.map((p) => (
                     <option key={p} value={p}>
@@ -1033,7 +1046,7 @@ export default function AdminPage() {
                   ))}
                 </select>
 
-                <p className="mt-1 text-[0.72rem] text-slate-400">
+                <p className="mt-1 text-[0.72rem] text-subtle">
                   You can also type a custom sign in the field below:
                 </p>
                 <input
@@ -1048,7 +1061,7 @@ export default function AdminPage() {
 
               {/* Prompt instruction for learner */}
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">
+                <label className="text-xs font-semibold text-muted">
                   Prompt instruction for learner *
                 </label>
                 <input
@@ -1063,7 +1076,7 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-[#a8b0c3]">Exercise type</label>
+                  <label className="text-xs font-semibold text-muted">Exercise type</label>
                   <select
                     value={exerciseForm.type}
                     onChange={(e) =>
@@ -1072,7 +1085,7 @@ export default function AdminPage() {
                         type: e.target.value as ExerciseType,
                       })
                     }
-                    className={`${inputClass} mt-1 w-full bg-[#0d1420] text-white`}
+                    className={`${inputClass} mt-1 w-full bg-surface-raised text-foreground`}
                   >
                     <option value="single">Single (single gesture)</option>
                     <option value="sentence">Sentence (sequence)</option>
@@ -1080,7 +1093,7 @@ export default function AdminPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-[#a8b0c3]">Difficulty</label>
+                  <label className="text-xs font-semibold text-muted">Difficulty</label>
                   <select
                     value={exerciseForm.difficulty}
                     onChange={(e) =>
@@ -1089,7 +1102,7 @@ export default function AdminPage() {
                         difficulty: e.target.value as Difficulty,
                       })
                     }
-                    className={`${inputClass} mt-1 w-full bg-[#0d1420] text-white`}
+                    className={`${inputClass} mt-1 w-full bg-surface-raised text-foreground`}
                   >
                     <option value="beginner">Beginner</option>
                     <option value="intermediate">Intermediate</option>
@@ -1099,7 +1112,7 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#a8b0c3]">Reward points</label>
+                <label className="text-xs font-semibold text-muted">Reward points</label>
                 <input
                   type="number"
                   min="1"
@@ -1120,10 +1133,10 @@ export default function AdminPage() {
               <div className="rounded-xl border border-slate-400/20 bg-slate-900/50 p-3.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-xs font-semibold text-white">
+                    <span className="text-xs font-semibold text-foreground">
                       Auxiliary Media (Photos / Videos)
                     </span>
-                    <p className="mt-0.5 mb-0 text-[0.72rem] text-[#a8b0c3]">
+                    <p className="mt-0.5 mb-0 text-[0.72rem] text-muted">
                       Attach reference photos or video clips for learners.
                     </p>
                   </div>
@@ -1131,7 +1144,7 @@ export default function AdminPage() {
                     <button
                       type="button"
                       onClick={() => handleAddMedia('image')}
-                      className="cursor-pointer rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20"
+                      className="cursor-pointer rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-info transition hover:bg-sky-500/20"
                     >
                       + Image
                     </button>
@@ -1146,7 +1159,7 @@ export default function AdminPage() {
                 </div>
 
                 {(!exerciseForm.media || exerciseForm.media.length === 0) ? (
-                  <p className="mt-3 mb-1 text-center text-xs text-[#738099]">
+                  <p className="mt-3 mb-1 text-center text-xs text-subtle">
                     No auxiliary media attached. Click above to add a media link.
                   </p>
                 ) : (
@@ -1156,13 +1169,13 @@ export default function AdminPage() {
                       return (
                         <div
                           key={idx}
-                          className="rounded-lg border border-slate-400/15 bg-white/5 p-2.5"
+                          className="rounded-lg border border-slate-400/15 bg-foreground/5 p-2.5"
                         >
                           <div className="flex items-center gap-2">
                             <select
                               value={m.type}
                               onChange={(e) => handleUpdateMedia(idx, 'type', e.target.value)}
-                              className="rounded-lg border border-slate-400/20 bg-[#0d1420] px-2 py-1.5 text-xs text-white"
+                              className="rounded-lg border border-slate-400/20 bg-surface-raised px-2 py-1.5 text-xs text-foreground"
                             >
                               <option value="image">Image</option>
                               <option value="video">Video</option>
@@ -1172,12 +1185,12 @@ export default function AdminPage() {
                               placeholder="Paste image or video URL (https://... or YouTube)"
                               value={m.url}
                               onChange={(e) => handleUpdateMedia(idx, 'url', e.target.value)}
-                              className="flex-1 rounded-lg border border-slate-400/20 bg-[#0d1420] px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
+                              className="flex-1 rounded-lg border border-slate-400/20 bg-surface-raised px-2.5 py-1.5 text-xs text-foreground placeholder-slate-500"
                             />
                             <button
                               type="button"
                               onClick={() => handleRemoveMedia(idx)}
-                              className="cursor-pointer rounded-lg p-1.5 text-xs text-rose-400 hover:bg-rose-500/20 hover:text-rose-300"
+                              className="cursor-pointer rounded-lg p-1.5 text-xs text-danger hover:bg-rose-500/20 hover:text-danger"
                               title="Delete media"
                             >
                               ✕
@@ -1186,7 +1199,7 @@ export default function AdminPage() {
 
                           {/* Live preview */}
                           {m.url.trim().length > 8 && (
-                            <div className="mt-2 overflow-hidden rounded-md border border-slate-700/50 bg-black/40 p-1.5 text-center">
+                            <div className="mt-2 overflow-hidden rounded-md border border-slate-400/20 bg-surface-raised/60 p-1.5 text-center">
                               {parsed.isYouTube || parsed.isVimeo ? (
                                 <iframe
                                   src={parsed.embedUrl}
@@ -1224,7 +1237,7 @@ export default function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setShowExerciseModal(false)}
-                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white"
+                  className="cursor-pointer rounded-xl border border-slate-400/20 px-4 py-2.5 text-sm font-medium text-muted hover:text-foreground"
                 >
                   Cancel
                 </button>

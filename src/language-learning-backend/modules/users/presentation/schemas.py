@@ -2,7 +2,7 @@ from pydantic import ConfigDict
 from datetime import datetime
 from uuid import UUID
 from ..domain.value_objects import Theme
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic import BaseModel
 
 
@@ -16,13 +16,26 @@ class UserCreateRequest(BaseModel):
     country: str | None = Field(default=None)
 
 class UpdateProfileRequest(BaseModel):
-    displayName: str = Field(...)
-    country: str = Field(...)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    displayName: str = Field(..., min_length=1, max_length=100)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def normalize_country(cls, value):
+        if isinstance(value, str):
+            return value.strip().upper() or None
+        return value
 
 class UpdatePreferencesRequest(BaseModel):
     notificationsEnabled: bool = Field(default=False)
     theme: Theme = Field(...)
-    dailyGoal: int = Field(..., ge=0) # dailyGoal >= 0
+    dailyGoal: int = Field(..., ge=0, le=2147483647)
+
+
+class UpdateAccountSettingsRequest(UpdateProfileRequest, UpdatePreferencesRequest):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
 # --- RESPONSES SCHEMAS

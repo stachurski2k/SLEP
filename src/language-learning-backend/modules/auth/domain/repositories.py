@@ -10,8 +10,10 @@ class UserCredentialsRepository(ABC):
     """
 
     @abstractmethod
-    async def get_by_id(self, user_id: UUID) -> UserCredentials | None:
-        """Retrieves user credentials by unique identifier."""
+    async def get_by_id(
+        self, user_id: UUID, *, for_update: bool = False,
+    ) -> UserCredentials | None:
+        """Retrieves credentials, optionally locking the account until transaction end."""
         ...
 
     @abstractmethod
