@@ -27,9 +27,9 @@ platformy edukacyjnej obejmowały:
   \item zaprojektowanie modularnego backendu opartego na zasadach architektury
         heksagonalnej (\emph{Ports and Adapters}), gwarantującego izolację
         logiki biznesowej od warstwy zapisu danych i protokołu HTTP;
-  \item wdrożenie bezpiecznego, bezstanowego mechanizmu uwierzytelniania
-        i autoryzacji opartego na tokenach JWT (\emph{JSON Web Token})
-        w postaci tokenów dostępu (\emph{access tokens}) oraz tokenów
+  \item wdrożenie bezpiecznego mechanizmu uwierzytelniania i autoryzacji
+        opartego na krótkotrwałych tokenach dostępu JWT (\emph{JSON Web Token})
+        oraz kryptograficznie losowych, utrwalanych w bazie tokenach
         odświeżania (\emph{refresh tokens}), z kontrolą dostępu opartą na
         rolach (RBAC: uczeń oraz administrator) oraz integracją z zewnętrznym
         dostawcą tożsamości OAuth~2.0 (Google Sign-In);
@@ -132,9 +132,9 @@ edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
       \hline
       Sterownik i silnik DB & \texttt{asyncpg}, PostgreSQL 17 & Relacyjna baza danych transakcyjnych \\
       \hline
-      Bezpieczeństwo i Auth & \texttt{PyJWT}, \texttt{bcrypt} & Tokeny dostępu/odświeżania JWT oraz hashowanie haseł \\
+      Bezpieczeństwo i Auth & \texttt{PyJWT}, \texttt{bcrypt} & Tokeny dostępu JWT, losowe tokeny odświeżania oraz hashowanie haseł \\
       \hline
-      Integracja OAuth 2.0 & \texttt{google-auth}, Google GSI & Logowanie Google Sign-In oraz weryfikacja tokenów OIDC \\
+      Integracja OAuth 2.0 & \texttt{httpx}, Google GSI & Logowanie Google Sign-In oraz weryfikacja tokenów OIDC przez Google TokenInfo API \\
       \hline
       Detekcja punktów ciała & MediaPipe Tasks & Ekstrakcja punktów dłoni (\texttt{Hand}) i sylwetki (\texttt{Pose}) \\
       \hline
@@ -398,12 +398,16 @@ Moduł obsługuje dwa scenariusze uwierzytelniania:
         przez obiekt wartości \texttt{RawPassword} i hashowane algorytmem
         \texttt{bcrypt} z losową solą (\texttt{BcryptPasswordHasher}). Podczas
         logowania (\texttt{POST /api/v1/auth/login}) weryfikowany jest skrót
-        hasła, po czym generowana jest para tokenów JWT, w postaci tokenu odświeżania oraz tokenu dostępu;
-  \item \textbf{Uwierzytelnianie zewnętrzne OAuth~2.0 / OIDC} -- punkt końcowy
-        \texttt{POST /api/v1/auth/oauth} przyjmuje token tożsamości
+        hasła, po czym generowana jest para tokenów: token dostępu JWT oraz
+        losowy token odświeżania;
+  \item \textbf{Uwierzytelnianie zewnętrzne OAuth~2.0 / OIDC} -- endpoint
+        \texttt{POST /api/v1/auth/google} przyjmuje token tożsamości
         (\texttt{idToken}) wystawiony przez Google. Adapter
-        \texttt{GoogleOAuthProvider} weryfikuje podpis kryptograficzny,
-        wystawcę (\texttt{accounts.google.com}) oraz identyfikator klienta
+        \texttt{GoogleOAuthProvider} weryfikuje token poprzez asynchroniczne
+        zapytanie HTTP (\texttt{httpx}) do punktu końcowego Google TokenInfo
+        (\texttt{oauth2.googleapis.com/\allowbreak tokeninfo}), sprawdzając
+        obecność identyfikatora użytkownika (\texttt{sub}), adresu e-mail oraz
+        zgodność pola odbiorcy (\texttt{aud}) z~identyfikatorem klienta
         (\texttt{GOOGLE\_CLIENT\_ID}). Jeśli użytkownik loguje się po raz
         pierwszy, system automatycznie zakłada rekord poświadczeń
         (z pustym polem \texttt{password\_hash}) oraz wiąże go z rekordem
@@ -411,10 +415,11 @@ Moduł obsługuje dwa scenariusze uwierzytelniania:
 \end{itemize}
 
 Po pomyślnym uwierzytelnieniu serwis \texttt{JwtTokenService} wystawia
-krótkotrwały token dostępu (\texttt{accessToken}, ważny domyślnie 60~minut,
-zawierający w ładunku pola takie jak identyfikator użytkownika, rolę, email, typ, datę wydania i datę wygaśnięcia),
- oraz długotrwały token odświeżania (\texttt{refreshToken}, ważny
-7~dni), który jest utrwalany w tabeli \texttt{refresh\_tokens}. Endpoint 
+krótkotrwały token dostępu JWT (\texttt{accessToken}, ważny domyślnie 60~minut,
+zawierający w ładunku pola takie jak identyfikator użytkownika, rolę, email, typ, datę wydania i datę wygaśnięcia)
+oraz długotrwały, kryptograficznie losowy token odświeżania (\texttt{refreshToken},
+generowany przez \texttt{secrets.token\_urlsafe(64)}, ważny
+7~dni), który jest utrwalany w tabeli \texttt{refresh\_tokens}. Endpoint
 \texttt{POST /api/v1/auth/refresh} realizuje bezpieczną \textbf{rotację
 tokenów}: przy odświeżaniu sesji dotychczasowy token odświeżania jest
 unieważniany (\texttt{is\_revoked = True}), a w jego miejsce generowana jest
@@ -434,12 +439,18 @@ istnienie domyślnego konta administratora.
 Moduł \texttt{users} odpowiada za zarządzanie profilowymi danymi konta
 (\texttt{User}), informacjami publicznymi (\texttt{UserProfile}: nazwa
 wyświetlana \texttt{displayName}, kod kraju \texttt{country}) oraz ustawieniami
-personalizacji (\texttt{UserPreferences}: flaga powiadomień
+personalizacji (\texttt{Preferences}: flaga powiadomień
 \texttt{notificationsEnabled}, motyw interfejsu \texttt{theme} oraz dzienny cel
-punktowy \texttt{dailyGoal}). Udostępnia punkty końcowe pod prefiksem
-\texttt{/api/v1/users} umożliwiające pobieranie danych użytkownika, aktualizację
-profilu (\texttt{PUT /api/v1/users/\{id\}/profile}) oraz modyfikację
-preferencji (\texttt{PUT /api/v1/users/\{id\}/preferences}).
+punktowy \texttt{dailyGoal}). Współpracuje z portem
+\texttt{UserCredentialsRepository} z modułu \texttt{auth}, dzięki czemu przy
+pierwszym dostępie zalogowanego użytkownika automatycznie inicjalizuje i
+synchronizuje rekord profilu wraz z jego rolą (\texttt{getOrProvisionAccount}).
+Udostępnia punkty końcowe pod prefiksem \texttt{/api/v1/users}, w tym dedykowane
+endpointy konta zalogowanego użytkownika (\texttt{GET},
+\texttt{PUT /api/v1/users/me}) oraz operacje profilowe i administracyjne
+chronione zależnościami \texttt{require\_user\_access} (dostęp dla właściciela
+konta lub administratora) oraz \texttt{require\_admin} (lista, tworzenie,
+wyszukiwanie i usuwanie kont).
 
 \subsubsection{Moduł dydaktyczny (\texttt{learning})}
 Moduł \texttt{learning} stanowi centralny element merytoryczny platformy.
@@ -554,7 +565,7 @@ granic architektury heksagonalnej -- poprzez wstrzykiwanie zależności w plikac
         \end{equation}
         gdzie $L_u$ oznacza zbiór wszystkich rekordów \texttt{LessonProgress}
         użytkownika $u$;
-  \item Punkt końcowy \texttt{GET /api/v1/statistics/weekly} wyznacza dla
+  \item Endpoint \texttt{GET /api/v1/statistics/weekly} wyznacza dla
         zadanej daty referencyjnej przedział od poniedziałku do niedzieli,
         pobiera zarejestrowane aktywności z tabeli \texttt{daily\_activities}
         i uzupełnia brakujące dni wartościami zerowymi, zwracając pełny,
@@ -568,38 +579,51 @@ Zestawienie głównych grup punktów końcowych REST udostępnianych przez
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \footnotesize
+    \linespread{1.05}\scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.08}
     \captionof{table}{Zestawienie głównych punktów końcowych REST API serwisu \texttt{language-learning-api}.}
     \label{tab:edu-api-endpoints}
-    \begin{tabular}{p{1.6cm}p{5.5cm}p{1.8cm}p{4.6cm}}
+    \begin{tabular}{p{1.65cm}p{6.35cm}p{1.85cm}p{3.95cm}}
       \hline
-      \textbf{Moduł} & \textbf{Metoda i ścieżka} & \textbf{Autoryzacja} & \textbf{Opis funkcjonalności} \\
+      \textbf{Moduł} & \textbf{Metoda i ścieżka} & \textbf{Autoryzacja} & \textbf{Opis funkcjonalności} \tabularnewline
       \hline
-      \texttt{auth} & \texttt{POST /api/v1/auth/register} & Publiczny & Rejestracja konta e-mail/hasło \\
-      \texttt{auth} & \texttt{POST /api/v1/auth/login} & Publiczny & Logowanie i wydanie pary tokenów JWT \\
-      \texttt{auth} & \texttt{POST /api/v1/auth/oauth} & Publiczny & Logowanie OAuth 2.0 (Google ID Token) \\
-      \texttt{auth} & \texttt{POST /api/v1/auth/refresh} & Publiczny & Rotacja tokenu odświeżania JWT \\
-      \texttt{auth} & \texttt{POST /api/v1/auth/logout} & Publiczny & Unieważnienie tokenu odświeżania \\
+      \texttt{system} & \raggedright\texttt{GET /}, \texttt{GET /health} & Publiczny & \raggedright Informacje o serwisie i stan zdrowia API \tabularnewline
       \hline
-      \texttt{users} & \texttt{GET /api/v1/users/\{id\}} & Bearer JWT & Pobranie profilu i preferencji \\
-      \texttt{users} & \texttt{PUT /api/v1/users/\{id\}/profile} & Bearer JWT & Aktualizacja danych profilowych \\
-      \texttt{users} & \texttt{PUT /api/v1/users/\{id\}/preferences} & Bearer JWT & Aktualizacja preferencji i celu XP \\
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak register} & Publiczny & \raggedright Rejestracja konta e-mail/hasło \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak login} & Publiczny & \raggedright Logowanie i wydanie tokenu dostępu JWT i odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak google} & Publiczny & \raggedright Logowanie OAuth 2.0 (Google ID Token) \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak refresh} & Publiczny & \raggedright Rotacja tokenu odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak logout} & Publiczny & \raggedright Unieważnienie tokenu odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak change-password} & Bearer JWT & \raggedright Zmiana hasła i unieważnienie sesji \tabularnewline
       \hline
-      \texttt{learning} & \texttt{GET /api/v1/units} & Bearer JWT & Lista modułów wraz z ich lekcjami \\
-      \texttt{learning} & \texttt{POST, PUT, DELETE /api/v1/units...} & Admin & Zarządzanie modułami (CRUD) \\
-      \texttt{learning} & \texttt{GET /api/v1/lessons/\{id\}} & Bearer JWT & Szczegóły lekcji i zadania (bez odpowiedzi) \\
-      \texttt{learning} & \texttt{POST /api/v1/lessons/\{id\}/publish} & Admin & Publikacja lekcji dla uczniów \\
-      \texttt{learning} & \texttt{GET /api/v1/exercises/.../full} & Admin & Pełna lista zadań wraz z odpowiedziami \\
-      \texttt{learning} & \texttt{POST /api/v1/exercises/\{id\}/validate} & Bearer JWT & Walidacja rozpoznanego gestu ucznia \\
+      \texttt{users} & \raggedright\texttt{GET, PUT /api/v1/\allowbreak users/\allowbreak me} & Bearer JWT & \raggedright Pobranie i aktualizacja ustawień własnego konta \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET /api/v1/\allowbreak users/\allowbreak \{id\}} & Bearer JWT & \raggedright Pobranie profilu i preferencji użytkownika \tabularnewline
+      \texttt{users} & \raggedright\texttt{PUT /api/v1/\allowbreak users/\allowbreak \{id\}/\allowbreak profile} & Bearer JWT & \raggedright Aktualizacja danych profilowych \tabularnewline
+      \texttt{users} & \raggedright\texttt{PUT /api/v1/\allowbreak users/\allowbreak \{id\}/\allowbreak preferences} & Bearer JWT & \raggedright Aktualizacja preferencji i celu XP \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET, POST /api/v1/\allowbreak users}\newline\texttt{DELETE /api/v1/\allowbreak users/\allowbreak \{id\}} & Admin & \raggedright Lista, tworzenie i usuwanie kont użytkowników \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET /api/v1/\allowbreak users/\allowbreak email/\allowbreak \{email\}}\newline\texttt{GET /api/v1/\allowbreak users/\allowbreak username/\allowbreak \{username\}} & Admin & \raggedright Wyszukiwanie po e-mailu lub nazwie \tabularnewline
       \hline
-      \texttt{progress} & \texttt{GET /api/v1/progress/summary} & Bearer JWT & Podsumowanie XP i ukończonych lekcji \\
-      \texttt{progress} & \texttt{POST /api/v1/progress/lessons/\{id\}/start} & Bearer JWT & Rejestracja nowego podejścia do lekcji \\
-      \texttt{progress} & \texttt{POST /api/v1/progress/lessons/\{id\}/complete} & Bearer JWT & Ukończenie lekcji i naliczenie nagrody XP \\
-      \texttt{progress} & \texttt{POST /api/v1/progress/lessons/\{id\}/reset} & Bearer JWT & Reset postępu dla wskazanej lekcji \\
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak units}\newline\texttt{GET /api/v1/\allowbreak units/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista modułów i szczegóły modułu \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak units}\newline\texttt{PUT, DELETE /api/v1/\allowbreak units/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie modułów (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak lessons/\allowbreak by-unit/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista lekcji w module i szczegóły lekcji \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak for-unit/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie lekcji (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak \{id\}/\allowbreak publish} & Admin & \raggedright Publikacja lekcji dla uczniów \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Bearer JWT & \raggedright Zadania lekcji (widok ucznia, bez odpowiedzi) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}/\allowbreak full}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak full} & Admin & \raggedright Pełne dane zadań wraz z odpowiedziami \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak for-lesson/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie zadań (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak validate} & Bearer JWT & \raggedright Walidacja rozpoznanego gestu ucznia \tabularnewline
       \hline
-      \texttt{statistics} & \texttt{GET /api/v1/statistics} & Bearer JWT & Zagregowane statystyki nauki i skuteczność \\
-      \texttt{statistics} & \texttt{GET /api/v1/statistics/weekly} & Bearer JWT & 7-dniowy raport aktywności (wykres) \\
-      \texttt{statistics} & \texttt{POST /api/v1/statistics/record} & Bearer JWT & Ręczna rejestracja aktywności dziennej \\
+      \texttt{progress} & \raggedright\texttt{GET /api/v1/\allowbreak progress}\newline\texttt{GET /api/v1/\allowbreak progress/\allowbreak summary} & Bearer JWT & \raggedright Globalny stan XP i podsumowanie lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{GET /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}} & Bearer JWT & \raggedright Pobranie postępu dla wskazanej lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak start} & Bearer JWT & \raggedright Rejestracja nowego podejścia do lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak complete} & Bearer JWT & \raggedright Ukończenie lekcji i naliczenie nagrody XP \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak reset} & Bearer JWT & \raggedright Reset postępu dla wskazanej lekcji \tabularnewline
+      \hline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics} & Bearer JWT & \raggedright Zagregowane statystyki nauki i skuteczność \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics/\allowbreak weekly} & Bearer JWT & \raggedright 7-dniowy raport aktywności (wykres) \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics/\allowbreak accuracy} & Bearer JWT & \raggedright Współczynnik skuteczności ukończeń \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{POST /api/v1/\allowbreak statistics/\allowbreak record} & Bearer JWT & \raggedright Ręczna rejestracja aktywności dziennej \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -731,7 +755,7 @@ pętli zdarzeń ASGI, i składa się z następujących etapów:
 \label{sec:edu-platform-database}
 
 Warstwa trwałości głównego backendu opiera się na relacyjnej bazie danych
-PostgreSQL~17. Schemat bazy obejmuje \textbf{13 tabel} zgrupowanych w czterech
+PostgreSQL~17. Schemat bazy obejmuje \textbf{13 tabel} zgrupowanych w pięciu
 obszarach funkcjonalnych odpowiadających modułom systemu. Wszystkie tabele
 wykorzystują 128-bitowe identyfikatory \texttt{UUID} (generowane domyślnie za
 pomocą \texttt{uuid4}) jako klucze główne, co zapobiega kolizjom przy
@@ -746,8 +770,7 @@ w tabeli~\ref{tab:edu-database-tables}.
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    %\includegraphics[width=0.95\textwidth]{figures/educational-platform/database-erd.png}
-    \todo[inline]{PLACEHOLDER GRAFIKI: Diagram ERD bazy danych PostgreSQL platformy edukacyjnej obejmujący 13 tabel: user\_credentials, refresh\_tokens, external\_identities, users, user\_profiles, user\_preferences, units, lessons, exercises, exercise\_media, user\_progress, lesson\_progress, daily\_activities.}
+    \includegraphics[width=\textwidth]{figures/educational-platform/db_diagram.png}
     \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy edukacyjnej.}
     \label{fig:edu-database-erd}
   \end{minipage}
@@ -756,30 +779,32 @@ w tabeli~\ref{tab:edu-database-tables}.
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \footnotesize
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Zestawienie tabel relacyjnej bazy danych PostgreSQL platformy edukacyjnej.}
     \label{tab:edu-database-tables}
-    \begin{tabular}{p{3.1cm}p{1.6cm}p{3.8cm}p{5.0cm}}
+    \begin{tabular}{p{3.5cm}p{1.9cm}p{4.0cm}p{4.4cm}}
       \hline
-      \textbf{Tabela} & \textbf{Moduł} & \textbf{Klucze i ograniczenia} & \textbf{Przeznaczenie i główne kolumny} \\
+      \textbf{Tabela} & \textbf{Moduł} & \textbf{Klucze i ograniczenia} & \textbf{Przeznaczenie i główne kolumny} \tabularnewline
       \hline
-      \texttt{user\_credentials} & \texttt{auth} & PK: \texttt{id}, UK: \texttt{email} & Poświadczenia (\texttt{email}, \texttt{password\_hash}, \texttt{role}) \\
-      \texttt{refresh\_tokens} & \texttt{auth} & PK: \texttt{id}, UK: \texttt{token} & Tokeny odświeżania (\texttt{user\_id}, \texttt{expires\_at}, \texttt{is\_revoked}) \\
-      \texttt{external\_identities} & \texttt{auth} & PK: \texttt{id}, IDX: \texttt{user\_id} & Konta OAuth (\texttt{provider}, \texttt{provider\_user\_id}) \\
+      \texttt{user\_credentials} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{email} & \raggedright Poświadczenia (\texttt{email}, \texttt{password\_hash}, \texttt{role}) \tabularnewline
+      \texttt{refresh\_tokens} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{token}, IDX: \texttt{user\_id} & \raggedright Tokeny odświeżania (\texttt{user\_id}, \texttt{expires\_at}, \texttt{is\_revoked}) \tabularnewline
+      \texttt{external\_identities} & \texttt{auth} & \raggedright PK: \texttt{id}, IDX: \texttt{user\_id}, \texttt{provider\_user\_id} & \raggedright Konta OAuth (\texttt{provider}, \texttt{provider\_user\_id}) \tabularnewline
       \hline
-      \texttt{users} & \texttt{users} & PK: \texttt{id}, UK: \texttt{email, username} & Dane konta użytkownika (\texttt{username}, \texttt{role}) \\
-      \texttt{user\_profiles} & \texttt{users} & PK: \texttt{id}, FK/UK: \texttt{user\_id} & Profil 1:1 (\texttt{display\_name}, \texttt{country}) \\
-      \texttt{user\_preferences} & \texttt{users} & PK: \texttt{id}, FK/UK: \texttt{user\_id} & Preferencje 1:1 (\texttt{theme}, \texttt{daily\_goal}, \texttt{notifications}) \\
+      \texttt{users} & \texttt{users} & \raggedright PK: \texttt{id}, UK: \texttt{email}, \texttt{username} & \raggedright Dane konta użytkownika (\texttt{email}, \texttt{username}, \texttt{role}) \tabularnewline
+      \texttt{user\_profiles} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright Profil 1:1 (\texttt{display\_name}, \texttt{country}) \tabularnewline
+      \texttt{user\_preferences} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright Preferencje 1:1 (\texttt{theme}, \texttt{daily\_goal}, \texttt{notifications\_\allowbreak enabled}) \tabularnewline
       \hline
-      \texttt{units} & \texttt{learning} & PK: \texttt{id} & Moduły tematyczne kursu (\texttt{title}, \texttt{order\_no}) \\
-      \texttt{lessons} & \texttt{learning} & PK: \texttt{id}, FK: \texttt{unit\_id} & Lekcje w module (\texttt{title}, \texttt{description}, \texttt{order\_no}, \texttt{status}) \\
-      \texttt{exercises} & \texttt{learning} & PK: \texttt{id}, FK: \texttt{lesson\_id} & Zadania (\texttt{type}, \texttt{difficulty}, \texttt{points}, \texttt{content}, \texttt{answer}) \\
-      \texttt{exercise\_media} & \texttt{learning} & PK: \texttt{id}, FK: \texttt{exercise\_id} & Materiały pomocnicze (\texttt{type}: \texttt{video}/\texttt{image}, \texttt{url}) \\
+      \texttt{units} & \texttt{learning} & \raggedright PK: \texttt{id} & \raggedright Moduły tematyczne kursu (\texttt{title}, \texttt{order\_no}) \tabularnewline
+      \texttt{lessons} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{unit\_id} $\rightarrow$ \texttt{units.id} & \raggedright Lekcje w module (\texttt{title}, \texttt{description}, \texttt{order\_no}, \texttt{status}) \tabularnewline
+      \texttt{exercises} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id} & \raggedright Zadania (\texttt{type}, \texttt{difficulty}, \texttt{points}, \texttt{content}, \texttt{answer}) \tabularnewline
+      \texttt{exercise\_media} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{exercise\_id} $\rightarrow$ \texttt{exercises.id} & \raggedright Materiały pomocnicze (\texttt{type}: \texttt{video}/\texttt{image}, \texttt{url}) \tabularnewline
       \hline
-      \texttt{user\_progress} & \texttt{progress} & PK: \texttt{id}, UK: \texttt{user\_id} & Globalny stan XP użytkownika (\texttt{xp}, \texttt{updated\_at}) \\
-      \texttt{lesson\_progress} & \texttt{progress} & PK: \texttt{id}, FK: \texttt{lesson\_id}, UK: \texttt{(user\_id, lesson\_id)} & Postęp lekcji (\texttt{completed}, \texttt{attempts}, \texttt{completed\_at}) \\
+      \texttt{user\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, UK: \texttt{user\_id} & \raggedright Globalny stan XP użytkownika (\texttt{xp}, \texttt{updated\_at}) \tabularnewline
+      \texttt{lesson\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id}, UK: \texttt{(user\_id, lesson\_id)} & \raggedright Postęp lekcji (\texttt{completed}, \texttt{attempts}, \texttt{completed\_at}, \texttt{last\_attempt\_at}) \tabularnewline
       \hline
-      \texttt{daily\_activities} & \texttt{statistics} & PK: \texttt{id}, UK: \texttt{(user\_id, activity\_date)} & Dzienna aktywność (\texttt{xp\_earned}, \texttt{lessons\_completed}) \\
+      \texttt{daily\_activities} & \texttt{statistics} & \raggedright PK: \texttt{id}, UK: \texttt{(user\_id, activity\_date)} & \raggedright Dzienna aktywność (\texttt{xp\_earned}, \texttt{lessons\_completed}) \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
