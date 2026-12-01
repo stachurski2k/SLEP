@@ -2,6 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from modules.auth.presentation.dependencies import get_current_user_id, require_admin
+
 from ...application.commands import CreateUnitCommand, UpdateUnitCommand
 from ...application.interfaces import UnitApplicationService
 from ...domain.exceptions import InvalidOrderError, UnitNotFoundError
@@ -16,7 +18,12 @@ from ..schemas import (
 unit_router = APIRouter(prefix="/units", tags=["Units"])
 
 
-@unit_router.post("", response_model=UnitResponse, status_code=status.HTTP_201_CREATED)
+@unit_router.post(
+    "",
+    response_model=UnitResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 async def create_unit(
     schema: UnitCreateRequest,
     service: UnitApplicationService = Depends(get_unit_service),
@@ -32,7 +39,11 @@ async def create_unit(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@unit_router.get("", response_model=list[UnitDetailsResponse])
+@unit_router.get(
+    "",
+    response_model=list[UnitDetailsResponse],
+    dependencies=[Depends(get_current_user_id)],
+)
 async def list_units(
     service: UnitApplicationService = Depends(get_unit_service),
 ) -> list[UnitDetailsResponse]:
@@ -40,7 +51,11 @@ async def list_units(
     return [UnitDetailsResponse.model_validate(u) for u in units]
 
 
-@unit_router.get("/{unit_id}", response_model=UnitDetailsResponse)
+@unit_router.get(
+    "/{unit_id}",
+    response_model=UnitDetailsResponse,
+    dependencies=[Depends(get_current_user_id)],
+)
 async def get_unit(
     unit_id: UUID,
     service: UnitApplicationService = Depends(get_unit_service),
@@ -54,7 +69,11 @@ async def get_unit(
     return UnitDetailsResponse.model_validate(unit)
 
 
-@unit_router.put("/{unit_id}", response_model=UnitResponse)
+@unit_router.put(
+    "/{unit_id}",
+    response_model=UnitResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_unit(
     unit_id: UUID,
     schema: UnitUpdateRequest,
@@ -74,7 +93,11 @@ async def update_unit(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@unit_router.delete("/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
+@unit_router.delete(
+    "/{unit_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 async def delete_unit(
     unit_id: UUID,
     service: UnitApplicationService = Depends(get_unit_service),

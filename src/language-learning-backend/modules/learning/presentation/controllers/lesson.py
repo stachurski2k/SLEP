@@ -2,6 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from modules.auth.presentation.dependencies import get_current_user_id, require_admin
+
 from ...application.commands import CreateLessonCommand, UpdateLessonCommand
 from ...application.interfaces import LessonApplicationService
 from ...domain.exceptions import InvalidOrderError, LessonNotFoundError, UnitNotFoundError
@@ -16,7 +18,12 @@ from ..schemas import (
 lesson_router = APIRouter(prefix="/lessons", tags=["Lessons"])
 
 
-@lesson_router.post("/for-unit/{unit_id}", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
+@lesson_router.post(
+    "/for-unit/{unit_id}",
+    response_model=LessonResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 async def create_lesson(
     unit_id: UUID,
     schema: LessonCreateRequest,
@@ -37,7 +44,11 @@ async def create_lesson(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@lesson_router.get("/by-unit/{unit_id}", response_model=list[LessonResponse])
+@lesson_router.get(
+    "/by-unit/{unit_id}",
+    response_model=list[LessonResponse],
+    dependencies=[Depends(get_current_user_id)],
+)
 async def get_lessons_by_unit(
     unit_id: UUID,
     service: LessonApplicationService = Depends(get_lesson_service),
@@ -46,7 +57,11 @@ async def get_lessons_by_unit(
     return [LessonResponse.model_validate(l) for l in lessons]
 
 
-@lesson_router.get("/{lesson_id}", response_model=LessonDetailsResponse)
+@lesson_router.get(
+    "/{lesson_id}",
+    response_model=LessonDetailsResponse,
+    dependencies=[Depends(get_current_user_id)],
+)
 async def get_lesson_details(
     lesson_id: UUID,
     service: LessonApplicationService = Depends(get_lesson_service),
@@ -60,7 +75,11 @@ async def get_lesson_details(
     return LessonDetailsResponse.model_validate(details)
 
 
-@lesson_router.put("/{lesson_id}", response_model=LessonResponse)
+@lesson_router.put(
+    "/{lesson_id}",
+    response_model=LessonResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_lesson(
     lesson_id: UUID,
     schema: LessonUpdateRequest,
@@ -81,7 +100,11 @@ async def update_lesson(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@lesson_router.post("/{lesson_id}/publish", response_model=LessonResponse)
+@lesson_router.post(
+    "/{lesson_id}/publish",
+    response_model=LessonResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def publish_lesson(
     lesson_id: UUID,
     service: LessonApplicationService = Depends(get_lesson_service),
@@ -93,7 +116,11 @@ async def publish_lesson(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@lesson_router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
+@lesson_router.delete(
+    "/{lesson_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 async def delete_lesson(
     lesson_id: UUID,
     service: LessonApplicationService = Depends(get_lesson_service),
