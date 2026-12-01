@@ -1,6 +1,5 @@
 from copy import deepcopy
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -9,14 +8,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from modules.auth.presentation.dependencies import get_current_user_id
-from modules.users.application.commands import EnsureUserAccountCommand
+from modules.auth.domain.entities import UserCredentials
+from modules.auth.domain.repositories import UserCredentialsRepository
+from modules.auth.domain.value_objects import UserRole as AuthUserRole
+from modules.users.application.commands import GetOrProvisionAccountCommand
 from modules.users.application.services import UserApplicationServiceImpl
 from modules.users.domain.entities import Preferences, User, UserProfile
+from modules.users.domain.exceptions import UserNotFoundError
 from modules.users.domain.repositories import UserRepository
 from modules.users.domain.value_objects import Email, Theme, UserRole
 from modules.users.presentation.controllers import user_router
 from modules.users.presentation.dependencies import get_user_service
-from shared.database import get_db
 
 
 @pytest.fixture
@@ -37,22 +39,39 @@ def repository():
 
 @pytest.fixture
 def identity():
-    return EnsureUserAccountCommand(
-        userId=uuid4(),
+    return UserCredentials(
+        id=uuid4(),
         email="learner@example.com",
-        role="user",
+        passwordHash=None,
+        role=AuthUserRole.USER,
         createdAt=datetime.now(timezone.utc),
     )
 
 
-@pytest.mark.asyncio
-async def test_provision_existing_login_once(repository, identity):
-    service = UserApplicationServiceImpl(repository)
-    first = await service.ensureAccount(identity)
-    second = await service.ensureAccount(identity)
+@pytest.fixture
+def credentials_repository(identity):
+    repository = AsyncMock(spec=UserCredentialsRepository)
+    repository.get_by_id.return_value = identity
+    return repository
 
-    assert first.id == second.id == identity.userId
+
+@pytest.fixture
+def service(repository, credentials_repository):
+    return UserApplicationServiceImpl(
+        user_repository=repository,
+        credentials_repository=credentials_repository,
+    )
+
+
+@pytest.mark.asyncio
+async def test_provision_existing_login_once(repository, credentials_repository, service, identity):
+    command = GetOrProvisionAccountCommand(userId=identity.id)
+    first = await service.getOrProvisionAccount(command)
+    second = await service.getOrProvisionAccount(command)
+
+    assert first.id == second.id == identity.id
     assert first.email == identity.email
+    assert first.createdAt == identity.createdAt
     assert first.displayName == "learner"
     assert first.country is None
     assert first.theme == "dark"
@@ -60,10 +79,20 @@ async def test_provision_existing_login_once(repository, identity):
     assert first.dailyGoal == 50
     assert len(first.username) <= 50
     repository.save.assert_awaited_once()
+    credentials_repository.get_by_id.assert_awaited_with(identity.id, for_update=True)
 
 
 @pytest.mark.asyncio
-async def test_existing_profile_and_preferences_survive_linking(repository, identity):
+async def test_missing_credentials_cannot_provision_profile(repository, credentials_repository, service):
+    credentials_repository.get_by_id.return_value = None
+    with pytest.raises(UserNotFoundError, match="Account no longer exists"):
+        await service.getOrProvisionAccount(GetOrProvisionAccountCommand(userId=uuid4()))
+    repository.get_by_id.assert_not_awaited()
+    repository.save.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_profile_and_preferences_survive_linking(repository, service, identity):
     legacy = User(
         id=uuid4(),
         email=identity.email,
@@ -74,8 +103,7 @@ async def test_existing_profile_and_preferences_survive_linking(repository, iden
         preferences=Preferences(notificationsEnabled=True, theme=Theme.LIGHT, dailyGoal=100),
     )
     await repository.save(legacy)
-    service = UserApplicationServiceImpl(repository)
-    account = await service.ensureAccount(identity)
+    account = await service.getOrProvisionAccount(GetOrProvisionAccountCommand(userId=identity.id))
 
     assert account.id == legacy.id
     assert account.role == "user"  # Role follows the authenticated credentials.
@@ -88,25 +116,11 @@ async def test_existing_profile_and_preferences_survive_linking(repository, iden
 
 
 @pytest.fixture
-def client(repository, identity):
+def client(service, identity):
     app = FastAPI()
     app.include_router(user_router, prefix="/api/v1")
-    service = UserApplicationServiceImpl(repository)
-    result = Mock()
-    result.scalar_one_or_none.return_value = SimpleNamespace(
-        id=identity.userId,
-        email=identity.email,
-        role=identity.role,
-        created_at=identity.createdAt,
-    )
-    db = SimpleNamespace(execute=AsyncMock(return_value=result))
-
-    async def fake_db():
-        yield db
-
-    app.dependency_overrides[get_current_user_id] = lambda: identity.userId
+    app.dependency_overrides[get_current_user_id] = lambda: identity.id
     app.dependency_overrides[get_user_service] = lambda: service
-    app.dependency_overrides[get_db] = fake_db
     with TestClient(app) as client:
         yield client
 
@@ -125,7 +139,7 @@ def settings_payload(**updates):
 def test_settings_round_trip_and_clear_country(client, identity):
     response = client.get("/api/v1/users/me")
     assert response.status_code == 200
-    assert response.json()["id"] == str(identity.userId)
+    assert response.json()["id"] == str(identity.id)
 
     updated = client.put("/api/v1/users/me", json=settings_payload(displayName="  New name  "))
     assert updated.status_code == 200
@@ -181,11 +195,57 @@ def test_settings_require_login(method):
     assert response.status_code in (401, 403)
 
 
-def test_removed_account_cannot_provision_settings(client):
-    async def missing_account_db():
-        result = Mock()
-        result.scalar_one_or_none.return_value = None
-        yield SimpleNamespace(execute=AsyncMock(return_value=result))
-
-    client.app.dependency_overrides[get_db] = missing_account_db
+def test_removed_account_cannot_provision_settings(client, credentials_repository):
+    credentials_repository.get_by_id.return_value = None
     assert client.get("/api/v1/users/me").status_code == 401
+
+
+def test_app_composes_service_with_shared_transaction_and_account_lock(identity):
+    from main import app
+    from modules.auth.infrastructure.models import UserCredentialsModel
+    from modules.users.infrastructure.models import UserModel, UserPreferencesModel, UserProfileModel
+    from shared.database import get_db
+
+    credentials = UserCredentialsModel(
+        id=identity.id,
+        email=identity.email,
+        password_hash=None,
+        role="user",
+        created_at=identity.createdAt,
+    )
+    user = UserModel(
+        id=identity.id,
+        email=identity.email,
+        username="learner",
+        role="user",
+        created_at=identity.createdAt,
+        profile=UserProfileModel(display_name="Existing learner", country="PL"),
+        preferences=UserPreferencesModel(
+            notifications_enabled=True, theme="dark", daily_goal=30,
+        ),
+    )
+    credential_result, user_result = Mock(), Mock()
+    credential_result.scalar_one_or_none.return_value = credentials
+    user_result.scalar_one_or_none.return_value = user
+    db = AsyncMock()
+    db.execute.side_effect = [credential_result, user_result]
+
+    async def fake_db():
+        yield db
+
+    original_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_current_user_id] = lambda: identity.id
+    test_client = TestClient(app)
+    try:
+        # No lifespan is needed: the test supplies the database transaction.
+        response = test_client.get("/api/v1/users/me")
+        assert response.status_code == 200
+        assert response.json()["displayName"] == "Existing learner"
+        assert response.json()["dailyGoal"] == 30
+        assert db.execute.await_count == 2
+        assert "FOR UPDATE" in str(db.execute.await_args_list[0].args[0])
+    finally:
+        test_client.close()
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(original_overrides)

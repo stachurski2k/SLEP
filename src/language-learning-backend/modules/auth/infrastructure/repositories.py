@@ -20,8 +20,12 @@ class PostgresUserCredentialsRepository(UserCredentialsRepository):
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def get_by_id(self, user_id: UUID) -> UserCredentials | None:
+    async def get_by_id(
+        self, user_id: UUID, *, for_update: bool = False,
+    ) -> UserCredentials | None:
         stmt = select(UserCredentialsModel).where(UserCredentialsModel.id == user_id)
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self._session.execute(stmt)
         model = result.scalar_one_or_none()
         return AuthMapper.to_credentials_domain(model) if model else None

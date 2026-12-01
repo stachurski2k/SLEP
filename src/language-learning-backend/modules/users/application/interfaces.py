@@ -5,7 +5,7 @@ from abc import ABC,abstractmethod
 from .dtos import UserDTO
 from .commands import (
     CreateUserCommand,
-    EnsureUserAccountCommand,
+    GetOrProvisionAccountCommand,
     DeleteUserCommand,
     UpdateProfileCommand,
     UpdatePreferencesCommand
@@ -18,7 +18,7 @@ class UserApplicationService(ABC):
     """
 
     @abstractmethod
-    async def ensureAccount(self, command: EnsureUserAccountCommand) -> UserDTO:
+    async def getOrProvisionAccount(self, command: GetOrProvisionAccountCommand) -> UserDTO:
         ...
 
     @abstractmethod

@@ -1,13 +1,9 @@
 from uuid import UUID
 from dataclasses import dataclass
-from datetime import datetime
 
 @dataclass(frozen=True)
-class EnsureUserAccountCommand:
+class GetOrProvisionAccountCommand:
     userId: UUID
-    email: str
-    role: str
-    createdAt: datetime
 
 @dataclass(frozen=True)
 class CreateUserCommand:
