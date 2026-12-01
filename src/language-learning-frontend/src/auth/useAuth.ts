@@ -1,8 +1,13 @@
 import { createContext, useContext } from 'react'
 import type { AuthResponse } from '../types/auth'
+import type { UserAccount } from '../types/user'
 
 export type AuthContextValue = {
   session: AuthResponse | null
+  account: UserAccount | null
+  isAccountLoading: boolean
+  updateAccount: (account: UserAccount) => void
+  reloadAccount: () => Promise<void>
   isAuthenticated: boolean
   establishSession: (session: AuthResponse) => void
   logOut: () => Promise<void>

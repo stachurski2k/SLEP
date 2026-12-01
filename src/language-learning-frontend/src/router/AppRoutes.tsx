@@ -6,6 +6,7 @@ import LoginPage from '../pages/auth/LoginPage'
 import LessonPage from '../pages/lessons/LessonPage'
 import LessonsPage from '../pages/lessons/LessonsPage'
 import StatisticsPage from '../pages/statistics/StatisticsPage'
+import SettingsPage from '../pages/settings/SettingsPage'
 import { routes } from './routes'
 
 export default function AppRoutes() {
@@ -28,6 +29,7 @@ export default function AppRoutes() {
         <Route path={routes.lessons} element={<LessonsPage />} />
         <Route path={routes.lesson} element={<LessonPage />} />
         <Route path={routes.statistics} element={<StatisticsPage />} />
+        <Route path={routes.settings} element={<SettingsPage />} />
         <Route
           path={routes.admin}
           element={isAdmin ? <AdminPage /> : <Navigate replace to={routes.lessons} />}

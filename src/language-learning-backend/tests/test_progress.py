@@ -87,6 +87,7 @@ def service():
 
 @pytest.fixture
 def client(service, test_user_id):
+    original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_progress_service] = lambda: service
     app.dependency_overrides[get_current_user_id] = lambda: test_user_id
 
@@ -94,6 +95,7 @@ def client(service, test_user_id):
         yield test_client
 
     app.dependency_overrides.clear()
+    app.dependency_overrides.update(original_overrides)
 
 
 # --- DOMAIN TESTS ---

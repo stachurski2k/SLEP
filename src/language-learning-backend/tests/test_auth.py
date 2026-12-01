@@ -39,7 +39,9 @@ class InMemoryUserCredentialsRepository(UserCredentialsRepository):
     def __init__(self) -> None:
         self.users: dict[UUID, UserCredentials] = {}
 
-    async def get_by_id(self, user_id: UUID) -> UserCredentials | None:
+    async def get_by_id(
+        self, user_id: UUID, *, for_update: bool = False,
+    ) -> UserCredentials | None:
         return self.users.get(user_id)
 
     async def get_by_email(self, email: str) -> UserCredentials | None:
@@ -277,6 +279,7 @@ def test_api_auth_endpoints():
         oauth_provider=oauth,
     )
 
+    original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_auth_service] = lambda: test_service
     app.dependency_overrides[get_token_service] = lambda: token_service
 
@@ -344,3 +347,4 @@ def test_api_auth_endpoints():
 
     finally:
         app.dependency_overrides.clear()
+        app.dependency_overrides.update(original_overrides)

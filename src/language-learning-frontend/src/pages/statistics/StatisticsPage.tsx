@@ -113,12 +113,7 @@ export default function StatisticsPage() {
 
   return (
     <section className="mx-auto w-full max-w-6xl py-2">
-      <div>
-        <h2 className="m-0 text-2xl font-semibold tracking-tight text-white">Statistics</h2>
-        <p className="mt-1 mb-0 text-sm text-[#a8b0c3]">
-          Weekly activity and overall learning metrics.
-        </p>
-      </div>
+      <h2 className="m-0 text-2xl font-semibold tracking-tight text-foreground">Statistics</h2>
 
       {isLoading ? (
         <div className="flex min-h-[280px] items-center justify-center">
@@ -131,12 +126,12 @@ export default function StatisticsPage() {
             <div className="flex flex-col gap-4 border-b border-slate-400/15 pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <h3 className="m-0 text-base font-semibold text-white">Weekly Activity</h3>
+                  <h3 className="m-0 text-base font-semibold text-foreground">Weekly Activity</h3>
                   {isWeekLoading && (
                     <span className="size-3.5 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
                   )}
                 </div>
-                <p className="mt-0.5 mb-0 text-xs text-[#738099]">
+                <p className="mt-0.5 mb-0 text-xs text-subtle">
                   {weeklyReport
                     ? formatReadableDateRange(weeklyReport.startDate, weeklyReport.endDate)
                     : '7-day breakdown'}
@@ -144,14 +139,14 @@ export default function StatisticsPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex rounded-xl border border-slate-400/15 bg-[#080c12] p-1">
+                <div className="inline-flex rounded-xl border border-slate-400/15 bg-surface p-1">
                   <button
                     type="button"
                     onClick={() => setChartMetric('xp')}
                     className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-medium transition ${
                       chartMetric === 'xp'
-                        ? 'bg-emerald-400/20 text-emerald-300'
-                        : 'text-[#738099] hover:text-white'
+                        ? 'bg-emerald-400/20 text-positive'
+                        : 'text-subtle hover:text-foreground'
                     }`}
                   >
                     XP
@@ -161,8 +156,8 @@ export default function StatisticsPage() {
                     onClick={() => setChartMetric('lessons')}
                     className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-medium transition ${
                       chartMetric === 'lessons'
-                        ? 'bg-sky-400/20 text-sky-300'
-                        : 'text-[#738099] hover:text-white'
+                        ? 'bg-sky-400/20 text-info'
+                        : 'text-subtle hover:text-foreground'
                     }`}
                   >
                     Lessons
@@ -173,7 +168,7 @@ export default function StatisticsPage() {
                   <button
                     type="button"
                     onClick={() => handleChangeWeek(weekOffset - 1)}
-                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-[#a8b0c3] transition hover:border-slate-400/30 hover:text-white"
+                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-muted transition hover:border-slate-400/30 hover:text-foreground"
                   >
                     Prev
                   </button>
@@ -181,7 +176,7 @@ export default function StatisticsPage() {
                     type="button"
                     disabled={weekOffset === 0}
                     onClick={() => handleChangeWeek(0)}
-                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-[#a8b0c3] transition hover:border-slate-400/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-muted transition hover:border-slate-400/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Current
                   </button>
@@ -189,7 +184,7 @@ export default function StatisticsPage() {
                     type="button"
                     disabled={weekOffset >= 0}
                     onClick={() => handleChangeWeek(weekOffset + 1)}
-                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-[#a8b0c3] transition hover:border-slate-400/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    className="cursor-pointer rounded-lg border border-slate-400/15 bg-slate-400/5 px-2.5 py-1 text-xs text-muted transition hover:border-slate-400/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -212,13 +207,13 @@ export default function StatisticsPage() {
                   >
                     <span
                       className={`mb-2 text-xs font-medium ${
-                        value > 0 ? 'text-white' : 'text-slate-600'
+                        value > 0 ? 'text-foreground' : 'text-slate-600'
                       }`}
                     >
                       {value}
                     </span>
 
-                    <div className="relative flex h-64 w-full max-w-[56px] items-end justify-center rounded-t-lg bg-slate-800/30 p-1 sm:h-80">
+                    <div className="relative flex h-64 w-full max-w-[56px] items-end justify-center rounded-t-lg bg-surface-raised/30 p-1 sm:h-80">
                       <div
                         className={`w-full rounded-t-md transition-all duration-500 ${
                           value > 0
@@ -234,7 +229,7 @@ export default function StatisticsPage() {
 
                     <span
                       className={`mt-2 text-xs ${
-                        isToday ? 'font-semibold text-emerald-300' : 'text-[#738099]'
+                        isToday ? 'font-semibold text-positive' : 'text-subtle'
                       }`}
                     >
                       {day.dayOfWeek.slice(0, 3)}
@@ -248,41 +243,41 @@ export default function StatisticsPage() {
           {/* Minimalist Statistics Cards Below Chart */}
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className={`${panelClass} p-5`}>
-              <span className="text-xs font-medium text-[#738099]">Total XP</span>
-              <p className="mt-2 mb-0 text-2xl font-semibold text-white">
+              <span className="text-xs font-medium text-subtle">Total XP</span>
+              <p className="mt-2 mb-0 text-2xl font-semibold text-foreground">
                 {stats?.totalXp ?? 0}
               </p>
-              <p className="mt-1.5 mb-0 text-xs text-[#a8b0c3]">
+              <p className="mt-1.5 mb-0 text-xs text-muted">
                 Points earned from completed lessons.
               </p>
             </div>
 
             <div className={`${panelClass} p-5`}>
-              <span className="text-xs font-medium text-[#738099]">Lessons Completed</span>
-              <p className="mt-2 mb-0 text-2xl font-semibold text-white">
+              <span className="text-xs font-medium text-subtle">Lessons Completed</span>
+              <p className="mt-2 mb-0 text-2xl font-semibold text-foreground">
                 {stats?.completedLessons ?? 0}
               </p>
-              <p className="mt-1.5 mb-0 text-xs text-[#a8b0c3]">
+              <p className="mt-1.5 mb-0 text-xs text-muted">
                 Finished lessons across all units.
               </p>
             </div>
 
             <div className={`${panelClass} p-5`}>
-              <span className="text-xs font-medium text-[#738099]">Completion Rate</span>
-              <p className="mt-2 mb-0 text-2xl font-semibold text-white">
+              <span className="text-xs font-medium text-subtle">Completion Rate</span>
+              <p className="mt-2 mb-0 text-2xl font-semibold text-foreground">
                 {stats?.averageAccuracy ?? 0}%
               </p>
-              <p className="mt-1.5 mb-0 text-xs text-[#a8b0c3]">
+              <p className="mt-1.5 mb-0 text-xs text-muted">
                 Ratio of completed lessons to attempts.
               </p>
             </div>
 
             <div className={`${panelClass} p-5`}>
-              <span className="text-xs font-medium text-[#738099]">Active Days</span>
-              <p className="mt-2 mb-0 text-2xl font-semibold text-white">
+              <span className="text-xs font-medium text-subtle">Active Days</span>
+              <p className="mt-2 mb-0 text-2xl font-semibold text-foreground">
                 {stats?.activeDaysCount ?? 0}
               </p>
-              <p className="mt-1.5 mb-0 text-xs text-[#a8b0c3]">
+              <p className="mt-1.5 mb-0 text-xs text-muted">
                 Days with recorded practice activity.
               </p>
             </div>

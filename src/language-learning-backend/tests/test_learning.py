@@ -129,6 +129,7 @@ def services(repos):
 
 @pytest.fixture
 def client(services):
+    original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_unit_service] = lambda: services["unit"]
     app.dependency_overrides[get_lesson_service] = lambda: services["lesson"]
     app.dependency_overrides[get_exercise_service] = lambda: services["exercise"]
@@ -137,6 +138,7 @@ def client(services):
         yield test_client
 
     app.dependency_overrides.clear()
+    app.dependency_overrides.update(original_overrides)
 
 
 # --- DOMAIN TESTS ---
