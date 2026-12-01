@@ -4,6 +4,7 @@ export const routes = {
   lessons: '/lessons',
   lesson: '/lessons/:lessonId',
   statistics: '/statistics',
+  settings: '/settings',
   admin: '/admin',
 } as const
 

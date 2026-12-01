@@ -14,8 +14,11 @@ from ..domain.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
 )
-from .dependencies import get_user_service
+from modules.auth.presentation.dependencies import require_admin
+from ..application.dtos import UserDTO
+from .dependencies import get_current_account, get_user_service, require_user_access
 from .schemas import (
+    UpdateAccountSettingsRequest,
     UpdatePreferencesRequest,
     UpdateProfileRequest,
     UserCreateRequest,
@@ -25,10 +28,39 @@ from .schemas import (
 user_router = APIRouter(prefix="/users", tags=["Users"])
 
 
+@user_router.get("/me", response_model=UserResponse)
+async def get_my_account(
+    account: UserDTO = Depends(get_current_account),
+) -> UserResponse:
+    return UserResponse.model_validate(account)
+
+
+@user_router.put("/me", response_model=UserResponse)
+async def update_my_settings(
+    schema: UpdateAccountSettingsRequest,
+    account: UserDTO = Depends(get_current_account),
+    service: UserApplicationService = Depends(get_user_service),
+) -> UserResponse:
+    # Both updates share get_db's transaction, so a failed save rolls back both.
+    await service.updateProfile(UpdateProfileCommand(
+        userId=account.id,
+        displayName=schema.displayName,
+        country=schema.country,
+    ))
+    updated = await service.updatePreferences(UpdatePreferencesCommand(
+        userId=account.id,
+        notificationsEnabled=schema.notificationsEnabled,
+        theme=schema.theme.value,
+        dailyGoal=schema.dailyGoal,
+    ))
+    return UserResponse.model_validate(updated)
+
+
 @user_router.post(
     "",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
 )
 async def create_user(
     schema: UserCreateRequest,
@@ -51,6 +83,7 @@ async def create_user(
 @user_router.get(
     "",
     response_model=list[UserResponse],
+    dependencies=[Depends(require_admin)],
 )
 async def get_all_users(
     service: UserApplicationService = Depends(get_user_service),
@@ -61,6 +94,7 @@ async def get_all_users(
 @user_router.get(
     "/{user_id}",
     response_model=UserResponse,
+    dependencies=[Depends(require_user_access)],
 )
 async def get_user_by_id(
     user_id: UUID,
@@ -79,6 +113,7 @@ async def get_user_by_id(
 @user_router.get(
     "/email/{email}",
     response_model=UserResponse,
+    dependencies=[Depends(require_admin)],
 )
 async def get_user_by_email(
     email: str,
@@ -96,6 +131,7 @@ async def get_user_by_email(
 @user_router.get(
     "/username/{username}",
     response_model=UserResponse,
+    dependencies=[Depends(require_admin)],
 )
 async def get_user_by_username(
     username: str,
@@ -113,6 +149,7 @@ async def get_user_by_username(
 @user_router.put(
     "/{user_id}/profile",
     response_model=UserResponse,
+    dependencies=[Depends(require_user_access)],
 )
 async def update_user_profile(
     user_id: UUID,
@@ -137,6 +174,7 @@ async def update_user_profile(
 @user_router.put(
     "/{user_id}/preferences",
     response_model=UserResponse,
+    dependencies=[Depends(require_user_access)],
 )
 async def update_user_preferences(
     user_id: UUID,
@@ -165,6 +203,7 @@ async def update_user_preferences(
 @user_router.delete(
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
 )
 async def delete_user(
     user_id: UUID,

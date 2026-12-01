@@ -158,19 +158,19 @@ export default function LoginPage() {
             S
           </span>
           <div>
-            <p className="m-0 text-xs tracking-[0.14em] text-[#738099] uppercase">SLEP</p>
-            <h1 className="m-0 text-xl font-semibold text-white">Sign language learning</h1>
+            <p className="m-0 text-xs tracking-[0.14em] text-subtle uppercase">SLEP</p>
+            <h1 className="m-0 text-xl font-semibold text-foreground">Sign language learning</h1>
           </div>
         </div>
 
-        <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-400/15 bg-[#070b12]/80 p-1">
+        <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-400/15 bg-surface/80 p-1">
           <button
             type="button"
             onClick={() => switchMode('login')}
             className={`cursor-pointer rounded-lg py-2 text-sm font-medium transition ${
               mode === 'login'
-                ? 'bg-slate-400/15 text-white shadow-sm'
-                : 'text-[#738099] hover:text-white'
+                ? 'bg-slate-400/15 text-foreground shadow-sm'
+                : 'text-subtle hover:text-foreground'
             }`}
           >
             Log in
@@ -180,20 +180,20 @@ export default function LoginPage() {
             onClick={() => switchMode('register')}
             className={`cursor-pointer rounded-lg py-2 text-sm font-medium transition ${
               mode === 'register'
-                ? 'bg-slate-400/15 text-white shadow-sm'
-                : 'text-[#738099] hover:text-white'
+                ? 'bg-slate-400/15 text-foreground shadow-sm'
+                : 'text-subtle hover:text-foreground'
             }`}
           >
             Create account
           </button>
         </div>
 
-        <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
+        <h2 className="m-0 text-3xl font-semibold tracking-tight text-foreground">
           {mode === 'login' ? 'Welcome back' : 'Create your account'}
         </h2>
 
         <div className="mt-6 grid gap-4">
-          <label className="grid gap-2 text-sm font-medium text-[#dce2ee]">
+          <label className="grid gap-2 text-sm font-medium text-soft">
             Email
             <input
               className={inputClass}
@@ -205,7 +205,7 @@ export default function LoginPage() {
               required
             />
           </label>
-          <label className="grid gap-2 text-sm font-medium text-[#dce2ee]">
+          <label className="grid gap-2 text-sm font-medium text-soft">
             Password
             <input
               className={inputClass}
@@ -219,7 +219,7 @@ export default function LoginPage() {
             />
           </label>
           {mode === 'register' && (
-            <label className="grid gap-2 text-sm font-medium text-[#dce2ee]">
+            <label className="grid gap-2 text-sm font-medium text-soft">
               Confirm password
               <input
                 className={inputClass}
@@ -247,7 +247,7 @@ export default function LoginPage() {
 
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-slate-400/15" />
-          <span className="text-xs text-[#738099] uppercase">or</span>
+          <span className="text-xs text-subtle uppercase">or</span>
           <div className="h-px flex-1 bg-slate-400/15" />
         </div>
 
@@ -263,7 +263,7 @@ export default function LoginPage() {
             type="button"
             disabled={isSubmitting}
             onClick={handleManualGoogleClick}
-            className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-[14px] border border-slate-400/20 bg-slate-400/5 px-5 text-sm font-medium text-[#dce2ee] transition hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-[14px] border border-slate-400/20 bg-slate-400/5 px-5 text-sm font-medium text-soft transition hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
             <svg className="size-4" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -275,15 +275,15 @@ export default function LoginPage() {
           </button>
         )}
 
-        <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-400/10 bg-[#070b12]/60 px-3.5 py-2.5 text-xs text-[#738099]">
+        <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-400/10 bg-surface/60 px-3.5 py-2.5 text-xs text-subtle">
           <span>
-            Default admin: <strong className="text-[#c7d0e2]">admin@admin.pl</strong> /{' '}
-            <strong className="text-[#c7d0e2]">admin</strong>
+            Default admin: <strong className="text-soft">admin@admin.pl</strong> /{' '}
+            <strong className="text-soft">admin</strong>
           </span>
           <button
             type="button"
             onClick={fillAdminCredentials}
-            className="cursor-pointer font-medium text-emerald-300 hover:underline"
+            className="cursor-pointer font-medium text-positive hover:underline"
           >
             Fill
           </button>

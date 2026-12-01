@@ -67,7 +67,7 @@ export default function LessonsPage() {
 
   return (
     <section className="mx-auto w-full max-w-6xl py-2">
-      <h2 className="m-0 text-3xl font-semibold tracking-tight text-white">
+      <h2 className="m-0 text-3xl font-semibold tracking-tight text-foreground">
         Sign Language Lessons
       </h2>
 
@@ -76,8 +76,8 @@ export default function LessonsPage() {
         <div className={`${panelClass} mt-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between`}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-emerald-300 uppercase tracking-wider">Overall Course Progress</span>
-              <span className="text-white">
+              <span className="text-positive uppercase tracking-wider">Overall Course Progress</span>
+              <span className="text-foreground">
                 {completedDynamicLessons} / {totalDynamicLessons} lessons ({overallPercent}%)
               </span>
             </div>
@@ -95,7 +95,7 @@ export default function LessonsPage() {
         <div className="flex min-h-[300px] items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <span className="size-10 animate-spin rounded-full border-4 border-emerald-400 border-t-transparent" />
-            <p className="text-sm text-[#a8b0c3]">Loading units and lessons...</p>
+            <p className="text-sm text-muted">Loading units and lessons...</p>
           </div>
         </div>
       ) : hasDynamicContent ? (
@@ -113,17 +113,17 @@ export default function LessonsPage() {
                     <span
                       className={`rounded-lg px-2.5 py-0.5 text-xs font-bold ${isUnitDone
                           ? 'bg-emerald-400 text-black'
-                          : 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-emerald-500/20 text-positive'
                         }`}
                     >
                       {isUnitDone ? '✓ ' : ''}Unit {unit.order}
                     </span>
-                    <h3 className="m-0 text-xl font-bold tracking-tight text-white">
+                    <h3 className="m-0 text-xl font-bold tracking-tight text-foreground">
                       {unit.title}
                     </h3>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-medium text-[#a8b0c3]">
+                    <span className="text-xs font-medium text-muted">
                       {unitCompleted} / {unitLessons.length}{' '}
                       {unitLessons.length === 1 ? 'lesson' : 'lessons'} completed
                     </span>
@@ -132,7 +132,7 @@ export default function LessonsPage() {
 
                 {/* Lessons grid in unit */}
                 {unitLessons.length === 0 ? (
-                  <div className={`${panelClass} p-4 text-center text-sm text-[#738099]`}>
+                  <div className={`${panelClass} p-4 text-center text-sm text-subtle`}>
                     No lessons created in this unit yet.
                   </div>
                 ) : (
@@ -147,30 +147,30 @@ export default function LessonsPage() {
                         >
                           <div className="min-w-0">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#64d7bd]">
+                              <span className="text-xs font-semibold text-accent">
                                 Lesson {lesson.order}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {isCompleted && (
-                                  <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[0.68rem] font-bold tracking-wide text-emerald-300 uppercase">
+                                  <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[0.68rem] font-bold tracking-wide text-positive uppercase">
                                     ✓ Completed
                                   </span>
                                 )}
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[0.68rem] font-semibold tracking-wide uppercase ${lesson.status === 'published'
-                                      ? 'bg-emerald-500/15 text-emerald-300'
-                                      : 'bg-amber-500/15 text-amber-300'
+                                      ? 'bg-emerald-500/15 text-positive'
+                                      : 'bg-amber-500/15 text-warning'
                                     }`}
                                 >
                                   {lesson.status === 'published' ? 'Published' : 'Draft'}
                                 </span>
                               </div>
                             </div>
-                            <h4 className="mt-1.5 mb-0 text-lg font-semibold text-white">
+                            <h4 className="mt-1.5 mb-0 text-lg font-semibold text-foreground">
                               {lesson.title}
                             </h4>
                             {lesson.description && (
-                              <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#a8b0c3]">
+                              <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-muted">
                                 {lesson.description}
                               </p>
                             )}
@@ -198,7 +198,7 @@ export default function LessonsPage() {
       ) : (
         /* Fallback to demo lessons when database has no units */
         <div className="mt-6 sm:mt-8">
-          <div className="mb-4 rounded-xl border border-sky-400/20 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
+          <div className="mb-4 rounded-xl border border-sky-400/20 bg-sky-500/10 px-4 py-3 text-xs text-info">
             ℹ️ No custom units found in database. Displaying standard demo lessons.
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -209,15 +209,15 @@ export default function LessonsPage() {
               >
                 <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#64d7bd]">
+                    <span className="text-xs font-semibold text-accent">
                       Lesson {lesson.id}
                     </span>
-                    <span className="rounded-full bg-slate-400/10 px-2 py-0.5 text-[0.68rem] font-semibold tracking-wide text-[#a8b0c3] uppercase">
+                    <span className="rounded-full bg-slate-400/10 px-2 py-0.5 text-[0.68rem] font-semibold tracking-wide text-muted uppercase">
                       {lesson.signs.length} signs
                     </span>
                   </div>
-                  <h3 className="mt-1.5 mb-0 text-lg font-semibold text-white">{lesson.title}</h3>
-                  <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#a8b0c3]">
+                  <h3 className="mt-1.5 mb-0 text-lg font-semibold text-foreground">{lesson.title}</h3>
+                  <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-muted">
                     {lesson.signs.join(' · ')}
                   </p>
                 </div>

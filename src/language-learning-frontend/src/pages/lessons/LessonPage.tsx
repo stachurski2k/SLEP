@@ -74,7 +74,7 @@ export default function LessonPage() {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
         <span className="size-10 animate-spin rounded-full border-4 border-emerald-400 border-t-transparent" />
-        <p className="text-sm text-[#a8b0c3]">Loading lesson...</p>
+        <p className="text-sm text-muted">Loading lesson...</p>
       </div>
     )
   }
@@ -169,11 +169,11 @@ function LessonSession({
     return (
       <section className="mx-auto grid min-h-[50vh] max-w-xl place-items-center py-16 text-center">
         <div className={`${panelClass} p-8`}>
-          <div className="mx-auto grid size-16 place-items-center rounded-full bg-amber-400/10 text-3xl text-amber-300">
+          <div className="mx-auto grid size-16 place-items-center rounded-full bg-amber-400/10 text-3xl text-warning">
             !
           </div>
-          <h3 className="mt-4 text-xl font-bold text-white">{lessonTitle}</h3>
-          <p className="mt-2 text-sm text-[#a8b0c3]">
+          <h3 className="mt-4 text-xl font-bold text-foreground">{lessonTitle}</h3>
+          <p className="mt-2 text-sm text-muted">
             This lesson does not have any exercises assigned yet. Contact your administrator.
           </p>
           <button
@@ -349,30 +349,30 @@ function LessonSession({
     return (
       <section className="mx-auto grid min-h-full max-w-xl place-items-center py-10 text-center">
         <div className={`${panelClass} p-8`}>
-          <div className="mx-auto grid size-20 place-items-center rounded-full bg-emerald-300/15 text-4xl text-emerald-400">
+          <div className="mx-auto grid size-20 place-items-center rounded-full bg-emerald-300/15 text-4xl text-positive">
             ✓
           </div>
-          <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-[#64d7bd] uppercase">
+          <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-accent uppercase">
             Lesson Complete · {lessonTitle}
           </p>
-          <h2 className="mt-3 mb-0 text-3xl font-semibold text-white">Congratulations!</h2>
-          <p className="mt-3 text-[#a8b0c3]">
+          <h2 className="mt-3 mb-0 text-3xl font-semibold text-foreground">Congratulations!</h2>
+          <p className="mt-3 text-muted">
             You have successfully completed all {exercises.length} exercises. Session score:{' '}
-            <strong className="font-bold text-emerald-300">+{earnedPointsTotal} pts</strong>.
+            <strong className="font-bold text-positive">+{earnedPointsTotal} pts</strong>.
           </p>
 
           {completionResult && (
-            <div className="mt-4 rounded-xl border border-slate-400/20 bg-white/[0.03] px-4 py-3 text-xs text-[#a8b0c3]">
+            <div className="mt-4 rounded-xl border border-slate-400/20 bg-foreground/[0.03] px-4 py-3 text-xs text-muted">
               {completionResult.isFirstCompletion ? (
                 <span>
                   First-time completion bonus:{' '}
-                  <strong className="text-amber-300">+{completionResult.earnedXp} XP</strong> awarded!
-                  Total XP: <strong className="text-white">{completionResult.totalXp} XP</strong>
+                  <strong className="text-warning">+{completionResult.earnedXp} XP</strong> awarded!
+                  Total XP: <strong className="text-foreground">{completionResult.totalXp} XP</strong>
                 </span>
               ) : (
                 <span>
                   Repeat practice session completed! Total XP:{' '}
-                  <strong className="text-white">{completionResult.totalXp} XP</strong>
+                  <strong className="text-foreground">{completionResult.totalXp} XP</strong>
                 </span>
               )}
             </div>
@@ -388,7 +388,7 @@ function LessonSession({
             </button>
             <button
               type="button"
-              className="cursor-pointer rounded-xl border border-slate-400/25 bg-slate-400/10 px-5 py-3 text-sm font-semibold text-white transition hover:border-emerald-300/40 hover:bg-slate-400/15"
+              className="cursor-pointer rounded-xl border border-slate-400/25 bg-slate-400/10 px-5 py-3 text-sm font-semibold text-foreground transition hover:border-emerald-300/40 hover:bg-slate-400/15"
               onClick={() => navigate(routes.statistics)}
             >
               View Statistics
@@ -452,7 +452,7 @@ function LessonSession({
       <div className="mx-auto flex w-full items-center gap-4">
         <button
           type="button"
-          className="grid size-10 cursor-pointer place-items-center rounded-xl border border-slate-400/15 bg-slate-400/5 text-xl text-[#a8b0c3] transition hover:text-white"
+          className="grid size-10 cursor-pointer place-items-center rounded-xl border border-slate-400/15 bg-slate-400/5 text-xl text-muted transition hover:text-foreground"
           onClick={() => navigate(routes.lessons)}
           aria-label="Back to lessons"
         >
@@ -471,26 +471,26 @@ function LessonSession({
             style={{ width: `${((exerciseIndex + 1) / exercises.length) * 100}%` }}
           />
         </div>
-        <span className="text-xs font-medium text-[#738099]">
+        <span className="text-xs font-medium text-subtle">
           {exerciseIndex + 1} / {exercises.length}
         </span>
       </div>
 
       {/* Main session content */}
       <div className="mt-6 text-center sm:mt-8">
-        <p className="mt-0 mb-2 text-sm font-medium text-[#64d7bd]">{lessonTitle}</p>
-        <h2 className="mt-1 mb-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        <p className="mt-0 mb-2 text-sm font-medium text-accent">{lessonTitle}</p>
+        <h2 className="mt-1 mb-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           {currentExercise.content}
         </h2>
         {currentExercise.expectedLabel && (
-          <p className="mt-0 mb-4 text-sm font-medium text-[#a8b0c3]">
-            Expected sign: <strong className="text-white">{currentExercise.expectedLabel}</strong> ·{' '}
-            <span className="text-amber-300 font-semibold">+{currentExercise.points} pts</span>
+          <p className="mt-0 mb-4 text-sm font-medium text-muted">
+            Expected sign: <strong className="text-foreground">{currentExercise.expectedLabel}</strong> ·{' '}
+            <span className="text-warning font-semibold">+{currentExercise.points} pts</span>
           </p>
         )}
 
         {/* Central Camera preview with Miniaturized UI Reference Video */}
-        <div className="relative mx-auto aspect-video w-full overflow-hidden rounded-[28px] border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] shadow-2xl">
+        <div data-theme="dark" className="relative mx-auto aspect-video w-full overflow-hidden rounded-[28px] border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] shadow-2xl">
           <video
             ref={videoRef}
             className="absolute inset-0 h-full w-full object-cover [-webkit-transform:scaleX(-1)]"
@@ -508,7 +508,7 @@ function LessonSession({
                 className={`${primaryButtonClass} gap-3 px-8 py-5 text-lg sm:px-10 sm:py-6 sm:text-xl`}
                 onClick={() => void recordGesture()}
               >
-                <span className="size-3.5 rounded-full bg-white sm:size-4" aria-hidden="true" />
+                <span className="size-3.5 rounded-full bg-foreground sm:size-4" aria-hidden="true" />
                 Start recording
               </button>
             </div>
@@ -519,17 +519,17 @@ function LessonSession({
             {isLoading && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/50">
                 <span
-                  className="size-12 animate-spin rounded-full border-4 border-white/20 border-t-emerald-300 sm:size-16"
+                  className="size-12 animate-spin rounded-full border-4 border-foreground/20 border-t-emerald-300 sm:size-16"
                   aria-hidden="true"
                 />
-                <span className="text-sm font-medium text-white sm:text-base">
+                <span className="text-sm font-medium text-foreground sm:text-base">
                   {lessonState === 'loading' ? 'Starting camera…' : 'Checking your sign…'}
                 </span>
               </div>
             )}
 
             {lessonState === 'recording' && (
-              <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-white">
+              <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground">
                 <span
                   className="size-2.5 rounded-full bg-red-400 motion-safe:animate-pulse"
                   aria-hidden="true"
@@ -547,7 +547,7 @@ function LessonSession({
                 <div
                   className={`grid size-28 place-items-center rounded-full border-2 backdrop-blur-sm sm:size-40 ${
                     isCorrect
-                      ? 'border-emerald-300/70 bg-emerald-500/25 text-emerald-300 shadow-[0_0_100px_rgba(52,211,153,0.4)]'
+                      ? 'border-emerald-300/70 bg-emerald-500/25 text-positive shadow-[0_0_100px_rgba(52,211,153,0.4)]'
                       : 'border-red-300/70 bg-red-500/25 text-red-300 shadow-[0_0_100px_rgba(248,113,113,0.35)]'
                   }`}
                 >
@@ -577,12 +577,12 @@ function LessonSession({
 
           {/* Miniaturized Picture-in-Picture Reference Media Element */}
           {activeMedia && isMiniPlayerVisible && (
-            <div className="absolute top-3 right-3 z-30 flex w-44 flex-col overflow-hidden rounded-2xl border border-emerald-400/40 bg-[#070b12]/95 shadow-2xl backdrop-blur-md transition-all sm:w-56">
+            <div className="absolute top-3 right-3 z-30 flex w-44 flex-col overflow-hidden rounded-2xl border border-emerald-400/40 bg-surface/95 shadow-2xl backdrop-blur-md transition-all sm:w-56">
               {/* Mini Header */}
-              <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-2.5 py-1.5 text-xs">
+              <div className="flex items-center justify-between border-b border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-xs">
                 <div className="flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[0.7rem] font-semibold text-white">
+                  <span className="text-[0.7rem] font-semibold text-foreground">
                     {activeMedia.type === 'video' ? 'Reference Video' : 'Reference Image'}
                   </span>
                 </div>
@@ -590,7 +590,7 @@ function LessonSession({
                   <button
                     type="button"
                     onClick={() => setIsExpandedModal(true)}
-                    className="cursor-pointer rounded p-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                    className="cursor-pointer rounded p-1 text-muted hover:bg-foreground/10 hover:text-foreground"
                     title="Expand full size"
                   >
                     ⤢
@@ -598,7 +598,7 @@ function LessonSession({
                   <button
                     type="button"
                     onClick={() => setIsMiniPlayerVisible(false)}
-                    className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white/10 hover:text-rose-400"
+                    className="cursor-pointer rounded p-1 text-subtle hover:bg-foreground/10 hover:text-danger"
                     title="Hide mini player"
                   >
                     ✕
@@ -609,13 +609,13 @@ function LessonSession({
               {/* Mini Preview Box */}
               <div className="relative aspect-video w-full overflow-hidden bg-black flex items-center justify-center">
                 {mediaLoadError ? (
-                  <div className="p-2 text-center text-[0.68rem] text-slate-400">
+                  <div className="p-2 text-center text-[0.68rem] text-subtle">
                     <p className="m-0">Cannot stream media directly.</p>
                     <a
                       href={activeMedia.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-emerald-400 underline"
+                      className="text-positive underline"
                     >
                       Open link ↗
                     </a>
@@ -627,7 +627,7 @@ function LessonSession({
 
               {/* Multi-media miniature switcher */}
               {currentExercise.media.length > 1 && (
-                <div className="flex items-center justify-center gap-1 border-t border-white/5 bg-black/60 px-1 py-1">
+                <div className="flex items-center justify-center gap-1 border-t border-foreground/5 bg-black/60 px-1 py-1">
                   {currentExercise.media.map((m, idx) => (
                     <button
                       key={idx}
@@ -639,7 +639,7 @@ function LessonSession({
                       className={`cursor-pointer rounded px-1.5 py-0.5 text-[0.65rem] font-semibold transition ${
                         activeMediaIndex === idx
                           ? 'bg-emerald-400 text-black'
-                          : 'bg-white/10 text-slate-300 hover:text-white'
+                          : 'bg-foreground/10 text-muted hover:text-foreground'
                       }`}
                     >
                       {m.type === 'video' ? '🎥' : '🖼️'} #{idx + 1}
@@ -657,10 +657,10 @@ function LessonSession({
             <button
               type="button"
               onClick={() => setIsMiniPlayerVisible((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-400/20 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-400/20 bg-surface-raised/80 px-3.5 py-2 text-xs font-semibold text-soft transition hover:border-emerald-400/40 hover:text-foreground"
             >
               <span>{isMiniPlayerVisible ? '👁 Hide Mini Reference' : '🎥 Show Mini Reference'}</span>
-              <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-[0.65rem] text-emerald-300">
+              <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-[0.65rem] text-positive">
                 {currentExercise.media.length}
               </span>
             </button>
@@ -668,7 +668,7 @@ function LessonSession({
             <button
               type="button"
               onClick={() => setIsExpandedModal(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-400/20 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-emerald-400/40 hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-400/20 bg-surface-raised/80 px-3.5 py-2 text-xs font-semibold text-muted transition hover:border-emerald-400/40 hover:text-foreground"
             >
               <span>⤢ Expand Preview</span>
             </button>
@@ -683,22 +683,22 @@ function LessonSession({
             <div className="flex items-center justify-between border-b border-slate-400/15 pb-3">
               <div className="flex items-center gap-2">
                 <span className="size-2 rounded-full bg-emerald-400" />
-                <h3 className="m-0 text-base font-bold text-white">Reference Demonstration</h3>
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-300">
+                <h3 className="m-0 text-base font-bold text-foreground">Reference Demonstration</h3>
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-positive">
                   {activeMedia.type === 'video' ? 'Video clip' : 'Image'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsExpandedModal(false)}
-                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                className="cursor-pointer rounded-lg p-1 text-subtle hover:bg-foreground/10 hover:text-foreground"
                 title="Close modal"
               >
                 ✕
               </button>
             </div>
 
-            <div className="relative mt-4 aspect-video w-full overflow-hidden rounded-xl border border-slate-700/60 bg-black flex items-center justify-center">
+            <div data-theme="dark" className="relative mt-4 aspect-video w-full overflow-hidden rounded-xl border border-slate-700/60 bg-black flex items-center justify-center">
               {renderMediaContent(activeMedia, false)}
             </div>
 
@@ -716,7 +716,7 @@ function LessonSession({
                       className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                         activeMediaIndex === idx
                           ? 'bg-emerald-400 text-black'
-                          : 'border border-slate-400/20 bg-slate-800 text-slate-300 hover:text-white'
+                          : 'border border-slate-400/20 bg-surface-raised text-muted hover:text-foreground'
                       }`}
                     >
                       {m.type === 'video' ? '🎥 Video' : '🖼️ Image'} #{idx + 1}
@@ -724,7 +724,7 @@ function LessonSession({
                   ))}
                 </div>
               ) : (
-                <span className="text-xs text-[#a8b0c3]">
+                <span className="text-xs text-muted">
                   Format: {activeMedia.type === 'video' ? 'Video Demonstration' : 'Reference Photo'}
                 </span>
               )}
@@ -733,7 +733,7 @@ function LessonSession({
                 href={activeMedia.url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-emerald-400 transition hover:underline"
+                className="text-xs text-positive transition hover:underline"
               >
                 Open in new tab ↗
               </a>

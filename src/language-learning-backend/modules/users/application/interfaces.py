@@ -5,6 +5,7 @@ from abc import ABC,abstractmethod
 from .dtos import UserDTO
 from .commands import (
     CreateUserCommand,
+    EnsureUserAccountCommand,
     DeleteUserCommand,
     UpdateProfileCommand,
     UpdatePreferencesCommand
@@ -15,6 +16,10 @@ class UserApplicationService(ABC):
     """
     User service containing abstract use cases for user 
     """
+
+    @abstractmethod
+    async def ensureAccount(self, command: EnsureUserAccountCommand) -> UserDTO:
+        ...
 
     @abstractmethod
     async def createUser(self, command: CreateUserCommand) -> UserDTO:

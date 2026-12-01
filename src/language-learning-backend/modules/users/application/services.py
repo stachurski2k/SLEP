@@ -12,6 +12,7 @@ from ..domain.repositories import UserRepository
 from ..domain.value_objects import Email, Theme, UserRole
 from .commands import (
     CreateUserCommand,
+    EnsureUserAccountCommand,
     DeleteUserCommand,
     UpdatePreferencesCommand,
     UpdateProfileCommand,
@@ -27,6 +28,34 @@ class UserApplicationServiceImpl(UserApplicationService):
 
     def __init__(self, user_repository: UserRepository) -> None:
         self._user_repository = user_repository
+
+    async def ensureAccount(self, command: EnsureUserAccountCommand) -> UserDTO:
+        user = await self._user_repository.get_by_id(command.userId)
+        if user is None:
+            # Preserve profiles created through the older, separate users API.
+            user = await self._user_repository.get_by_email(Email(command.email))
+        if user is None:
+            user = User(
+                id=command.userId,
+                email=command.email,
+                username=f"user_{command.userId.hex}",
+                role=UserRole(command.role),
+                createdAt=command.createdAt,
+                profile=UserProfile(
+                    displayName=command.email.split("@")[0][:100],
+                    country=None,
+                ),
+                preferences=Preferences(
+                    notificationsEnabled=False,
+                    theme=Theme.DARK,
+                    dailyGoal=50,
+                ),
+            )
+            await self._user_repository.save(user)
+        elif user.role != UserRole(command.role):
+            user.role = UserRole(command.role)
+            await self._user_repository.save(user)
+        return self._to_dto(user)
 
     async def createUser(self, command: CreateUserCommand) -> UserDTO:
         email_vo = Email(command.email)
