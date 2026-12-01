@@ -4,8 +4,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
-from composition import build_user_service
-from modules.users.presentation.dependencies import get_user_service
 from shared.database import AsyncSessionLocal, engine, Base
 # Import modeli, aby zarejestrować je w Base.metadata przed wywołaniem create_all
 import modules.users.infrastructure.models  # noqa: F401
@@ -54,8 +52,6 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan,
 )
-
-app.dependency_overrides[get_user_service] = build_user_service
 
 app.add_middleware(
     CORSMiddleware,
