@@ -2,13 +2,13 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from modules.statistics.domain.entities import DailyActivity
-from modules.statistics.domain.repositories import DailyActivityRepository
+from modules.statistics.application.repositories import DailyActivityRepository
 
 from ...domain.entities import LessonProgress, UserProgress
-from ...domain.repositories import LessonProgressRepository, UserProgressRepository
 from ..commands import CompleteLessonCommand, ResetLessonCommand, StartLessonCommand
 from ..dtos import LessonCompletionResultDTO, ProgressSummaryDTO
 from ..interfaces import ProgressApplicationService
+from ..repositories import LessonProgressRepository, UserProgressRepository
 
 
 class ProgressApplicationServiceImpl(ProgressApplicationService):

@@ -19,7 +19,7 @@ from modules.auth.domain.exceptions import (
     PasswordMismatchError,
     UserAlreadyExistsError,
 )
-from modules.auth.domain.repositories import (
+from modules.auth.application.repositories import (
     ExternalIdentityRepository,
     RefreshTokenRepository,
     UserCredentialsRepository,

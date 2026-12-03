@@ -5,7 +5,6 @@ from .entities import (
     WeeklyReport,
 )
 from .exceptions import StatisticsDomainError
-from .repositories import DailyActivityRepository
 
 __all__ = [
     "DailyActivity",
@@ -13,5 +12,4 @@ __all__ = [
     "WeeklyReport",
     "LearningStatistics",
     "StatisticsDomainError",
-    "DailyActivityRepository",
 ]

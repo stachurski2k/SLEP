@@ -3,7 +3,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.entities import ExternalIdentity, RefreshToken, UserCredentials
-from ..domain.repositories import (
+from ..application.repositories import (
     ExternalIdentityRepository,
     RefreshTokenRepository,
     UserCredentialsRepository,

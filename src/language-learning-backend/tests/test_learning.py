@@ -3,13 +3,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from modules.auth.domain.value_objects import UserRole
+from modules.auth.infrastructure.security import JwtTokenService
+from modules.auth.presentation.dependencies import get_current_user_id, require_admin
 from modules.learning.domain.entities import Exercise, Lesson, Media, Unit
 from modules.learning.domain.exceptions import (
     ExerciseNotFoundError,
     LessonNotFoundError,
     UnitNotFoundError,
 )
-from modules.learning.domain.repositories import (
+from modules.learning.application.repositories import (
     ExerciseRepository,
     LessonRepository,
     UnitRepository,
@@ -129,6 +132,22 @@ def services(repos):
 
 @pytest.fixture
 def client(services):
+    original_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_unit_service] = lambda: services["unit"]
+    app.dependency_overrides[get_lesson_service] = lambda: services["lesson"]
+    app.dependency_overrides[get_exercise_service] = lambda: services["exercise"]
+    app.dependency_overrides[get_current_user_id] = lambda: uuid4()
+    app.dependency_overrides[require_admin] = lambda: UserRole.ADMIN
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(original_overrides)
+
+
+@pytest.fixture
+def auth_client(services):
     original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_unit_service] = lambda: services["unit"]
     app.dependency_overrides[get_lesson_service] = lambda: services["lesson"]
@@ -400,3 +419,98 @@ def test_api_unit_and_exercise_endpoints(client):
     assert len(updated_ex["media"]) == 1
     assert updated_ex["media"][0]["type"] == "image"
     assert updated_ex["media"][0]["url"] == "https://storage.slep.local/images/czesc_updated.png"
+
+
+def test_learning_endpoints_authorization(auth_client):
+    token_service = JwtTokenService()
+    user_token = token_service.create_access_token(
+        user_id=uuid4(),
+        email="student@slep.local",
+        role=UserRole.USER.value,
+    )
+    admin_token = token_service.create_access_token(
+        user_id=uuid4(),
+        email="admin@slep.local",
+        role=UserRole.ADMIN.value,
+    )
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Unauthenticated requests are rejected
+    assert auth_client.get("/api/v1/units").status_code in (401, 403)
+    assert auth_client.post(
+        "/api/v1/units", json={"title": "Unit", "order": 1}
+    ).status_code in (401, 403)
+
+    # Admin can create unit, lesson, and exercise
+    unit_res = auth_client.post(
+        "/api/v1/units",
+        json={"title": "Unit 1", "order": 1},
+        headers=admin_headers,
+    )
+    assert unit_res.status_code == 201
+    unit_id = unit_res.json()["id"]
+
+    lesson_res = auth_client.post(
+        f"/api/v1/lessons/for-unit/{unit_id}",
+        json={"title": "Lesson 1", "description": "Desc", "order": 1},
+        headers=admin_headers,
+    )
+    assert lesson_res.status_code == 201
+    lesson_id = lesson_res.json()["id"]
+
+    ex_res = auth_client.post(
+        f"/api/v1/exercises/for-lesson/{lesson_id}",
+        json={
+            "type": "single",
+            "difficulty": "beginner",
+            "points": 10,
+            "content": "Sign Hello",
+            "answer": "hello",
+            "media": [],
+        },
+        headers=admin_headers,
+    )
+    assert ex_res.status_code == 201
+    ex_id = ex_res.json()["id"]
+
+    # Regular authenticated user can read student endpoints and validate answers
+    assert auth_client.get("/api/v1/units", headers=user_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/units/{unit_id}", headers=user_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/lessons/by-unit/{unit_id}", headers=user_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/lessons/{lesson_id}", headers=user_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/exercises/by-lesson/{lesson_id}", headers=user_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/exercises/{ex_id}", headers=user_headers).status_code == 200
+    assert auth_client.post(
+        f"/api/v1/exercises/{ex_id}/validate",
+        json={"submittedAnswer": "hello"},
+        headers=user_headers,
+    ).status_code == 200
+
+    # Regular user is forbidden from admin mutations and full-answer endpoints
+    assert auth_client.post(
+        "/api/v1/units", json={"title": "Hack", "order": 2}, headers=user_headers
+    ).status_code == 403
+    assert auth_client.put(
+        f"/api/v1/units/{unit_id}", json={"title": "Hack", "order": 1}, headers=user_headers
+    ).status_code == 403
+    assert auth_client.delete(
+        f"/api/v1/units/{unit_id}", headers=user_headers
+    ).status_code == 403
+    assert auth_client.post(
+        f"/api/v1/lessons/{lesson_id}/publish", headers=user_headers
+    ).status_code == 403
+    assert auth_client.get(
+        f"/api/v1/exercises/{ex_id}/full", headers=user_headers
+    ).status_code == 403
+    assert auth_client.get(
+        f"/api/v1/exercises/by-lesson/{lesson_id}/full", headers=user_headers
+    ).status_code == 403
+    assert auth_client.delete(
+        f"/api/v1/exercises/{ex_id}", headers=user_headers
+    ).status_code == 403
+
+    # Admin can access full-answer and publish endpoints
+    assert auth_client.get(f"/api/v1/exercises/{ex_id}/full", headers=admin_headers).status_code == 200
+    assert auth_client.get(f"/api/v1/exercises/by-lesson/{lesson_id}/full", headers=admin_headers).status_code == 200
+    assert auth_client.post(f"/api/v1/lessons/{lesson_id}/publish", headers=admin_headers).status_code == 200

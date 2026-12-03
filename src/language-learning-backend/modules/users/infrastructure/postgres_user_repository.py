@@ -5,7 +5,7 @@ from sqlalchemy.orm import selectinload
 from typing import List
 
 from ..domain.entities import User
-from ..domain.repositories import UserRepository
+from ..application.repositories import UserRepository
 from ..domain.value_objects import Email
 from .mappers import UserMapper
 from .models import UserModel

@@ -7,11 +7,6 @@ from .exceptions import (
     LessonNotFoundError,
     UnitNotFoundError,
 )
-from .repositories import (
-    ExerciseRepository,
-    LessonRepository,
-    UnitRepository,
-)
 from .value_objects import (
     ContentStatus,
     Difficulty,
@@ -36,7 +31,4 @@ __all__ = [
     "ExerciseNotFoundError",
     "InvalidContentStateError",
     "InvalidOrderError",
-    "UnitRepository",
-    "LessonRepository",
-    "ExerciseRepository",
 ]

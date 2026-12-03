@@ -12,7 +12,7 @@ from modules.progress.application.commands import (
 )
 from modules.progress.application.services import ProgressApplicationServiceImpl
 from modules.progress.domain.entities import LessonProgress, UserProgress
-from modules.progress.domain.repositories import (
+from modules.progress.application.repositories import (
     LessonProgressRepository,
     UserProgressRepository,
 )

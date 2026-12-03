@@ -9,13 +9,13 @@ from fastapi.testclient import TestClient
 
 from modules.auth.presentation.dependencies import get_current_user_id
 from modules.auth.domain.entities import UserCredentials
-from modules.auth.domain.repositories import UserCredentialsRepository
+from modules.auth.application.repositories import UserCredentialsRepository
 from modules.auth.domain.value_objects import UserRole as AuthUserRole
 from modules.users.application.commands import GetOrProvisionAccountCommand
 from modules.users.application.services import UserApplicationServiceImpl
 from modules.users.domain.entities import Preferences, User, UserProfile
 from modules.users.domain.exceptions import UserNotFoundError
-from modules.users.domain.repositories import UserRepository
+from modules.users.application.repositories import UserRepository
 from modules.users.domain.value_objects import Email, Theme, UserRole
 from modules.users.presentation.controllers import user_router
 from modules.users.presentation.dependencies import get_user_service

@@ -107,6 +107,13 @@ async def get_current_user_role(
     token = auth_header.credentials
     try:
         payload = token_service.decode_token(token)
+        token_type = payload.get("type")
+        if token_type and token_type != "access":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token type: expected access token.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         role_str = payload.get("role", UserRole.USER.value)
         return (
             UserRole(role_str)

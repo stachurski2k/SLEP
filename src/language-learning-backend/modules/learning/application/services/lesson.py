@@ -2,7 +2,7 @@ from uuid import UUID, uuid4
 
 from ...domain.entities import Lesson
 from ...domain.exceptions import LessonNotFoundError, UnitNotFoundError
-from ...domain.repositories import ExerciseRepository, LessonRepository, UnitRepository
+from ..repositories import ExerciseRepository, LessonRepository, UnitRepository
 from ...domain.value_objects import ContentStatus
 from ..commands import CreateLessonCommand, UpdateLessonCommand
 from ..interfaces import LessonApplicationService

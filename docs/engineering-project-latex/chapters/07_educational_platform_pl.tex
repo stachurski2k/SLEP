@@ -4,46 +4,868 @@
 
 \section{Platforma edukacyjna}
 \label{chap:educational-platform}
+\emergencystretch=3em
 
 Oprócz platformy do anotacji opisanej
 w rozdziale~\ref{chap:annotation-platform}, która wspiera gromadzenie danych
- do trenowania modeli, projekt dostarcza platformę edukacyjną udostępniającą
+do trenowania modeli, projekt dostarcza platformę edukacyjną udostępniającą
 wytrenowane modele rozpoznawania i tłumaczenia
 (rozdziały~\ref{chap:isolated-gloss-recognition}
- i~\ref{chap:sentence-level-translation}) użytkownikom końcowym za pośrednictwem
-przystępnego interfejsu.
+i~\ref{chap:sentence-level-translation}) użytkownikom końcowym za pośrednictwem
+przystępnego interfejsu. Celem platformy jest umożliwienie interaktywnej nauki
+Amerykańskiego Języka Migowego (AJM) w praktyce,
+w której osoba ucząca się wykonuje gesty przed kamerą internetową i otrzymuje
+natychmiastową informację zwrotną o poprawności wykonania znaku.
 
-\todo{DO UZUPEŁNIENIA: Tematyka tego rozdziału nie została jeszcze uwzględniona
-w dotychczasowych raportach z prac badawczych i programistycznych projektu.
-Rozdział należy opracować po zaimplementowaniu platformy edukacyjnej. Poniższe
-podrozdziały przedstawiają jego planowaną strukturę.}
+\subsection{Cele projektowe i wymagania funkcjonalne}
+\label{sec:edu-platform-functional-requirements}
 
-\subsection{Architektura i stos technologiczny}
+Główne cele projektowe oraz wymagania funkcjonalne dotyczące
+platformy edukacyjnej obejmowały:
+
+\begin{itemize}
+  \item zaprojektowanie modularnego backendu opartego na zasadach architektury
+        heksagonalnej (\emph{Ports and Adapters}), gwarantującego izolację
+        logiki biznesowej od warstwy zapisu danych i protokołu HTTP;
+  \item wdrożenie bezpiecznego mechanizmu uwierzytelniania i autoryzacji
+        opartego na krótkotrwałych tokenach dostępu JWT (\emph{JSON Web Token})
+        oraz kryptograficznie losowych, utrwalanych w bazie tokenach
+        odświeżania (\emph{refresh tokens}), z kontrolą dostępu opartą na
+        rolach (RBAC: uczeń oraz administrator) oraz integracją z zewnętrznym
+        dostawcą tożsamości OAuth~2.0 (Google Sign-In);
+  \item obsługę hierarchicznej struktury dydaktycznej złożonej z elementów
+        w kolejności: dział (\emph{Unit}), lekcja (\emph{Lesson}) oraz
+        ćwiczenie (\emph{Exercise}), wraz z powiązanymi materiałami
+        referencyjnymi w postaci wideo i zdjęć (\emph{Media});
+  \item wydzielenie procesu wnioskowania uczenia maszynowego do osobnego,
+        wyspecjalizowanego mikroserwisu (\texttt{model-service}), tak aby
+        obciążenie obliczeniowe związane z analizą obrazu w MediaPipe,
+        enkoderem Transformer i przeszukiwaniem indeksu FAISS nie blokowało
+        głównego API transakcyjnego;
+  \item śledzenie postępów nauki użytkownika, w tym naliczanie punktów
+        doświadczenia (XP), rejestrowanie liczby podejść do lekcji, wyznaczanie
+        skuteczności oraz agregację dziennych
+        i tygodniowych statystyk aktywności;
+  \item zaprojektowanie łatwego w obsłudze, dynamicznego interfejsu użytkownika
+        dostosowującego się do roli zalogowanej osoby, obejmującego integrację
+        z kamerą internetową oraz panel administracyjny do tworzenia i edycji
+        działów, lekcji oraz ćwiczeń.
+\end{itemize}
+
+\subsection{Architektura systemu i stos technologiczny}
 \label{sec:edu-platform-architecture}
 
-\todo{DO UZUPEŁNIENIA: Należy opisać architekturę systemu i stos technologiczny
-platformy edukacyjnej, zachowując taki sam poziom szczegółowości jak
-w podrozdziale~\ref{sec:annotation-system-architecture} dotyczącym platformy
- do anotacji (frameworki frontendu i backendu, przechowywanie danych,
-infrastruktura wdrożeniowa).}
+Platforma edukacyjna została zaprojektowana w wielousługowej architekturze
+typu klient--serwer, w której odpowiedzialności podzielono pomiędzy cztery
+współpracujące komponenty uruchamiane w obrębie wspólnego środowiska
+serwerowego (rysunek~\ref{fig:edu-system-architecture}):
 
-\subsection{Integracja modeli}
+\begin{itemize}
+  \item \textbf{Aplikację kliencką (Frontend SPA)} -- odpowiadającą za
+        interakcję z użytkownikiem, przechwytywanie strumienia wideo z kamery
+        internetowej, prezentację materiałów dydaktycznych oraz wizualizację
+        postępów i statystyk;
+  \item \textbf{Główny backend aplikacyjny (\texttt{language-learning-api},
+        port \texttt{8000})} -- modułowy serwis FastAPI realizujący logikę
+        biznesową w obszarach uwierzytelniania, zarządzania użytkownikami,
+        obsługi treści kursów, weryfikacji odpowiedzi, śledzenia postępów
+        oraz wyświetlania statystyk;
+  \item \textbf{Mikroserwis wnioskowania ML (\texttt{model-service},
+        port \texttt{5001})} -- niezależny serwis obliczeniowy odpowiedzialny
+        za analizę przesłanych nagrań wideo z gestami, ekstrakcję punktów
+        charakterystycznych ciała i dłoni, przetwarzanie wstępne sekwencji
+        oraz predykcję klasy gestu z wykorzystaniem modelu głębokiego uczenia
+        i bazy wektorowej FAISS;
+  \item \textbf{Relacyjną bazę danych (\texttt{PostgreSQL~17},
+        port \texttt{5432})} -- przechowującą dane uwierzytelniające, profile,
+        strukturę modułów i lekcji, postępy użytkowników oraz historię
+        aktywności.
+\end{itemize}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/educational-platform/schemat_architektury_wielopoziomowej.png}
+    \captionof{figure}{Schemat architektury wysokopoziomowej platformy edukacyjnej.}
+    \label{fig:edu-system-architecture}
+  \end{minipage}
+\end{center}
+
+Rozdzielenie głównego serwisu transakcyjnego (\texttt{language-learning-api})
+od serwisu inferencji (\texttt{model-service}) przynosi kluczowe korzyści
+eksploatacyjne. Główny backend operuje na lekkich zapytaniach wejścia-wyjścia
+(I/O) do bazy danych PostgreSQL z wykorzystaniem asynchronicznej pętli zdarzeń,
+natomiast serwis modelu wykonuje operacje intensywne obliczeniowo (CPU/GPU)
+związane z przetwarzaniem klatek wideo i wnioskowaniem sieci neuronowej.
+Dzięki temu oba serwisy mogą być skalowane, wdrażane i uruchamiane niezależnie
+-- przykładowo language-learning-api oraz baza \texttt{PostgreSQL}
+mogą działać w kontenerach Docker Compose, podczas gdy \texttt{model-service}
+może być uruchomiony bezpośrednio na hoście z natywnym dostępem do akceleratora
+GPU (CUDA).
+
+Zestawienie pełnego stosu technologicznego wykorzystanego do budowy platformy
+edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \captionof{table}{Stos technologiczny platformy edukacyjnej.}
+    \label{tab:edu-backend-tech-stack}
+    \begin{tabular}{|p{3.4cm}|p{3.6cm}|p{6.5cm}|}
+      \hline
+      \textbf{Warstwa / Obszar} & \textbf{Technologia} & \textbf{Zastosowanie w systemie} \\
+      \hline
+      Aplikacja kliencka (SPA) & React 19, TypeScript, Vite & Interfejs użytkownika, zarządzanie stanem i budowanie aplikacji \\
+      \hline
+      Routing i stylizacja UI & React Router 7, Tailwind CSS 4, Sonner & Nawigacja po widokach, ochrona ścieżek, ciemny motyw i powiadomienia \\
+      \hline
+      Obsługa multimediów (Web) & MediaDevices / MediaRecorder API & Przechwytywanie obrazu z kamery i nagrywanie próbek wideo (\texttt{video/webm}) \\
+      \hline
+      Język i środowisko backendu & Python 3.12+, \texttt{uv} & Środowisko uruchomieniowe i zarządzanie zależnościami \\
+      \hline
+      Framework API & FastAPI, Uvicorn (ASGI) & Asynchroniczne punkty końcowe REST API (\texttt{/api/v1}) \\
+      \hline
+      Walidacja i kontrakty & Pydantic v2 & Walidacja schematów żądań/odpowiedzi i konfiguracji \\
+      \hline
+      Warstwa ORM i baza & SQLAlchemy 2.0 Async & Asynchroniczny dostęp do danych (\texttt{AsyncSession}) \\
+      \hline
+      Sterownik i silnik DB & \texttt{asyncpg}, PostgreSQL 17 & Relacyjna baza danych transakcyjnych \\
+      \hline
+      Bezpieczeństwo i Auth & \texttt{PyJWT}, \texttt{bcrypt} & Tokeny dostępu JWT, losowe tokeny odświeżania oraz hashowanie haseł \\
+      \hline
+      Integracja OAuth 2.0 & \texttt{httpx}, Google GSI & Logowanie Google Sign-In oraz weryfikacja tokenów OIDC przez Google TokenInfo API \\
+      \hline
+      Detekcja punktów ciała & MediaPipe Tasks & Ekstrakcja punktów dłoni (\texttt{Hand}) i sylwetki (\texttt{Pose}) \\
+      \hline
+      Przetwarzanie sygnału & NumPy, SciPy, OpenCV & Dekodowanie wideo, interpolacja, filtr Savitzky'ego-Golaya \\
+      \hline
+      Model głębokiego uczenia & PyTorch (CUDA / CPU) & Wnioskowanie enkodera sekwencji (\texttt{SequenceEncoder}) \\
+      \hline
+      Wyszukiwanie wektorowe & FAISS (\texttt{faiss-cpu}) & Wyszukiwanie najbliższych sąsiadów (\texttt{IndexFlatIP}) \\
+      \hline
+      Testy i jakość kodu & \texttt{pytest}, \texttt{pytest-asyncio}, ESLint & Testy jednostkowe i integracyjne backendu oraz statyczna analiza frontendu \\
+      \hline
+      Infrastruktura & Docker, Docker Compose & Konteneryzacja usług API oraz bazy danych PostgreSQL \\
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+\newpage
+\subsection{Architektura heksagonalna i przepływ informacji}
+\label{sec:edu-platform-hexagonal}
+
+W odróżnieniu od platformy do anotacji z rozdziału~\ref{chap:annotation-platform},
+która wykorzystuje klasyczną architekturę warstwową opartą na modułach CRUD,
+główny backend platformy edukacyjnej (\texttt{src/\allowbreak language-learning-backend})
+został zaprojektowany jako \textbf{modularny monolit} z wewnętrzną
+\textbf{architekturą heksagonalną} (\emph{Ports and Adapters}) połączoną
+z wzorcami \textbf{Domain-Driven Design (DDD)}.
+
+Głównym założeniem architektury heksagonalnej jest odwrócenie zależności
+(\emph{Dependency Inversion Principle}) oraz ścisłe przestrzeganie reguły
+zależności (\emph{Dependency Rule}): wszystkie zależności w kodzie źródłowym
+skierowane są do wewnątrz, w stronę warstwy domeny (rysunek~\ref{fig:edu-hexagonal-architecture}).
+Logika biznesowa znajduje się w centrum modułu i nie posiada żadnej wiedzy
+o wykorzystywanym frameworku webowym (FastAPI), bibliotece ORM (SQLAlchemy),
+silniku bazy danych (PostgreSQL) ani zewnętrznych dostawcach usług. Komunikacja
+jądra domenowego ze światem zewnętrznym odbywa się wyłącznie za pośrednictwem
+zdefiniowanych interfejsów zwanych \textbf{portami} (\emph{Ports}), które są
+następnie implementowane przez wymienne \textbf{adaptery} (\emph{Adapters})
+w warstwach zewnętrznych.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/educational-platform/hexagonal_architecture.png}
+    
+    \captionof{figure}{Struktura warstw i kierunek zależności w architekturze heksagonalnej pojedynczego modułu backendu.}
+    \label{fig:edu-hexagonal-architecture}
+  \end{minipage}
+\end{center}
+
+Każdy z pięciu modułów funkcjonalnych w katalogu \texttt{modules/}
+(obejmujących pakiety \texttt{auth}, \texttt{users}, \texttt{learning},
+\texttt{progress} oraz \texttt{statistics}) posiada jednolitą, czterowarstwową
+strukturę katalogów:
+
+\begin{enumerate}
+  \item \textbf{Warstwa domeny (\texttt{domain/})} -- stanowi najgłębsze,
+        całkowicie niezależne od technologii jądro biznesowe modułu. Składa się
+        z trzech elementów:
+        \begin{itemize}
+          \item \textbf{Encje (\texttt{entities.py})} -- czyste klasy Pythona
+                (\texttt{@dataclass}) reprezentujące obiekty posiadające identyfikację
+                (identyfikator \texttt{UUID}) oraz metody realizujące
+                reguły biznesowe (np.\ \texttt{Lesson.\allowbreak publish()},
+                \texttt{LessonProgress.\allowbreak complete()},
+                \texttt{DailyActivity.\allowbreak record\_progress()});
+          \item \textbf{Obiekty wartości (\texttt{value\_objects.py})} --
+                obiekty, których stanu lub wartości nie można zmienić 
+                (\texttt{@dataclass(\allowbreak frozen=True)}) lub
+                typy wyliczeniowe (\texttt{Enum}), służące do walidacji poprawności
+                danych już w momencie inicjalizacji. Przykładowo obiekt \texttt{Email}
+                weryfikuje format adresu wyrażeniem regularnym,
+                \texttt{RawPassword} wymusza minimalną długość hasła, a klasy
+                \texttt{Difficulty}, \texttt{MediaType},
+                \texttt{ContentStatus} czy \texttt{UserRole} gwarantują
+                spójność dozwolonych wartości w całej domenie;
+          \item \textbf{Wyjątki domenowe (\texttt{exceptions.py})} --
+                specjlane wyjątki dotyczące zagadnień biznesowych (np.\
+                \texttt{LessonNotFoundError}, \texttt{InvalidCredentials\allowbreak Error},
+                \texttt{InvalidOrderError}), wolna od kodów statusu HTTP.
+        \end{itemize}
+
+  \item \textbf{Warstwa aplikacji (\texttt{application/})} -- definiuje
+        przypadki użycia (\emph{Use Cases}) systemu, zawiera porty wejściowe
+        (\emph{Inbound}) i wyjściowe (\emph{Outbound}) oraz koordynuje
+        współpracę z obiektami domenowymi:
+        \begin{itemize}
+          \item \textbf{Porty wejściowe (\texttt{interfaces.py})} -- tzw.\
+                \emph{Inbound / Driving Ports}. Abstrakcyjne interfejsy
+                serwisów aplikacyjnych określające operacje dostępne dla
+                warstwy prezentacji (np.\ \texttt{Auth\allowbreak ApplicationService},
+                \texttt{Progress\allowbreak ApplicationService});
+          \item \textbf{Porty wyjściowe repozytoriów (\texttt{repositories.py})}
+                -- tzw.\ \emph{Outbound / Driven Ports} dla warstwy danych.
+                Abstrakcyjne klasy bazowe (\texttt{ABC}) z metodami oznaczonymi
+                dekoratorem \texttt{@abstractmethod}, które definiują kontrakt
+                pobierania i zapisywania encji domenowych (np.\
+                \texttt{UnitRepository}, \texttt{LessonProgress\allowbreak Repository},
+                \texttt{UserCredentials\allowbreak Repository});
+          \item \textbf{Porty wyjściowe usług zewnętrznych (\texttt{ports.py})}
+                -- dodatkowe porty \emph{Outbound} występujące w modułach
+                wymagających integracji z zewnętrznymi bibliotekami lub usługami
+                innymi niż baza danych. W module \texttt{auth} plik ten definiuje
+                kontrakty kryptograficzne i autoryzacyjne
+                (\texttt{PasswordHasher}, \texttt{TokenService},
+                \texttt{OAuthProvider});
+          \item \textbf{Komendy i obiekty DTO (\texttt{commands.py},
+                \texttt{dtos.py})} -- niemutowalne struktury danych przenoszące
+                parametry wywołania przypadku użycia (np.\
+                \texttt{CreateExercise\allowbreak Command}, \texttt{CompleteLesson\allowbreak Command})
+                oraz ustrukturyzowane wyniki (np.\ \texttt{ExercisePublicDTO},
+                który celowo pomija pole poprawnej odpowiedzi \texttt{answer},
+                chroniąc je przed ujawnieniem w API dla ucznia);
+          \item \textbf{Serwisy aplikacyjne (\texttt{services/} lub
+                \texttt{services.py})} -- konkretne implementacje portów
+                wejściowych z \texttt{interfaces.py} (np.\
+                \texttt{AuthApplication\allowbreak ServiceImpl},
+                \texttt{ProgressApplication\allowbreak ServiceImpl}), które
+                przyjmują przez konstruktor abstrakcyjne porty wyjściowe
+                (\texttt{repositories.py} oraz opcjonalnie \texttt{ports.py}),
+                pobierają encje domenowe, wywołują na nich metody biznesowe
+                i zlecają zapis zmian.
+        \end{itemize}
+
+  \item \textbf{Warstwa infrastruktury (\texttt{infrastructure/})} -- zawiera
+        \textbf{adaptery wyjściowe} (\emph{Outbound / Driven Adapters}), które
+        implementują porty wyjściowe zdefiniowane w warstwie aplikacji (\texttt{repositories.py / ports.py}):
+        \begin{itemize}
+          \item \textbf{Modele ORM (\texttt{models.py})} -- deklaratywne klasy
+                SQLAlchemy odwzorowujące tabele relacyjnej bazy danych
+                PostgreSQL;
+          \item \textbf{Mapery (\texttt{mappers.py})} -- dwukierunkowe klasy
+                zamieniające modele bazodanowe SQLAlchemy na czyste encje
+                domenowe (\texttt{to\_domain}) oraz encje domenowe na modele bazodanowe 
+                (\texttt{to\_persistence}). Mapery zapewniają całkowite
+                oddzielenie cyklu życia sesji ORM od logiki biznesowej;
+          \item \textbf{Repozytoria PostgreSQL (\texttt{repositories.py})} --
+                konkretne implementacje portów repozytoriów (np.\
+                \texttt{PostgresExercise\allowbreak Repository},
+                \texttt{PostgresDailyActivity\allowbreak Repository}) operujące na
+                asynchronicznej sesji \texttt{AsyncSession};
+          \item \textbf{Adaptery usług zewnętrznych
+                (\texttt{security.py})} -- implementacje portów
+                zewnętrznych. W projekcie, kryptograficznych i autoryzacyjnych, takich jak
+                \texttt{BcryptPasswordHasher}, \texttt{JwtTokenService} oraz
+                \texttt{GoogleOAuthProvider}.
+        \end{itemize}
+
+  \item \textbf{Warstwa prezentacji (\texttt{presentation/})} -- zawiera
+        \textbf{adaptery sterujące} (\emph{Driving Adapters}), które inicjują
+        działanie aplikacji do udzielania odpowiedzi na żądania klientów:
+        \begin{itemize}
+          \item \textbf{Kontrolery HTTP (\texttt{controllers/})} -- routery
+                FastAPI (\texttt{APIRouter}) definiujące punkty końcowe REST,
+                przekształcające zwalidowane żądania na obiekty
+                \texttt{Command}, wywołujące porty wejściowe warstwy aplikacji
+                oraz mapujące wyjątki domenowe na odpowiednie odpowiedzi HTTP
+                (\texttt{400 Bad Request}, \texttt{401 Unauthorized},
+                \texttt{403 Forbidden}, \texttt{404 Not Found},);
+          \item \textbf{Schematy API (\texttt{schemas.py})} -- modele
+                Pydantic~v2 odpowiedzialne za serializację, deserializację
+                i walidację ładunków JSON na granicy protokołu HTTP;
+          \item \textbf{Wstrzykiwanie zależności (\texttt{dependencies.py})} --
+                fabryki wykorzystujące mechanizm \texttt{Depends} z FastAPI do
+                dynamicznego składania (\emph{wiring}) sesji bazodanowej,
+                repozytoriów infrastruktury oraz serwisów aplikacyjnych na czas
+                trwania pojedynczego żądania HTTP.
+        \end{itemize}
+\end{enumerate}
+
+Pełny przepływ informacji w trakcie obsługi żądania HTTP przez kolejne warstwy
+architektury heksagonalnej przedstawiono na rysunku~\ref{fig:edu-hexagonal-dataflow}.
+Proces ten przebiega w następujących krokach:
+
+\begin{enumerate}
+  \item Klient wysyła żądanie HTTP (np.\ \texttt{POST /api/v1/exercises/\{id\}/validate})
+        z ładunkiem JSON oraz nagłówkiem \texttt{Authorization: Bearer <JWT>}.
+  \item Adapter pierwotny (kontroler FastAPI) weryfikuje token JWT za pomocą
+        zależności autoryzacyjnej i waliduje ciało żądania przy użyciu schematu
+        Pydantic (\texttt{ValidateAnswerRequest}).
+  \item Kontroler tworzy niemutowalny obiekt polecenia (\texttt{ValidateAnswerCommand})
+        i przekazuje go do wstrzykniętego portu wejściowego
+        (\texttt{ExerciseApplicationService}).
+  \item Serwis aplikacyjny odpytuje port wyjściowy (\texttt{ExerciseRepository})
+        o encję zadania.
+  \item Adapter wtórny (\texttt{PostgresExerciseRepository}) wykonuje zapytanie
+        SQL za pośrednictwem \texttt{AsyncSession}, a następnie za pomocą
+        \texttt{LearningMapper} przekształca pobrany model
+        \texttt{ExerciseModel} (wraz z kolekcją \texttt{MediaModel}) na czystą
+        encję domenową \texttt{Exercise}.
+  \item Serwis aplikacyjny wykonuje logikę biznesową porównania odpowiedzi
+        i tworzy obiekt \texttt{ValidationResultDTO}, który wraca do kontrolera,
+        zostaje zserializowany przez schemat wyjściowy Pydantic
+        (\texttt{ValidationResultResponse}) i odesłany jako odpowiedź JSON do
+        klienta.
+\end{enumerate}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=0.9\textwidth]{figures/educational-platform/backend_flow_diagram2.png}
+    \captionof{figure}{Przepływ informacji podczas obsługi żądania w architekturze heksagonalnej.}
+    \label{fig:edu-hexagonal-dataflow}
+  \end{minipage}
+\end{center}
+
+Zastosowanie architektury heksagonalnej przyniosło w projekcie wymierne
+korzyści inżynierskie:
+
+\begin{itemize}
+  \item \textbf{Wysoka testowalność w pełnej izolacji} -- dzięki temu, że
+        serwisy aplikacyjne zależą wyłącznie od abstrakcyjnych interfejsów
+        repozytoriów (\texttt{ABC}), w zestawach testów automatycznych
+        (\texttt{tests/test\_auth.py}, \texttt{tests/test\_learning.py},
+        \texttt{tests/test\_progress.py}, \texttt{tests/test\_statistics.py})
+        adaptery PostgreSQL są zastępowane lekkimi repozytoriami słownikowymi
+        w pamięci operacyjnej poprzez
+        mechanizm \texttt{app.dependency\_overrides}. Pozwala to na wykonanie
+        pełnego zestawu testów jednostkowych i integracyjnych endpointów REST
+        w kilka sekund, bez konieczności uruchamiania instancji bazy danych;
+  \item \textbf{Odporność na zmiany infrastrukturalne} -- modyfikacja schematu
+        tabel, zmiana biblioteki ORM czy wymiana sposobu przechowywania mediów
+        ogranicza się wyłącznie do warstwy \texttt{infrastructure/} i maperów,
+        nie naruszając reguł biznesowych ani kontraktów warstwy aplikacji;
+  \item \textbf{Wyraźne granice kontekstów (\emph{Bounded Contexts})} -- każdy
+        moduł zarządza własnymi encjami i tabelami, a komunikacja między
+        modułami odbywa się wyłącznie przez jawnie wstrzykiwane porty, co
+        zapobiega powstawaniu niekontrolowanych sprzężeń (\emph{spaghetti code}).
+\end{itemize}
+
+\subsection{Charakterystyka modułów backendu i komunikacji wewnątrzsystemowej}
+\label{sec:edu-platform-modules}
+
+Główny serwis \texttt{language-learning-backend} składa się z części wspólnej
+(\texttt{shared/}) oraz pięciu wyspecjalizowanych modułów domenowych
+zainstalowanych pod wspólnym prefiksem \texttt{/api/v1} w pliku
+\texttt{main.py}. Poniżej przedstawiono szczegółową charakterystykę każdego
+z nich.
+
+\subsubsection{Warstwa współdzielona (\texttt{shared})}
+Pakiet \texttt{shared/database.py} odpowiada za konfigurację asynchronicznego
+silnika bazy danych SQLAlchemy (\texttt{create\_async\_engine}) z pulą połączeń
+(\texttt{pool\_size=10}, \texttt{max\_overflow=20}, \texttt{pool\_pre\_ping=True}),
+fabrykę sesji \texttt{AsyncSessionLocal} (\texttt{expire\_on\_commit=False})
+oraz bazową klasę deklaratywną \texttt{Base}. Udostępnia również generator
+zależności \texttt{get\_db()}, który zarządza transakcją dla każdego żądania
+HTTP: automatycznie zatwierdza transakcję (\texttt{session.commit()}) po
+pomyślnym wykonaniu operacji lub wycofuje zmiany (\texttt{session.rollback()})
+w przypadku wystąpienia wyjątku.
+
+\subsubsection{Moduł uwierzytelniania i autoryzacji (\texttt{auth})}
+Moduł \texttt{auth} realizuje kompleksową obsługę tożsamości poświadczeń oraz
+kontroli dostępu. W warstwie domeny definiuje encje \texttt{UserCredentials},
+\texttt{RefreshToken} oraz \texttt{ExternalIdentity}. Ponadto w warstwie aplikacji
+(\texttt{ports.py}) zdefiniowano trzy porty wyjściowe usług bezpieczeństwa:
+\texttt{PasswordHasher}, \texttt{TokenService} oraz \texttt{OAuthProvider}.
+
+Moduł obsługuje dwa scenariusze uwierzytelniania:
+\begin{itemize}
+  \item \textbf{Uwierzytelnianie klasyczne (e-mail i hasło)} -- podczas
+        rejestracji (\texttt{POST /api/v1/auth/register}) hasło jest walidowane
+        przez obiekt wartości \texttt{RawPassword} i hashowane algorytmem
+        \texttt{bcrypt} z losową solą (\texttt{BcryptPasswordHasher}). Podczas
+        logowania (\texttt{POST /api/v1/auth/login}) weryfikowany jest skrót
+        hasła, po czym generowana jest para tokenów: token dostępu JWT oraz
+        losowy token odświeżania;
+  \item \textbf{Uwierzytelnianie zewnętrzne OAuth~2.0 / OIDC} -- endpoint
+        \texttt{POST /api/v1/auth/google} przyjmuje token tożsamości
+        (\texttt{idToken}) wystawiony przez Google. Adapter
+        \texttt{GoogleOAuthProvider} weryfikuje token poprzez asynchroniczne
+        zapytanie HTTP (\texttt{httpx}) do punktu końcowego Google TokenInfo
+        (\texttt{oauth2.googleapis.com/\allowbreak tokeninfo}), sprawdzając
+        obecność identyfikatora użytkownika (\texttt{sub}), adresu e-mail oraz
+        zgodność pola odbiorcy (\texttt{aud}) z~identyfikatorem klienta
+        (\texttt{GOOGLE\_CLIENT\_ID}). Jeśli użytkownik loguje się po raz
+        pierwszy, system automatycznie zakłada rekord poświadczeń
+        (z pustym polem \texttt{password\_hash}) oraz wiąże go z rekordem
+        \texttt{ExternalIdentity}.
+\end{itemize}
+
+Po pomyślnym uwierzytelnieniu serwis \texttt{JwtTokenService} wystawia
+krótkotrwały token dostępu JWT (\texttt{accessToken}, ważny domyślnie 60~minut,
+zawierający w ładunku pola takie jak identyfikator użytkownika, rolę, email, typ, datę wydania i datę wygaśnięcia)
+oraz długotrwały, kryptograficznie losowy token odświeżania (\texttt{refreshToken},
+generowany przez \texttt{secrets.token\_urlsafe(64)}, ważny
+7~dni), który jest utrwalany w tabeli \texttt{refresh\_tokens}. Endpoint
+\texttt{POST /api/v1/auth/refresh} realizuje bezpieczną \textbf{rotację
+tokenów}: przy odświeżaniu sesji dotychczasowy token odświeżania jest
+unieważniany (\texttt{is\_revoked = True}), a w jego miejsce generowana jest
+nowa para tokenów. Wylogowanie (\texttt{POST /api/v1/auth/logout}) trwale
+unieważnia token odświeżania w bazie danych.
+
+Moduł \texttt{auth} udostępnia ponadto całemu systemowi funkcje zależności
+FastAPI (\texttt{get\_current\_user\_id}, \texttt{get\_current\_user\_role}
+oraz \texttt{require\_admin}), które przechwytują nagłówek
+\texttt{Authorization: Bearer}, dekodują token dostępu i przekazują zweryfikowany
+identyfikator \texttt{UUID} użytkownika do kontrolerów pozostałych modułów.
+Podczas uruchamiania aplikacji moduł (\texttt{lifespan}) wykonuje również
+procedurę \texttt{ensure\_auth\_schema\_and\_default\_admin}, gwarantującą
+istnienie domyślnego konta administratora.
+
+\subsubsection{Moduł zarządzania użytkownikami (\texttt{users})}
+Moduł \texttt{users} odpowiada za zarządzanie profilowymi danymi konta
+(\texttt{User}), informacjami publicznymi (\texttt{UserProfile}: nazwa
+wyświetlana \texttt{displayName}, kod kraju \texttt{country}) oraz ustawieniami
+personalizacji (\texttt{Preferences}: flaga powiadomień
+\texttt{notificationsEnabled}, motyw interfejsu \texttt{theme} oraz dzienny cel
+punktowy \texttt{dailyGoal}). Współpracuje z portem
+\texttt{UserCredentialsRepository} z modułu \texttt{auth}, dzięki czemu przy
+pierwszym dostępie zalogowanego użytkownika automatycznie inicjalizuje i
+synchronizuje rekord profilu wraz z jego rolą (\texttt{getOrProvisionAccount}).
+Udostępnia punkty końcowe pod prefiksem \texttt{/api/v1/users}, w tym dedykowane
+endpointy konta zalogowanego użytkownika (\texttt{GET},
+\texttt{PUT /api/v1/users/me}) oraz operacje profilowe i administracyjne
+chronione zależnościami \texttt{require\_user\_access} (dostęp dla właściciela
+konta lub administratora) oraz \texttt{require\_admin} (lista, tworzenie,
+wyszukiwanie i usuwanie kont).
+
+\subsubsection{Moduł dydaktyczny (\texttt{learning})}
+Moduł \texttt{learning} stanowi centralny element merytoryczny platformy.
+Zarządza trójpoziomową hierarchią treści edukacyjnych:
+\begin{enumerate}
+  \item \textbf{Moduły tematyczne (\texttt{Unit})} -- najwyższy poziom
+        organizacji kursu, grupujący powiązane tematycznie lekcje w ustalonej
+        kolejności (\texttt{order});
+  \item \textbf{Lekcje (\texttt{Lesson})} -- jednostki lekcyjne przypisane do
+        modułu tematycznego, posiadające tytuł, opis, numer porządkowy oraz
+        status publikacji. Nowo utworzona lekcja otrzymuje
+        status szkicu (\texttt{draft}), a jej udostępnienie uczniom następuje po
+        wywołaniu metody domenowej \texttt{lesson.publish()}
+        (\texttt{POST /api/v1/lessons/\{id\}/publish});
+  \item \textbf{Zadania praktyczne (\texttt{Exercise}) i materiały pomocnicze
+        (\texttt{Media})} -- interaktywne ćwiczenia przypisane do lekcji.
+        Każde zadanie określa typ (\texttt{ExerciseType}: pojedynczy znak
+        \texttt{single} lub sekwencja zdaniowa \texttt{sentence}), poziom
+        trudności (\texttt{Difficulty}: \texttt{beginner},
+        \texttt{intermediate}, \texttt{advanced}), liczbę punktów
+        (\texttt{points}), treść polecenia dla ucznia (\texttt{content}),
+        oczekiwaną odpowiedź (\texttt{answer}) oraz listę załączonych materiałów
+        referencyjnych (\texttt{Media} typu \texttt{video} lub \texttt{image}).
+\end{enumerate}
+
+Istotnym rozwiązaniem architektonicznym w module \texttt{learning} jest
+separacja widoków danych zadania pomiędzy uczniem a administratorem:
+\begin{itemize}
+  \item punkty końcowe przeznaczone dla ucznia (\texttt{GET /api/v1/lessons/\{id\}},
+        \texttt{GET /api/v1/exercises/by-lesson/\{id\}}) zwracają obiekty 
+        \texttt{ExercisePublic\allowbreak Response}, z których usunięto pole \texttt{answer},
+        aby zapobiec podejrzeniu prawidłowej odpowiedzi w narzędziach
+        deweloperskich przeglądarki;
+  \item punkty końcowe panelu administracyjnego
+        (\texttt{GET /api/v1/exercises/\allowbreak by-lesson/\{id\}/full},
+        \texttt{POST}, \texttt{PUT}) zwracają pełny model
+        \texttt{ExerciseResponse} zawierający pole \texttt{answer};
+  \item weryfikacja odpowiedzi ucznia odbywa się po stronie serwera za pomocą
+        punktu końcowego \texttt{POST /api/v1/exercises/\{id\}/validate}.
+        Przyjmuje on rozpoznaną przez model odpowiedź (\texttt{submittedAnswer}),
+        porównuje ją bez uwzględniania wielkości liter i białych znaków
+        z wartością \texttt{exercise.answer} i zwraca obiekt
+        \texttt{ValidationResultResponse} (\texttt{isCorrect},
+        \texttt{earnedPoints}, \texttt{expectedAnswer}, \texttt{feedback}).
+\end{itemize}
+
+\subsubsection{Moduł śledzenia postępów (\texttt{progress})}
+Moduł \texttt{progress} odpowiada za rejestrowanie postępów edukacyjnych
+zalogowanego użytkownika. Operuje na dwóch encjach domenowych:
+\texttt{UserProgress} (przechowującej skumulowaną liczbę punktów doświadczenia
+\texttt{xp} użytkownika) oraz \texttt{LessonProgress} (opisującej stan
+poszczególnej lekcji dla danego użytkownika: flagę ukończenia
+\texttt{completed}, liczbę rozpoczętych podejść \texttt{attempts}, datę
+ostatniej próby \texttt{lastAttemptAt} oraz datę pierwszego ukończenia
+\texttt{completedAt}).
+
+Przepływ śledzenia postępów w trakcie sesji nauki obejmuje trzy główne operacje:
+\begin{itemize}
+  \item \textbf{Pobranie podsumowania postępów
+        (\texttt{GET /api/v1/progress/summary})} -- zwraca obiekt
+        \texttt{ProgressSummaryResponse} zawierający łączną liczbę punktów XP
+        (\texttt{totalXp}), liczbę ukończonych lekcji
+        (\texttt{completedLessonsCount}) oraz listę identyfikatorów ukończonych
+        lekcji (\texttt{completedLessonIds}), co pozwala interfejsowi
+        użytkownika oznaczyć ukończone lekcje i wyliczyć paski postępu dla
+        każdego modułu \texttt{Unit};
+  \item \textbf{Rozpoczęcie podejścia do lekcji
+        (\texttt{POST /api/v1/progress/lessons/\allowbreak \{id\}/start})} -- wywołuje
+        metodę domenową \texttt{lp.start\_attempt()}, która inkrementuje licznik
+        podejść \texttt{attempts} i aktualizuje znacznik czasu
+        \texttt{lastAttemptAt};
+  \item \textbf{Ukończenie lekcji
+        (\texttt{POST /api/v1/progress/lessons/\{id\}/complete})} -- wywołuje
+        metodę domenową \texttt{lp.complete(xp\_reward)}. Reguła biznesowa
+        w encji gwarantuje, że punkty doświadczenia przyznawane są wyłącznie
+        przy \textbf{pierwszym ukończeniu} danej lekcji
+        (\texttt{isFirstCompletion = True}). Kolejne powtórzenia lekcji są
+        dozwolone w celach treningowych, lecz zwracają \texttt{earnedXp = 0},
+        co zapobiega sztucznemu zawyżaniu rankingu XP poprzez wielokrotne
+        przechodzenie najprostszej lekcji.
+\end{itemize}
+
+\subsubsection{Moduł statystyk i analityki (\texttt{statistics}) oraz komunikacja między-modułowa}
+Moduł \texttt{statistics} agreguje dane z modułów \texttt{progress} oraz
+\texttt{learning}, a także zarządza własną encją dziennej aktywności
+\texttt{DailyActivity} (przechowującą sumę zdobytych punktów \texttt{xpEarned}
+oraz liczbę ukończonych lekcji \texttt{lessonsCompleted} w konkretnym dniu
+kalendarzowym).
+
+Komunikacja wewnątrzsystemowa pomiędzy modułami \texttt{progress},
+\texttt{learning} oraz \texttt{statistics} została zrealizowana bez łamania
+granic architektury heksagonalnej -- poprzez wstrzykiwanie zależności w plikach (\texttt{dependencies.py}) w poszczególnych modułach:
+
+\begin{itemize}
+  \item Serwis \texttt{ProgressApplicationServiceImpl} przyjmuje w konstruktorze
+        port \texttt{DailyActivityRepository} z modułu \texttt{statistics}.
+        W momencie gdy użytkownik po raz pierwszy kończy lekcję i zdobywa punkty
+        XP, serwis progresu w ramach tej samej transakcji bazodanowej aktualizuje
+        lub tworzy rekord \texttt{DailyActivity} dla bieżącej daty UTC;
+  \item Serwis \texttt{StatisticsApplicationServiceImpl} wstrzykuje porty
+        \texttt{DailyActivityRepository}, \texttt{UserProgressRepository},
+        \texttt{LessonProgressRepository} oraz \texttt{UnitRepository}. Na ich
+        podstawie wyznacza kompleksowe wskaźniki (\texttt{GET /api/v1/statistics}):
+        łączne XP, liczbę ukończonych lekcji, liczbę w pełni opanowanych
+        modułów (\texttt{completedUnits} -- modułów, w których zbiór lekcji jest
+        podzbiorem zbioru lekcji ukończonych przez użytkownika), liczbę
+        aktywnych dni nauki (\texttt{activeDaysCount}) oraz współczynnik
+        skuteczności ukończeń (\texttt{averageAccuracy}), wyrażony wzorem:
+        \begin{equation}
+          \text{Accuracy} = \min\left(100.0,\; \frac{\left|\{l \in L_u : l.\text{completed} = \text{True}\}\right|}{\sum_{l \in L_u} l.\text{attempts}} \times 100\% \right),
+          \label{eq:edu-accuracy}
+        \end{equation}
+        gdzie $L_u$ oznacza zbiór wszystkich rekordów \texttt{LessonProgress}
+        użytkownika $u$;
+  \item Endpoint \texttt{GET /api/v1/statistics/weekly} wyznacza dla
+        zadanej daty referencyjnej przedział od poniedziałku do niedzieli,
+        pobiera zarejestrowane aktywności z tabeli \texttt{daily\_activities}
+        i uzupełnia brakujące dni wartościami zerowymi, zwracając pełny,
+        7-dniowy rozkład \texttt{WeeklyReport} wykorzystywany do rysowania
+        wykresów słupkowych aktywności.
+\end{itemize}
+
+Zestawienie głównych grup punktów końcowych REST udostępnianych przez
+\texttt{language-learning-api} przedstawiono w tabeli~\ref{tab:edu-api-endpoints}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.08}
+    \captionof{table}{Zestawienie głównych punktów końcowych REST API serwisu \texttt{language-learning-api}.}
+    \label{tab:edu-api-endpoints}
+    \begin{tabular}{p{1.65cm}p{6.35cm}p{1.85cm}p{3.95cm}}
+      \hline
+      \textbf{Moduł} & \textbf{Metoda i ścieżka} & \textbf{Autoryzacja} & \textbf{Opis funkcjonalności} \tabularnewline
+      \hline
+      \texttt{system} & \raggedright\texttt{GET /}, \texttt{GET /health} & Publiczny & \raggedright Informacje o serwisie i stan zdrowia API \tabularnewline
+      \hline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak register} & Publiczny & \raggedright Rejestracja konta e-mail/hasło \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak login} & Publiczny & \raggedright Logowanie i wydanie tokenu dostępu JWT i odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak google} & Publiczny & \raggedright Logowanie OAuth 2.0 (Google ID Token) \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak refresh} & Publiczny & \raggedright Rotacja tokenu odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak logout} & Publiczny & \raggedright Unieważnienie tokenu odświeżania \tabularnewline
+      \texttt{auth} & \raggedright\texttt{POST /api/v1/\allowbreak auth/\allowbreak change-password} & Bearer JWT & \raggedright Zmiana hasła i unieważnienie sesji \tabularnewline
+      \hline
+      \texttt{users} & \raggedright\texttt{GET, PUT /api/v1/\allowbreak users/\allowbreak me} & Bearer JWT & \raggedright Pobranie i aktualizacja ustawień własnego konta \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET /api/v1/\allowbreak users/\allowbreak \{id\}} & Bearer JWT & \raggedright Pobranie profilu i preferencji użytkownika \tabularnewline
+      \texttt{users} & \raggedright\texttt{PUT /api/v1/\allowbreak users/\allowbreak \{id\}/\allowbreak profile} & Bearer JWT & \raggedright Aktualizacja danych profilowych \tabularnewline
+      \texttt{users} & \raggedright\texttt{PUT /api/v1/\allowbreak users/\allowbreak \{id\}/\allowbreak preferences} & Bearer JWT & \raggedright Aktualizacja preferencji i celu XP \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET, POST /api/v1/\allowbreak users}\newline\texttt{DELETE /api/v1/\allowbreak users/\allowbreak \{id\}} & Admin & \raggedright Lista, tworzenie i usuwanie kont użytkowników \tabularnewline
+      \texttt{users} & \raggedright\texttt{GET /api/v1/\allowbreak users/\allowbreak email/\allowbreak \{email\}}\newline\texttt{GET /api/v1/\allowbreak users/\allowbreak username/\allowbreak \{username\}} & Admin & \raggedright Wyszukiwanie po e-mailu lub nazwie \tabularnewline
+      \hline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak units}\newline\texttt{GET /api/v1/\allowbreak units/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista modułów i szczegóły modułu \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak units}\newline\texttt{PUT, DELETE /api/v1/\allowbreak units/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie modułów (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak lessons/\allowbreak by-unit/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista lekcji w module i szczegóły lekcji \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak for-unit/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie lekcji (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak \{id\}/\allowbreak publish} & Admin & \raggedright Publikacja lekcji dla uczniów \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Bearer JWT & \raggedright Zadania lekcji (widok ucznia, bez odpowiedzi) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}/\allowbreak full}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak full} & Admin & \raggedright Pełne dane zadań wraz z odpowiedziami \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak for-lesson/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie zadań (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak validate} & Bearer JWT & \raggedright Walidacja rozpoznanego gestu ucznia \tabularnewline
+      \hline
+      \texttt{progress} & \raggedright\texttt{GET /api/v1/\allowbreak progress}\newline\texttt{GET /api/v1/\allowbreak progress/\allowbreak summary} & Bearer JWT & \raggedright Globalny stan XP i podsumowanie lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{GET /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}} & Bearer JWT & \raggedright Pobranie postępu dla wskazanej lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak start} & Bearer JWT & \raggedright Rejestracja nowego podejścia do lekcji \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak complete} & Bearer JWT & \raggedright Ukończenie lekcji i naliczenie nagrody XP \tabularnewline
+      \texttt{progress} & \raggedright\texttt{POST /api/v1/\allowbreak progress/\allowbreak lessons/\allowbreak \{id\}/\allowbreak reset} & Bearer JWT & \raggedright Reset postępu dla wskazanej lekcji \tabularnewline
+      \hline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics} & Bearer JWT & \raggedright Zagregowane statystyki nauki i skuteczność \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics/\allowbreak weekly} & Bearer JWT & \raggedright 7-dniowy raport aktywności (wykres) \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics/\allowbreak accuracy} & Bearer JWT & \raggedright Współczynnik skuteczności ukończeń \tabularnewline
+      \texttt{statistics} & \raggedright\texttt{POST /api/v1/\allowbreak statistics/\allowbreak record} & Bearer JWT & \raggedright Ręczna rejestracja aktywności dziennej \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsection{Integracja modelu rozpoznawania gestów (\texttt{model-service})}
 \label{sec:edu-platform-model-integration}
 
-\todo{DO UZUPEŁNIENIA: Należy opisać sposób udostępniania platformie
-wytrenowanego modelu rozpoznawania izolowanych glos
-(rozdział~\ref{chap:isolated-gloss-recognition}) lub całościowego potoku
-przetwarzania (rozdział~\ref{chap:sentence-level-translation}), bądź obu tych
-rozwiązań -- infrastrukturę udostępniania modeli i wykonywania wnioskowania,
-kwestie związane z opóźnieniami oraz sposób przekazywania predykcji do frontendu.}
+Wnioskowanie uczenia maszynowego zostało odseparowane do mikroserwisu
+\texttt{src/model-service} uruchamianego na porcie \texttt{5001}. Serwis ten
+opakowuje potok rozpoznawania izolowanych glos opisany
+w rozdziale~\ref{chap:isolated-gloss-recognition} w wysokowydajne API HTTP
+zbudowane w oparciu o FastAPI.
+
+Podczas startu (\texttt{lifespan}) serwis weryfikuje obecność czterech
+wymaganych artefaktów w katalogu \texttt{storage/} (pobieranych skryptem
+\texttt{scripts/fetch\_artifacts.py}):
+\begin{itemize}
+  \item modeli detekcji punktów charakterystycznych MediaPipe:
+        \texttt{hand\_landmarker.task} oraz \texttt{pose\_landmarker\_full.task};
+  \item wytrenowanych wag enkodera sekwencji Transformer:
+        \texttt{best\_encoder.pt};
+  \item bazy wzorcowych wektorów osadzeń ze zbioru treningowego wraz ze
+        słownikiem etykiet: \texttt{train\_embeddings.npz}.
+\end{itemize}
+
+Na systemach Windows serwis przed inicjalizacją automatycznie kopiuje pliki
+\texttt{.task} do systemowego katalogu tymczasowego, co eliminuje ograniczenie
+natywnej biblioteki C++ MediaPipe występujące przy ścieżkach zawierających
+znaki spoza tablicy ASCII.
+
+\subsubsection{Zarządzanie współbieżnością detektorów (\texttt{LandmarkerPool})}
+Detektory \texttt{HandLandmarker} oraz \texttt{PoseLandmarker} z biblioteki
+MediaPipe działają w trybie śledzenia strumienia wideo
+(\texttt{RunningMode.VIDEO}). Tryb ten utrzymuje wewnętrzny stan śledzenia
+pomiędzy kolejnymi klatkami i wymaga, aby przekazywane znaczniki czasu
+(\texttt{timestamp\_ms}) były ściśle rosnące. Pojedyncza instancja detektora nie
+jest bezpieczna wątkowo i nie może przetwarzać równolegle dwóch nagrań.
+
+Aby umożliwić obsługę współbieżnych żądań od wielu uczniów bez konieczności
+kosztownego tworzenia detektorów od zera przy każdym zapytaniu, w klasie
+\texttt{LandmarkerPool} (\texttt{app/inference.py}) zaimplementowano
+asynchroniczną pulę obiektów opartą na kolejce \texttt{asyncio.Queue}
+(domyślnie utrzymującą \texttt{pool\_size = 2} rozgrzane pary detektorów
+\texttt{Hand + Pose}). Każda para przechowuje własny, monotonicznie rosnący
+licznik przesunięcia czasowego (\texttt{timestamp\_offset\_ms}). Po odebraniu
+nagrania wątek roboczy wypożycza wolną parę detektorów z puli, przetwarza
+kolejne klatki z rosnącymi znacznikami czasu, przesuwa offset o czas trwania
+nagrania, a po zakończeniu zwraca parę z powrotem do puli.
+
+\subsubsection{Potok przetwarzania nagrania i wnioskowania}
+Pełny przebieg weryfikacji gestu pomiędzy przeglądarką, serwisem
+\texttt{model-service} oraz backendem \texttt{language-learning-api}
+przedstawiono na rysunku~\ref{fig:edu-model-inference-pipeline}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    %\includegraphics[width=0.9\textwidth]{figures/educational-platform/model-inference-pipeline.png}
+    \todo[inline]{PLACEHOLDER GRAFIKI: Diagram sekwencji / potoku inferencji (Nagranie 3s WebM z kamery $\rightarrow$ POST /api/v1/predict $\rightarrow$ LandmarkerPool MediaPipe $\rightarrow$ Preprocessing i ekstrakcja 60x423 $\rightarrow$ Transformer SequenceEncoder 256-D $\rightarrow$ FAISS IndexFlatIP $\rightarrow$ Predykcja \{label, score, margin\} $\rightarrow$ POST /api/v1/exercises/\{id\}/validate $\rightarrow$ Aktualizacja progresu i XP).}
+    \captionof{figure}{Przebieg potoku wnioskowania w \texttt{model-service} oraz weryfikacji zadania w \texttt{language-learning-api}.}
+    \label{fig:edu-model-inference-pipeline}
+  \end{minipage}
+\end{center}
+
+Gdy użytkownik wykonuje ćwiczenie w lekcji, przeglądarka nagrywa 3-sekundowy
+klip wideo (\texttt{video/webm}) i przesyła go w żądaniu
+\texttt{ multipart/form-data} do punktu końcowego
+\texttt{POST /api/v1/predict} w \texttt{model-service}. Proces wnioskowania
+wykonywany jest w puli wątków (\texttt{asyncio.to\_thread}), aby nie blokować
+pętli zdarzeń ASGI, i składa się z następujących etapów:
+
+\begin{enumerate}
+  \item \textbf{Dekodowanie i ekstrakcja punktów charakterystycznych} -- plik
+        wideo jest odczytywany klatka po klatce przez OpenCV. Dla każdej klatki
+        detektory MediaPipe wyznaczają 21 punktów lewej dłoni, 21 punktów
+        prawej dłoni oraz 25 punktów górnej części sylwetki (łącznie 67 punktów
+        w przestrzeni trójwymiarowej, czyli 201 współrzędnych na klatkę);
+  \item \textbf{Przycinanie ciszy i kontrola jakości} -- funkcja
+        \texttt{trim\_silence} odrzuca początkowe i końcowe klatki, w których
+        nie wykryto żadnej dłoni. Jeżeli po przycięciu sekwencja zawiera mniej
+        niż \texttt{min\_gesture\_frames = 8} aktywnych klatek, serwis zwraca
+        kod HTTP \texttt{422 Unprocessable Entity} z informacją o braku
+        wykrytego gestu;
+  \item \textbf{Interpolacja, wygładzanie i normalizacja przestrzenna} --
+        krótkotrwałe zaniki detekcji są uzupełniane interpolacją liniową
+        (\texttt{interpolate\_missing}), trajektorie ruchu są wygładzane filtrem
+        Savitzky'ego-Golaya (okno o długości 5, wielomian stopnia 2), a
+        współrzędne są centrowane względem środka barków i skalowane przez
+        szerokość ramion (\texttt{normalize\_landmarks}), co uniezależnia
+        predykcję od odległości osoby migającej od kamery;
+  \item \textbf{Resampling i inżynieria cech (423 cechy na klatkę)} --
+        sekwencja jest przeskalowywana na osi czasu do stałej długości
+        $T = 60$ klatek (\texttt{resample\_sequence}). Następnie funkcja
+        \texttt{extract\_features} konstruuje dla każdej klatki wektor o
+        rozmiarze \textbf{423 cech}, obejmujący:
+        \begin{itemize}
+          \item 201 znormalizowanych współrzędnych przestrzennych ($67 \times 3$),
+          \item 201 prędkości międzyklatkowych ($\Delta x, \Delta y, \Delta z$),
+          \item 10 odległości czubków palców od nadgarstka (po 5 dla każdej dłoni),
+          \item 10 odległości pomiędzy odpowiadającymi sobie czubkami palców obu dłoni,
+          \item 1 binarną flagę jednoczesnej obecności obu dłoni w kadrze;
+        \end{itemize}
+  \item \textbf{Projekcja przez enkoder Transformer (\texttt{SequenceEncoder})}
+        -- macierz cech o wymiarach $[1, 60, 423]$ przekazywana jest do sieci
+        \texttt{SequenceEncoder} (\texttt{d\_model=256}, \texttt{nhead=8},
+        \texttt{num\_layers=4}, \texttt{dim\_feedforward=512}) z warstwą
+        agregacji uwagi (\texttt{AttentionPooling}) oraz głowicą projekcyjną.
+        Na wyjściu uzyskiwany jest znormalizowany w normie $L_2$ wektor
+        osadzenia (\emph{embedding}) o wymiarze 256;
+  \item \textbf{Wyszukiwanie najbliższych sąsiadów w FAISS} -- ponieważ
+        enkoder był trenowany metodami uczenia metrycznego (\emph{metric
+        learning}), klasyfikacja odbywa się poprzez przeszukanie indeksu
+        iloczynu skalarnego \texttt{faiss.IndexFlatIP} zawierającego
+        znormalizowane wektory treningowe ($k = 5$ najbliższych sąsiadów).
+        Serwis zwraca obiekt JSON \texttt{\{label, score, margin\}}, gdzie
+        \texttt{label} to przewidziana glosa, \texttt{score} to podobieństwo
+        cosinusowe najlepszego dopasowania, a \texttt{margin} to różnica
+        podobieństwa względem kolejnej, odmiennej klasy;
+  \item \textbf{Integracja ze słownikiem panelu administratora} -- serwis
+        udostępnia również punkty końcowe \texttt{GET /api/v1/classes}
+        (oraz alias \texttt{/api/v1/poses}), które zwracają pełną listę etykiet
+        klas zapisanych w pliku \texttt{train\_embeddings.npz}, oraz
+        \texttt{GET /api/v1/health} raportujący urządzenie obliczeniowe
+        (\texttt{cuda}/\texttt{cpu}), liczbę klas i rozmiar indeksu FAISS.
+\end{enumerate}
+
+\subsection{Projekt bazy danych i schemat relacji}
+\label{sec:edu-platform-database}
+
+Warstwa trwałości głównego backendu opiera się na relacyjnej bazie danych
+PostgreSQL~17. Schemat bazy obejmuje \textbf{13 tabel} zgrupowanych w pięciu
+obszarach funkcjonalnych odpowiadających modułom systemu. Wszystkie tabele
+wykorzystują 128-bitowe identyfikatory \texttt{UUID} (generowane domyślnie za
+pomocą \texttt{uuid4}) jako klucze główne, co zapobiega kolizjom przy
+rozproszonym generowaniu encji w warstwie domeny oraz utrudnia enumerację
+zasobów w publicznych adresach URL API.
+
+Pełny diagram związków encji (ERD) bazy danych platformy edukacyjnej
+przedstawiono na rysunku~\ref{fig:edu-database-erd}, zestawienie tabel wraz z
+ich kolumnami w tabeli~\ref{tab:edu-database-tables}, natomiast wykaz relacji
+pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/educational-platform/db_diagram.png}
+    \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy edukacyjnej.}
+    \label{fig:edu-database-erd}
+  \end{minipage}
+\end{center}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Zestawienie tabel relacyjnej bazy danych PostgreSQL platformy edukacyjnej.}
+    \label{tab:edu-database-tables}
+    \begin{tabular}{p{3.5cm}p{1.9cm}p{3.8cm}p{4.6cm}}
+      \hline
+      \textbf{Tabela} & \textbf{Moduł} & \textbf{Klucze i ograniczenia} & \textbf{Kolumny} \tabularnewline
+      \hline
+      \texttt{user\_credentials} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{email} & \raggedright \texttt{id}, \texttt{email}, \texttt{password\_hash}, \texttt{role}, \texttt{created\_at} \tabularnewline
+      \texttt{refresh\_tokens} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{token}, IDX: \texttt{user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{token}, \texttt{expires\_at}, \texttt{is\_revoked}, \texttt{created\_at} \tabularnewline
+      \texttt{external\_identities} & \texttt{auth} & \raggedright PK: \texttt{id}, IDX: \texttt{user\_id}, \texttt{provider\_\allowbreak user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{provider}, \texttt{provider\_\allowbreak user\_id} \tabularnewline
+      \hline
+      \texttt{users} & \texttt{users} & \raggedright PK: \texttt{id}, UK: \texttt{email}, \texttt{username} & \raggedright \texttt{id}, \texttt{email}, \texttt{username}, \texttt{role}, \texttt{created\_at} \tabularnewline
+      \texttt{user\_profiles} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{display\_name}, \texttt{country} \tabularnewline
+      \texttt{user\_preferences} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{notifications\_\allowbreak enabled}, \texttt{theme}, \texttt{daily\_goal} \tabularnewline
+      \hline
+      \texttt{units} & \texttt{learning} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{title}, \texttt{order\_no} \tabularnewline
+      \texttt{lessons} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{unit\_id} $\rightarrow$ \texttt{units.id} & \raggedright \texttt{id}, \texttt{unit\_id}, \texttt{title}, \texttt{description}, \texttt{order\_no}, \texttt{status} \tabularnewline
+      \texttt{exercises} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id} & \raggedright \texttt{id}, \texttt{lesson\_id}, \texttt{type}, \texttt{difficulty}, \texttt{points}, \texttt{content}, \texttt{answer} \tabularnewline
+      \texttt{exercise\_media} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{exercise\_id} $\rightarrow$ \texttt{exercises.id} & \raggedright \texttt{id}, \texttt{exercise\_id}, \texttt{type}, \texttt{url} \tabularnewline
+      \hline
+      \texttt{user\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, UK: \texttt{user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{xp}, \texttt{created\_at}, \texttt{updated\_at} \tabularnewline
+      \texttt{lesson\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id}, UK: \texttt{(user\_id, lesson\_id)} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{lesson\_id}, \texttt{completed}, \texttt{attempts}, \texttt{completed\_at}, \texttt{last\_\allowbreak attempt\_at} \tabularnewline
+      \hline
+      \texttt{daily\_activities} & \texttt{statistics} & \raggedright PK: \texttt{id}, UK: \texttt{(user\_id, activity\_date)} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{activity\_date}, \texttt{xp\_earned}, \texttt{lessons\_\allowbreak completed}, \texttt{created\_at}, \texttt{updated\_at} \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Zestawienie relacji fizycznych i logicznych w bazie danych platformy edukacyjnej.}
+    \label{tab:edu-database-relations}
+    \begin{tabular}{p{4.3cm}p{1.0cm}p{2.9cm}p{5.6cm}}
+      \hline
+      \textbf{Powiązanie tabel} & \textbf{Typ} & \textbf{Realizacja} & \textbf{Opis relacji} \tabularnewline
+      \hline
+      \raggedright\texttt{users} $\rightarrow$ \texttt{user\_profiles} & 1:1 & \raggedright FK (\texttt{CASCADE}) & \raggedright Profil użytkownika przypisany do jednego konta (unikalne \texttt{user\_id}). \tabularnewline
+      \raggedright\texttt{users} $\rightarrow$ \texttt{user\_preferences} & 1:1 & \raggedright FK (\texttt{CASCADE}) & \raggedright Ustawienia personalizacji przypisane do jednego konta (unikalne \texttt{user\_id}). \tabularnewline
+      \raggedright\texttt{units} $\rightarrow$ \texttt{lessons} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Moduł tematyczny grupuje uporządkowane lekcje (\texttt{unit\_id}). \tabularnewline
+      \raggedright\texttt{lessons} $\rightarrow$ \texttt{exercises} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Lekcja zawiera zbiór zadań praktycznych (\texttt{lesson\_id}). \tabularnewline
+      \raggedright\texttt{exercises} $\rightarrow$ \texttt{exercise\_media} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zadanie może posiadać wiele materiałów wideo lub zdjęć (\texttt{exercise\_id}). \tabularnewline
+      \raggedright\texttt{lessons} $\rightarrow$ \texttt{lesson\_progress} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Rekordy postępów różnych uczniów dla danej lekcji (\texttt{lesson\_id}). \tabularnewline
+      \hline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{refresh\_tokens} & 1:N & \raggedright Logiczna (\texttt{user\_id}) & \raggedright Aktywne i unieważnione tokeny odświeżania sesji użytkownika. \tabularnewline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{external\_\allowbreak identities} & 1:N & \raggedright Logiczna (\texttt{user\_id}) & \raggedright Powiązanie poświadczeń z zewnętrznymi kontami OAuth~2.0 (Google). \tabularnewline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{users} & 1:1 & \raggedright Logiczna (\texttt{id}) & \raggedright Wspólny identyfikator \texttt{UUID} konta synchronizowany przy tworzeniu profilu. \tabularnewline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{user\_progress} & 1:1 & \raggedright Logiczna (\texttt{user\_id}) & \raggedright Globalny licznik punktów XP użytkownika (unikalne \texttt{user\_id}). \tabularnewline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{lesson\_progress} & 1:N & \raggedright Logiczna (\texttt{user\_id}) & \raggedright Podejścia i ukończenia lekcji (unikalna para \texttt{user\_id}, \texttt{lesson\_id}). \tabularnewline
+      \raggedright\texttt{user\_credentials} $\rightarrow$ \texttt{daily\_activities} & 1:N & \raggedright Logiczna (\texttt{user\_id}) & \raggedright Dzienna aktywność użytkownika (unikalna para \texttt{user\_id}, \texttt{activity\_date}). \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsubsection{Wybrane rozwiązania w schemacie bazy}
+\begin{itemize}
+  \item W hierarchii kursu (\texttt{units} $\rightarrow$ \texttt{lessons}
+        $\rightarrow$ \texttt{exercises} $\rightarrow$ \texttt{exercise\_media})
+        oraz w tabelach \texttt{user\_profiles}, \texttt{user\_preferences} i
+        \texttt{lesson\_progress} użyto \texttt{ON DELETE CASCADE} (w SQLAlchemy
+        z \texttt{cascade="all, delete-orphan"}), dzięki czemu usunięcie modułu,
+        lekcji lub konta użytkownika automatycznie usuwa powiązane rekordy.
+  \item Tabele modułów \texttt{progress} i \texttt{statistics}
+        (\texttt{user\_progress}, \texttt{lesson\_progress},
+        \texttt{daily\_activities}), a także \texttt{refresh\_tokens} i
+        \texttt{external\_identities}, przechowują indeksowane \texttt{user\_id}
+        bez klucza obcego do \texttt{users}. Pozwala to tworzyć rekord w
+        \texttt{users} dopiero przy pierwszym wejściu w ustawienia konta, bez
+        blokowania zapisu postępów zaraz po rejestracji.
+  \item W tabeli \texttt{user\_credentials} kolumna \texttt{password\_hash}
+        dopuszcza wartość \texttt{NULL}, co pozwala obsługiwać konta założone
+        wyłącznie przez Google OAuth~2.0 bez przechowywania hasła.
+\end{itemize}
 
 \subsection{Przegląd interfejsu użytkownika}
 \label{sec:edu-platform-ui}
 
-\todo{DO UZUPEŁNIENIA: Należy opisać interfejs użytkownika i przebieg interakcji
-(np.\ rozpoznawanie na żywo z wykorzystaniem kamery internetowej, strukturę lekcji
- i quizów, informację zwrotną dla osoby uczącej się), a po zaimplementowaniu
-zamieścić zrzuty ekranu głównych widoków. Uwaga: repozytorium projektu zawiera już
-wersję demonstracyjną rozpoznawania na żywo z kamery internetowej, łączącą enkoder
-Transformer z wyszukiwaniem za pomocą FAISS (commit ``live recognition
-Transformer + FAISS''), co stanowi naturalny punkt wyjścia dla tego podrozdziału.}
+\todo[inline]{DO UZUPEŁNIENIA (CZĘŚĆ FRONTENDOWA): Należy opisać architekturę aplikacji klienckiej (\texttt{src/language-learning-frontend}, React 19, TypeScript, Tailwind CSS) oraz przebieg interakcji użytkownika wraz ze zrzutami ekranu głównych widoków:
+1) Widok logowania i rejestracji z integracją Google Sign-In (\texttt{LoginPage}),
+2) Widok listy modułów i lekcji z paskami postępu oraz licznikiem XP (\texttt{LessonsPage}),
+3) Widok sesji ćwiczeniowej z podglądem kamery na żywo, 3-sekundowym nagrywaniem gestu, zminiaturyzowanym odtwarzaczem referencyjnym Picture-in-Picture dla materiałów wideo/zdjęć oraz natychmiastową informacją zwrotną (\texttt{LessonPage}),
+4) Minimalistyczny panel statystyk z wykresem słupkowym tygodniowej aktywności (\texttt{StatisticsPage}),
+5) Trójkolumnowy panel administratora do zarządzania modułami, lekcjami, zadaniami, mediami i podglądem dostępnych gestów z \texttt{model-service} (\texttt{AdminPage}).}

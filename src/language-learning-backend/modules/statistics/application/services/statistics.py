@@ -1,8 +1,8 @@
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from modules.learning.domain.repositories import LessonRepository, UnitRepository
-from modules.progress.domain.repositories import (
+from modules.learning.application.repositories import LessonRepository, UnitRepository
+from modules.progress.application.repositories import (
     LessonProgressRepository,
     UserProgressRepository,
 )
@@ -13,9 +13,9 @@ from ...domain.entities import (
     WeeklyDayActivity,
     WeeklyReport,
 )
-from ...domain.repositories import DailyActivityRepository
 from ..commands import RecordActivityCommand
 from ..interfaces import StatisticsApplicationService
+from ..repositories import DailyActivityRepository
 
 
 class StatisticsApplicationServiceImpl(StatisticsApplicationService):

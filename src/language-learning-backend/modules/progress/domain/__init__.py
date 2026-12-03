@@ -4,7 +4,6 @@ from .exceptions import (
     ProgressDomainError,
     ProgressNotFoundError,
 )
-from .repositories import LessonProgressRepository, UserProgressRepository
 
 __all__ = [
     "UserProgress",
@@ -12,6 +11,4 @@ __all__ = [
     "ProgressDomainError",
     "ProgressNotFoundError",
     "LessonProgressNotFoundError",
-    "UserProgressRepository",
-    "LessonProgressRepository",
 ]

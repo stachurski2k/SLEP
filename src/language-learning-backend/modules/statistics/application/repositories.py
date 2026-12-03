@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import date
 from uuid import UUID
 
-from .entities import DailyActivity
+from ..domain.entities import DailyActivity
 
 
 class DailyActivityRepository(ABC):

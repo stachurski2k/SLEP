@@ -12,11 +12,6 @@ from .exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
 )
-from .repositories import (
-    ExternalIdentityRepository,
-    RefreshTokenRepository,
-    UserCredentialsRepository,
-)
 from .value_objects import AuthProvider, Email, RawPassword
 
 __all__ = [
@@ -34,9 +29,6 @@ __all__ = [
     "TokenRevokedError",
     "UserAlreadyExistsError",
     "UserNotFoundError",
-    "ExternalIdentityRepository",
-    "RefreshTokenRepository",
-    "UserCredentialsRepository",
     "AuthProvider",
     "Email",
     "RawPassword",

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 from typing import List
 
-from modules.auth.domain.repositories import UserCredentialsRepository
+from modules.auth.application.repositories import UserCredentialsRepository
 
 from ..domain.entities import Preferences, User, UserProfile
 from ..domain.exceptions import (
@@ -10,7 +10,7 @@ from ..domain.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
 )
-from ..domain.repositories import UserRepository
+from .repositories import UserRepository
 from ..domain.value_objects import Email, Theme, UserRole
 from .commands import (
     CreateUserCommand,

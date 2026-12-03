@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.entities import DailyActivity
-from ..domain.repositories import DailyActivityRepository
+from ..application.repositories import DailyActivityRepository
 from .mappers import StatisticsMapper
 from .models import DailyActivityModel
 

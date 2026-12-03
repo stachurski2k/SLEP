@@ -2,6 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from modules.auth.presentation.dependencies import get_current_user_id, require_admin
+
 from ...application.commands import (
     CreateExerciseCommand,
     CreateMediaCommand,
@@ -23,7 +25,12 @@ from ..schemas import (
 exercise_router = APIRouter(prefix="/exercises", tags=["Exercises"])
 
 
-@exercise_router.post("/for-lesson/{lesson_id}", response_model=ExerciseResponse, status_code=status.HTTP_201_CREATED)
+@exercise_router.post(
+    "/for-lesson/{lesson_id}",
+    response_model=ExerciseResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 async def create_exercise(
     lesson_id: UUID,
     schema: ExerciseCreateRequest,
@@ -47,7 +54,11 @@ async def create_exercise(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@exercise_router.get("/by-lesson/{lesson_id}", response_model=list[ExercisePublicResponse])
+@exercise_router.get(
+    "/by-lesson/{lesson_id}",
+    response_model=list[ExercisePublicResponse],
+    dependencies=[Depends(get_current_user_id)],
+)
 async def get_exercises_by_lesson(
     lesson_id: UUID,
     service: ExerciseApplicationService = Depends(get_exercise_service),
@@ -56,7 +67,11 @@ async def get_exercises_by_lesson(
     return [ExercisePublicResponse.model_validate(e) for e in exercises]
 
 
-@exercise_router.get("/by-lesson/{lesson_id}/full", response_model=list[ExerciseResponse])
+@exercise_router.get(
+    "/by-lesson/{lesson_id}/full",
+    response_model=list[ExerciseResponse],
+    dependencies=[Depends(require_admin)],
+)
 async def get_exercises_by_lesson_full(
     lesson_id: UUID,
     service: ExerciseApplicationService = Depends(get_exercise_service),
@@ -65,7 +80,11 @@ async def get_exercises_by_lesson_full(
     return [ExerciseResponse.model_validate(e) for e in exercises]
 
 
-@exercise_router.get("/{exercise_id}", response_model=ExercisePublicResponse)
+@exercise_router.get(
+    "/{exercise_id}",
+    response_model=ExercisePublicResponse,
+    dependencies=[Depends(get_current_user_id)],
+)
 async def get_exercise_public(
     exercise_id: UUID,
     service: ExerciseApplicationService = Depends(get_exercise_service),
@@ -79,7 +98,11 @@ async def get_exercise_public(
     return ExercisePublicResponse.model_validate(exercise)
 
 
-@exercise_router.get("/{exercise_id}/full", response_model=ExerciseResponse)
+@exercise_router.get(
+    "/{exercise_id}/full",
+    response_model=ExerciseResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def get_exercise_full(
     exercise_id: UUID,
     service: ExerciseApplicationService = Depends(get_exercise_service),
@@ -93,7 +116,11 @@ async def get_exercise_full(
     return ExerciseResponse.model_validate(exercise)
 
 
-@exercise_router.put("/{exercise_id}", response_model=ExerciseResponse)
+@exercise_router.put(
+    "/{exercise_id}",
+    response_model=ExerciseResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_exercise(
     exercise_id: UUID,
     schema: ExerciseUpdateRequest,
@@ -117,7 +144,11 @@ async def update_exercise(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@exercise_router.delete("/{exercise_id}", status_code=status.HTTP_204_NO_CONTENT)
+@exercise_router.delete(
+    "/{exercise_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 async def delete_exercise(
     exercise_id: UUID,
     service: ExerciseApplicationService = Depends(get_exercise_service),
@@ -128,7 +159,11 @@ async def delete_exercise(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@exercise_router.post("/{exercise_id}/validate", response_model=ValidationResultResponse)
+@exercise_router.post(
+    "/{exercise_id}/validate",
+    response_model=ValidationResultResponse,
+    dependencies=[Depends(get_current_user_id)],
+)
 async def validate_exercise_answer(
     exercise_id: UUID,
     schema: ValidateAnswerRequest,

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from .entities import LessonProgress, UserProgress
+from ..domain.entities import LessonProgress, UserProgress
 
 
 class UserProgressRepository(ABC):
