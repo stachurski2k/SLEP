@@ -13,9 +13,9 @@ trained recognition and translation models
 and~\ref{chap:sentence-level-translation}) to end users through an accessible,
 user-facing interface.
 
-\todo{PLACEHOLDER: This chapter is not yet covered by the project's existing
-research and development reports and needs to be written once the educational
-platform is implemented. The subsections below outline the expected structure.}
+\todo{PLACEHOLDER: Complete the architecture and model integration subsections
+with implementation-specific descriptions. The user interface is described
+in Section~\ref{sec:edu-platform-ui}.}
 
 \subsection{Architecture and tech stack}
 \label{sec:edu-platform-architecture}
@@ -37,9 +37,269 @@ predictions are surfaced to the frontend.}
 \subsection{User interface overview}
 \label{sec:edu-platform-ui}
 
-\todo{PLACEHOLDER: Describe the user-facing interface and interaction flow
-(e.g.\ webcam-based live recognition, lesson/quiz structure, feedback to the
-learner), including screenshots of the main views once implemented. Note: the
-project repository already contains a live webcam recognition demo combining
-the Transformer encoder with FAISS retrieval (commit ``live recognition
-Transformer + FAISS''), which is a natural starting point for this section.}
+The educational platform interface guides the learner through a repeated cycle:
+select a lesson, view a reference demonstration, perform a sign in front of the
+camera, and receive feedback. The application also provides views for reviewing
+learning progress, changing account settings, and managing course content.
+The interface labels are in English, consistent with the English glosses used
+in the exercises. A gloss is a conventional textual label for a sign in a
+sign language. It names the sign without describing how it is performed.
+
+\subsubsection{Client application structure and navigation}
+
+The client application, located in \texttt{src/\allowbreak language-learning-frontend},
+is a single-page application built with React~19 and TypeScript, with Vite
+providing the development and build tooling. Page components are grouped by
+functional area: authentication, lessons, statistics, settings, and
+administration. React Router~7 maps URLs to these views, while a shared
+authentication context provides session and account data. Functions for
+communicating with the application API and the model service are separated
+from the views in the \texttt{api/} directory. The API client attaches access
+tokens to authenticated requests and attempts to refresh the session after
+an HTTP~401 response.
+
+Authenticated views share a layout consisting of a top bar, a navigation
+sidebar, and a main content area. The top bar displays the application name,
+the user's display name or email address, their role, and a logout button.
+The sidebar contains links to lessons, statistics, and settings; administrators
+also see an administration link. Unauthenticated users are redirected to the
+login page, and users without the administrator role are redirected from the
+administration route to the lesson list.
+
+Tailwind CSS~4 supplies the styling, with shared classes for panels, form
+fields, and buttons. The default dark theme uses green and blue accents;
+account settings also offer a light theme. On narrower screens, the navigation
+appears above the content and multicolumn layouts collapse into a single
+column. Loading indicators show ongoing operations, while short Sonner
+notifications communicate errors and successful actions.
+
+\subsubsection{Login and registration}
+
+The \texttt{LoginPage} component handles both login and account creation
+(Figure~\ref{fig:edu-ui-auth}). Two tabs switch between the corresponding
+forms. Login requires an email address and a password; registration adds a
+password confirmation field. The form checks that the registration password
+has at least five characters and that both password fields match. The submit
+button indicates that a request is in progress and is disabled until it ends.
+
+An alternative authentication path uses Google Sign-In, provided that the
+Google client identifier has been configured. After a successful login or
+registration, the application establishes a session and opens the lesson
+list. Validation and authentication errors are displayed as notifications
+without discarding the entered form data.
+
+\begin{figure}[htbp]
+  \centering
+  % Trim empty margins for readability; retain the original screenshot files.
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio,trim={157.5bp 97.5bp 142.5bp 75bp},clip]{figures/educational-platform/ui-login.jpg}
+    \caption{Login.}
+    \label{fig:edu-ui-login}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio,trim={135bp 56.25bp 131.25bp 67.5bp},clip]{figures/educational-platform/ui-register.jpg}
+    \caption{Account creation.}
+    \label{fig:edu-ui-register}
+  \end{subfigure}
+  \caption{Login and registration forms with the Google Sign-In option.}
+  \label{fig:edu-ui-auth}
+\end{figure}
+
+\subsubsection{Course and lesson selection}
+
+The \texttt{LessonsPage} view groups lessons into units
+(Figure~\ref{fig:edu-ui-lessons}). Each unit header shows its order, title,
+and the number of completed lessons. Lesson cards contain an order number,
+title, optional description, publication status, and a button for starting
+the session. Completed lessons receive a separate badge and a
+\emph{Practice again} button, allowing the learner to revisit the material.
+
+A course progress bar above the units displays the number and percentage of
+completed lessons. These values are calculated from the lesson list and the
+completion identifiers returned by the progress API. When no units with
+lessons are available, the view displays a predefined demonstration lesson
+set and a message identifying it as demo content. XP totals are presented
+in the lesson completion summary and statistics view.
+
+\begin{figure}[htbp]
+  \centering
+  % Trim empty margins to show the course content at a readable scale.
+  \includegraphics[width=\textwidth,trim={596.25bp 560.25bp 415.5bp 71.25bp},clip]{figures/educational-platform/ui-lessons.jpg}
+  \caption{Lesson list grouped into units, with course progress and lesson publication status.}
+  \label{fig:edu-ui-lessons}
+\end{figure}
+
+\subsubsection{Camera-based practice and feedback}
+
+The \texttt{LessonPage} component loads the selected lesson and presents its
+exercises in sequence. The session header contains a return button, a progress
+bar, and the current exercise number. Below it, the learner sees the lesson
+title, exercise instruction, expected sign, and the number of points available.
+The central element is a mirrored camera preview
+(Figure~\ref{fig:edu-ui-session}).
+
+Reference images and videos assigned to the exercise appear in a small panel
+overlaid on the upper-right corner of the preview, following a
+\emph{Picture-in-Picture} layout within the page. The panel can be hidden,
+restored, or expanded into a modal window; multiple reference materials can
+be selected individually. Supported sources include direct image and video
+URLs as well as embedded YouTube and Vimeo videos. Direct video files play
+muted and in a loop, enabling repeated observation of the sign before an
+attempt.
+
+The interaction follows these steps:
+\begin{enumerate}
+  \item The learner selects \emph{Start recording}. On the first attempt,
+        the browser requests camera permission. The application captures
+        video without audio using \texttt{getUserMedia}.
+  \item \texttt{MediaRecorder} records a three-second WebM clip. A recording
+        indicator is displayed over the camera preview.
+  \item Recording stops automatically, and the clip is submitted to the model
+        service for recognition. The interface displays a checking indicator
+        while awaiting the result.
+  \item For exercises loaded from the API, the predicted label is submitted
+        to the answer-validation endpoint. Demonstration exercises compare
+        it locally with the expected label; the same comparison is used
+        as a fallback if API validation fails.
+  \item A green check mark or a red cross overlays the preview for two seconds.
+        A correct answer adds the exercise points and advances the session;
+        an incorrect answer leaves the same exercise available for another
+        attempt.
+\end{enumerate}
+
+This workflow provides feedback after each recorded attempt. The displayed
+result indicates whether the recognized label matches the expected answer.
+Figure~\ref{fig:edu-ui-answer-feedback} compares the two possible outcomes.
+A correct answer is marked with a green check mark, while an answer rejected
+for the \emph{NIGHT} exercise is marked with a red cross and a red overlay
+(Figure~\ref{fig:edu-ui-incorrect}). In the latter case, no points are awarded
+and the exercise number remains unchanged. After the two-second feedback
+interval, the learner can record another attempt at the same sign.
+Camera-access, recording, and recognition errors are reported through
+notifications so that the learner can retry. Camera tracks are stopped when
+the lesson finishes or the user leaves the session.
+
+\begin{figure}[htbp]
+  \centering
+  % Focus on the exercise instruction, progress bar, and camera preview.
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio,trim={671.25bp 300bp 498.75bp 67.5bp},clip]{figures/educational-platform/ui-recording.jpg}
+  \caption{Practice session while recording the sign for \emph{MORNING}.}
+  \label{fig:edu-ui-session}
+  \label{fig:edu-ui-recording}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  % Compare both outcomes at the same scale, retaining the expected sign and progress.
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 500.25bp 67.5bp},clip]{figures/educational-platform/ui-feedback.jpg}
+    \caption{Correct answer in the \emph{MORNING} exercise.}
+    \label{fig:edu-ui-feedback}
+  \end{subfigure}
+  \par\medskip
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 497.25bp 67.5bp},clip]{figures/educational-platform/ui-incorrect.jpg}
+    \caption{Incorrect answer in the \emph{NIGHT} exercise; the learner remains on exercise 2 of 3.}
+    \label{fig:edu-ui-incorrect}
+  \end{subfigure}
+  \caption{Visual feedback after recognition: acceptance of a correct sign and rejection of an incorrect answer.}
+  \label{fig:edu-ui-answer-feedback}
+\end{figure}
+
+After the final correct answer, the application displays a completion summary
+with the number of exercises and the session score
+(Figure~\ref{fig:edu-ui-completion}). When the API returns a completion result,
+the summary also shows total XP and distinguishes the first-completion reward
+from repeated practice. Buttons lead back to the lesson list or directly to
+statistics. This separates the points earned during the session from the
+account's accumulated XP.
+
+\begin{figure}[htbp]
+  \centering
+  % Focus on the completion summary and its navigation buttons.
+  \includegraphics[width=0.85\textwidth,trim={817.5bp 271.5bp 636bp 330bp},clip]{figures/educational-platform/ui-completion.jpg}
+  \caption{Lesson completion summary with session points and account XP.}
+  \label{fig:edu-ui-completion}
+\end{figure}
+
+\subsubsection{Learning statistics and account settings}
+
+The \texttt{StatisticsPage} view presents a seven-day activity bar chart
+(Figure~\ref{fig:edu-ui-statistics}). A metric selector switches between daily
+XP and the number of completed lessons. Week navigation allows the learner
+to browse earlier reports and return to the current week, with future weeks
+disabled. Each bar includes a numerical value and a day label, and the current
+day is highlighted. Four summary cards below the chart display total XP,
+completed lessons, completion rate, and the number of active days. The
+completion rate represents completed lessons relative to attempts.
+
+\begin{figure}[htbp]
+  \centering
+  % Keep the chart, metric selector, week navigation, and summary cards.
+  \includegraphics[width=\textwidth,trim={596.25bp 300bp 414bp 71.25bp},clip]{figures/educational-platform/ui-statistics.jpg}
+  \caption{Learning statistics with a weekly activity chart and aggregate indicators.}
+  \label{fig:edu-ui-statistics}
+\end{figure}
+
+The \texttt{SettingsPage} view separates profile data from learning and
+appearance preferences (Figure~\ref{fig:edu-ui-settings}). The learner can
+change their display name, optional two-letter country code, dark or light
+theme, notification preference, and daily XP goal selected from 1, 10, 30,
+or 50~XP. The form provides save and cancel actions, enabled when values
+have changed. Saving updates the account through the API and applies the
+selected theme to the application. Figure~\ref{fig:edu-ui-settings} shows
+the settings form in both colour themes, which preserve the same layout
+and controls.
+
+\begin{figure}[htbp]
+  \centering
+  % Focus on the profile and preference forms, including save/cancel actions.
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,trim={742.5bp 416.25bp 558bp 67.5bp},clip]{figures/educational-platform/ui-settings.jpg}
+    \caption{Dark theme.}
+    \label{fig:edu-ui-settings-dark}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,trim={742.5bp 414bp 563.25bp 67.5bp},clip]{figures/educational-platform/ui-settings-light.jpg}
+    \caption{Light theme.}
+    \label{fig:edu-ui-settings-light}
+  \end{subfigure}
+  \caption{Account settings for profile data, appearance, and learning preferences in dark and light themes.}
+  \label{fig:edu-ui-settings}
+\end{figure}
+
+\subsubsection{Course administration}
+
+The \texttt{AdminPage} view organises course management into three columns:
+units, lessons within the selected unit, and exercises within the selected
+lesson (Figure~\ref{fig:edu-ui-admin}). This layout follows the content
+hierarchy, with selection in one column determining the contents of the next.
+Administrators can create, edit, and delete these elements through modal
+forms. Unit and lesson forms include titles and ordering fields; lessons
+also have descriptions and a publication action. Deletion requires
+confirmation, including a warning about dependent lessons or exercises.
+
+The exercise form contains the instruction, expected label, exercise type,
+difficulty, point value, and reference media URLs with previews. Its type
+selector offers a single gesture or a sentence, while the camera session
+described above evaluates a predicted gesture label. The available-gestures
+dialog provides a searchable list of labels obtained from the model service,
+and the same labels are offered when editing an exercise answer. The panel
+displays the list's source and size and supports refreshing it. If the model
+service cannot supply the list, the frontend uses labels from the predefined
+demonstration lessons. The panel also offers importing those lessons as
+initial course content into the backend.
+
+\begin{figure}[htbp]
+  \centering
+  % Keep all three management columns and the model-service indicator.
+  \includegraphics[width=\textwidth,trim={547.5bp 499.5bp 366bp 60bp},clip]{figures/educational-platform/ui-admin.jpg}
+  \caption{Three-column administration panel for managing course content.}
+  \label{fig:edu-ui-admin}
+\end{figure}
