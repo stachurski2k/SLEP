@@ -1,3 +1,46 @@
 
 /src/data-collection-backend/tmp
 src/data-collection-backend/create_schema_pgadmin.sql
+
+# Local dependencies and Python caches (also after switching branches).
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend build output and logs.
+dist/
+dist-ssr/
+*.tsbuildinfo
+*.log
+
+# Local configuration; example files can be published.
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+
+# Downloaded models and embeddings; keep directory placeholders.
+/src/model-service/storage/mediapipe/*
+!/src/model-service/storage/mediapipe/.gitkeep
+/src/model-service/storage/encoder/*
+!/src/model-service/storage/encoder/.gitkeep
+/src/model-service/storage/embeddings/*
+!/src/model-service/storage/embeddings/.gitkeep
+
+# Generated thesis files; keep sources and figures.
+/docs/engineering-project-latex/*.pdf
+/docs/engineering-project-latex/*.aux
+/docs/engineering-project-latex/*.toc
+/docs/engineering-project-latex/*.out
+/docs/engineering-project-latex/*.fls
+/docs/engineering-project-latex/*.fdb_latexmk
+/docs/engineering-project-latex/*.synctex.gz
+/docs/engineering-project-latex/*.bbl
+/docs/engineering-project-latex/*.blg
+/docs/engineering-project-latex/*.bcf
+/docs/engineering-project-latex/*.run.xml
+/docs/engineering-project-latex/*.lof
+/docs/engineering-project-latex/*.lot
