@@ -22,6 +22,7 @@ export const routes = {
   gestureClasses: '/gesture-classes',
   gestureTypes: '/gesture-types',
   datasetVideos: '/datasets/:datasetId/videos',
+  datasetRecord: '/datasets/:datasetId/record',
 } as const
 
 export const navRoutes: Array<{
@@ -38,4 +39,8 @@ export const navRoutes: Array<{
 
 export function getDatasetVideosPath(datasetId: number) {
   return `/datasets/${datasetId}/videos`
+}
+
+export function getDatasetRecordPath(datasetId: number) {
+  return `/datasets/${datasetId}/record`
 }

@@ -10,7 +10,7 @@ import {
 import type { ImportVideoUploadPayload, Video } from '../actions'
 import ImportVideoDialog from '../components/ImportVideoDialog'
 import VideoTable from '../components/VideoTable'
-import { routes } from '../routes'
+import { getDatasetRecordPath, routes } from '../routes'
 import type { DatasetRouteState, EditorRouteState } from '../routes'
 import {
   fieldLabelClass,
@@ -240,6 +240,17 @@ export default function DatasetVideosPage() {
             onClick={() => setIsDialogOpen(true)}
           >
             Import Video
+          </button>
+          <button
+            className={`${primaryButtonClass} max-[720px]:w-full`}
+            type="button"
+            onClick={() =>
+              navigate(getDatasetRecordPath(parsedDatasetId), {
+                state: { dataset: dataset ?? undefined } satisfies DatasetRouteState,
+              })
+            }
+          >
+            Record Video
           </button>
         </div>
       </section>

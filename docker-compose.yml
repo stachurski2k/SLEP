@@ -162,7 +162,8 @@ services:
       context: ./src/data-collection-frontend
     restart: unless-stopped
     ports:
-      - 3000:80
+      - 3000:80   # HTTP -> przekierowanie na HTTPS
+      - 3444:443  # HTTPS (wymagane przez kamerę)
     depends_on:
       - data-collection-api
     networks:

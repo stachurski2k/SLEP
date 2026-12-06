@@ -3,6 +3,7 @@ import DatasetVideosPage from './pages/DatasetVideosPage'
 import DatasetsPage from './pages/DatasetsPage'
 import GestureClassesPage from './pages/GestureClassesPage'
 import GestureTypesPage from './pages/GestureTypesPage'
+import RecordVideoPage from './pages/RecordVideoPage'
 import { routes } from './routes'
 import EditorPage from './pages/EditorPage'
 
@@ -22,6 +23,10 @@ export default function AppRoutes() {
       <Route
         path={routes.datasetVideos.slice(1)}
         element={<DatasetVideosPage />}
+      />
+      <Route
+        path={routes.datasetRecord.slice(1)}
+        element={<RecordVideoPage />}
       />
       <Route path="*" element={<Navigate replace to={routes.editor} />} />
     </Routes>
