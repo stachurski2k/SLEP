@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architektura data-collection</title>
+<style>
+:root {
+  --bg: #f5f6f8; --fg: #1b1f24; --muted: #5b6472; --panel: #ffffff; --border: #d5dae1;
+  --tile: #ffffff; --tile-border: #8a94a3; --edge: #8f99a8; --accent: #d9480f; --accent-bg: #fff1e6;
+  --group: #eceff4; --group-border: #c3cad4; --focus: #1c7ed6;
+  --kod: #2b8a3e; --wniosek: #a85d00; --domysl: #c92a2a; --code-bg: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
+    --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
+    --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
+    --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
+  --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
+  --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
+  --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 14px 16px 6px; }
+header h1 { font-size: 18px; margin: 0; }
+header .meta { color: var(--muted); font-size: 12px; }
+header .spacer { flex: 1; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--tile-border); }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button[aria-selected="true"], button.on { background: var(--accent-bg); border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+nav[role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 16px; }
+.toolbar .zoomval { color: var(--muted); font-size: 12px; min-width: 44px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; color: var(--muted); font-size: 12px; align-items: center; }
+.layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 12px; margin: 6px 16px 24px; align-items: start; }
+.layout.full { grid-template-columns: minmax(0, 1fr); }
+#stage { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: auto; max-height: calc(100vh - 150px); }
+#diagram { display: block; }
+.grp rect { fill: var(--group); stroke: var(--group-border); stroke-dasharray: 5 4; }
+.grp text { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.node rect { fill: var(--tile); stroke: var(--tile-border); stroke-width: 1.4; }
+.node .lbl { fill: var(--fg); font-size: 13.5px; font-weight: 600; }
+.node .sub { fill: var(--muted); font-size: 11px; }
+.node { cursor: pointer; transition: opacity .15s; }
+.node:focus { outline: none; }
+.node:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
+.node.active rect { stroke: var(--accent); stroke-width: 2.6; fill: var(--accent-bg); }
+.node.dim, .edge.dim { opacity: .2; }
+.edge { stroke: var(--edge); stroke-width: 1.6; fill: none; transition: opacity .15s; }
+.edge.hl { stroke: var(--accent); stroke-width: 2.6; }
+.flowline { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 8 5; animation: dash 1s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -13; } }
+@media (prefers-reduced-motion: reduce) { .flowline { animation: none; stroke-dasharray: none; } }
+.mk-n { fill: var(--edge); } .mk-h { fill: var(--accent); }
+#panel { padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); position: sticky; top: 8px; max-height: calc(100vh - 150px); overflow: auto; min-width: 0; }
+.layout.full #panel { position: static; max-height: none; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } #panel { position: static; max-height: none; } }
+#panel h2 { font-size: 16px; margin: 0 0 6px; }
+#panel h3 { font-size: 14px; margin: 14px 0 6px; }
+#panel p { margin: 6px 0; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; word-break: break-word; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 10px; border: 1px solid currentColor; margin-right: 4px; white-space: nowrap; }
+.b-kod { color: var(--kod); } .b-wniosek { color: var(--wniosek); } .b-domysl { color: var(--domysl); }
+.steps { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.steps li { margin: 2px 0; }
+.steps li.phase { margin: 10px 0 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.phase-now { margin: 10px 0 0 !important; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.steptext { font-size: 15px; max-width: 80ch; }
+.steps button { border: none; background: none; padding: 2px 4px; text-align: left; color: var(--muted); }
+.steps li.cur button { color: var(--fg); font-weight: 600; background: var(--accent-bg); border-radius: 4px; }
+.stepctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.stepctl .count { color: var(--muted); margin-left: 6px; }
+.conns { margin: 6px 0 0; padding-left: 18px; }
+table.risk { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.risk th, table.risk td { border-top: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.sev { font-weight: 700; white-space: nowrap; }
+.sev-wysoka { color: var(--domysl); } .sev-średnia { color: var(--wniosek); } .sev-niska { color: var(--muted); }
+.hidden { display: none !important; }
+.hint { color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) { header, nav[role="tablist"], .toolbar { padding-left: 16px; padding-right: 16px; } .legend { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="meta" id="meta"></span>
+  <span class="spacer"></span>
+  <button id="themeBtn" type="button" aria-label="Przełącz motyw">Motyw: auto</button>
+</header>
+<nav role="tablist" id="tabs" aria-label="Widoki"></nav>
+<div class="toolbar" id="toolbar">
+  <button type="button" id="zoomOut" aria-label="Pomniejsz">−</button>
+  <button type="button" id="zoomIn" aria-label="Powiększ">+</button>
+  <button type="button" id="zoomFit">Dopasuj do okna</button>
+  <span class="zoomval" id="zoomVal"></span>
+  <span class="legend">
+    <span><span class="badge b-kod">[kod]</span>wprost z kodu</span>
+    <span><span class="badge b-wniosek">[wniosek]</span>interpretacja</span>
+    <span><span class="badge b-domysl">[domysł]</span>bez dowodu</span>
+  </span>
+</div>
+<main class="layout" id="layout">
+  <div id="stage"><svg id="diagram" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram komponentów systemu data-collection"></svg></div>
+  <section id="panel" aria-live="polite"></section>
+</main>
+
+<script>
+/* ==================== DANE (jedyne źródło treści) ==================== */
+const DATA = {
+  "meta": {
+    "title": "System data-collection: architektura",
+    "repo": "SLEP",
+    "commit": "main @ 5c1d96a + PR #60 (fix/celery-enqueue-after-commit @ edd5b07)",
+    "width": 1220,
+    "height": 720,
+    "tile": { "w": 170, "h": 64 },
+    "intro": "Diagram pokazuje komponenty uruchamiane przez docker-compose.yml dla data-collection oraz współdzieloną infrastrukturę. Najedź lub kliknij kafelek (albo przejdź Tabem i naciśnij Enter), aby zobaczyć opis i połączenia. Strzałka wskazuje inicjatora wywołania; ↔ oznacza wywołania w obu kierunkach. Zakładki 1–5 to funkcjonalności od początku do końca (od kliknięcia użytkownika do zapisanego wyniku); strzałki pokazują w nich kierunek przepływu danych w danym kroku. Ścieżki źródeł: app/… i alembic/… to src/data-collection-backend, pages/…, components/… i actions.ts to src/data-collection-frontend/src, nginx.conf to src/data-collection-frontend."
+  },
+  "groups": [
+    { "id": "klient", "label": "Klient", "x": 20, "y": 186, "w": 210, "h": 132 },
+    { "id": "brzeg", "label": "Brzeg (HTTPS)", "x": 260, "y": 186, "w": 210, "h": 132 },
+    { "id": "aplikacja", "label": "Aplikacja", "x": 500, "y": 186, "w": 210, "h": 132 },
+    { "id": "zdarzenia", "label": "Zdarzenia (Celery)", "x": 740, "y": 26, "w": 210, "h": 292 },
+    { "id": "ml", "label": "Przetwarzanie / ML", "x": 980, "y": 26, "w": 210, "h": 292 },
+    { "id": "dane", "label": "Dane", "x": 620, "y": 406, "w": 470, "h": 132 },
+    { "id": "narzedzia", "label": "Narzędzia", "x": 360, "y": 566, "w": 210, "h": 132 },
+    { "id": "granica", "label": "Granica systemu", "x": 620, "y": 566, "w": 210, "h": 132 }
+  ],
+  "nodes": [
+    { "id": "browser", "label": "Przeglądarka", "sub": "SPA React 19 + Vite", "x": 40, "y": 220, "group": "klient", "conf": "kod",
+      "desc": "SPA: zbiory danych, wideo zbioru, edytor klipów, nagrywanie z kamery, klasy i typy gestów. Wszystkie wywołania API są w actions.ts (oraz requestJson w CustomTable). Ustawienia UI w localStorage. Nie odpytuje statusu zadań importu i nie ma UI eksportu.",
+      "src": "src/data-collection-frontend/src/actions.ts; src/AppRoutes.tsx:9-37" },
+    { "id": "nginx", "label": "nginx", "sub": "data-collection-frontend", "x": 280, "y": 220, "group": "brzeg", "conf": "kod",
+      "desc": "Serwuje build SPA na :3444 (HTTPS, certyfikat self-signed z Dockerfile; :3000 przekierowuje na HTTPS). Proxy /api/ → API z X-Forwarded-Host/Proto oraz /slep-bucket/ → MinIO z zachowanym Host (wymóg SigV4). Dzięki temu strona HTTPS może wysyłać i pobierać pliki z S3 w tym samym originie.",
+      "src": "src/data-collection-frontend/nginx.conf:3-45; Dockerfile:24-42" },
+    { "id": "api", "label": "API (FastAPI)", "sub": "data-collection-api :5000", "x": 520, "y": 220, "group": "aplikacja", "conf": "kod",
+      "desc": "REST /api/v1: datasets, videos (+clips, landmarks), gesture-classes, gesture-types, import-video-jobs (+/upload multipart), export-dataset-jobs, exported-datasets, s3 (presigned URL). Sesja DB na żądanie z commitem po handlerze. Brak uwierzytelniania. Większość routerów woła CRUD bezpośrednio.",
+      "src": "src/data-collection-backend/app/main.py:13-43; app/dependencies.py:13-43" },
+    { "id": "redis", "label": "Redis", "sub": "broker + wyniki Celery", "x": 760, "y": 220, "group": "zdarzenia", "conf": "kod",
+      "desc": "Broker i result backend Celery (redis://redis:6379/0). AOF włączony, wolumen redis-data.",
+      "src": "src/data-collection-backend/app/workers/celery_app.py:6-22; docker-compose.yml:5-14" },
+    { "id": "flower", "label": "Flower", "sub": "monitoring :5555", "x": 760, "y": 60, "group": "zdarzenia", "conf": "kod",
+      "desc": "Podgląd zadań i workerów Celery. Uruchamiany z tego samego obrazu co backend. Bez uwierzytelniania, port wystawiony na hoście.",
+      "src": "docker-compose.yml:148-157" },
+    { "id": "worker", "label": "worker (Celery)", "sub": "data-collection-worker", "x": 1000, "y": 220, "group": "ml", "conf": "kod",
+      "desc": "Wykonuje w tle dwa rodzaje zadań: analizę wideo (wideo → dane o ruchu .npy → wpisy w bazie) i eksport zbioru (klipy → zip). Bierze po jednym zadaniu naraz; błędy chwilowe ponawia do 3 razy co 5 s, a trwałe kończy od razu statusem „błąd” (PR #60). Pliki tymczasowe trzyma w /tmp-dir (bind mount) i działa jako UID 999.",
+      "src": "app/workers/tasks.py:28-93,112-213,223-383" },
+    { "id": "mediapipe", "label": "MediaPipe Holistic", "sub": "w procesie workera", "x": 1000, "y": 60, "group": "ml", "conf": "kod",
+      "desc": "LandmarkExtractionService: imageio/ffmpeg czyta klatki, HolisticLandmarker w trybie IMAGE, 1659 float32 na klatkę (pose 99, face 1434, ręce 2×63; brak detekcji = zera). Model holistic_landmarker.task pobierany w czasie budowania obrazu.",
+      "src": "src/data-collection-backend/app/services/landmark_extraction.py:17-94; Dockerfile:22-24" },
+    { "id": "postgres", "label": "PostgreSQL 17", "sub": "baza slep (współdzielona)", "x": 640, "y": 440, "group": "dane", "conf": "kod",
+      "desc": "Tabele DC: datasets, videos, clips, landmarks, gesture_classes, gesture_types, import_video_jobs, export_dataset_jobs, exported_datasets. W tej samej bazie są tabele language-learning. Uwaga: wolumen nazwany jest zamontowany pod literówką /var/lib/postgressql/data, więc dane trafiają do wolumenu anonimowego.",
+      "src": "docker-compose.yml:50-63; app/models/*.py; docker inspect postgres" },
+    { "id": "minio", "label": "MinIO (S3)", "sub": "bucket slep-bucket", "x": 900, "y": 440, "group": "dane", "conf": "kod",
+      "desc": "Obiekty: videos/dataset-<id>/<hex>_<nazwa> (wideo), <stem>_landmarks.npy (w korzeniu bucketu), exports/dataset_<id>_export_<job>.zip. Bucket tworzony leniwie. Dwa warianty: s3 (/mnt/data) i s3-dev (./tmp/s3-data). Pliki nigdy nie są usuwane przez kod.",
+      "src": "app/services/s3.py:13-182; app/workers/tasks.py:88-99,272-284; docker-compose.yml:16-48" },
+    { "id": "alembic", "label": "Alembic", "sub": "migracje (ręcznie)", "x": 380, "y": 600, "group": "narzedzia", "conf": "kod",
+      "desc": "4 migracje, head 463912cb1632. Połączenie synchroniczne psycopg2. Brak filtra include_object, więc autogenerate proponuje DROP tabel language-learning. Migracje uruchamia się ręcznie (docker compose exec data-collection-api alembic upgrade head).",
+      "src": "src/data-collection-backend/alembic/env.py:14,33,59-78; alembic/versions/463912cb1632_import_job_clip_fields.py" },
+    { "id": "learning", "label": "language-learning", "sub": "granica: ta sama baza", "x": 640, "y": 600, "group": "granica", "conf": "kod",
+      "desc": "Poza zakresem analizy. Korzysta z tej samej bazy slep (inne tabele: users, lessons, …). Nie wywołuje DC i nie czyta MinIO (grep boto3/slep-bucket/exports bez trafień).",
+      "src": "docker-compose.yml:65-79" }
+  ],
+  "edges": [
+    { "id": "browser>nginx", "label": "wszystkie żądania SPA, API i S3", "proto": "HTTPS :3444", "conf": "kod", "src": "nginx.conf:9-45" },
+    { "id": "nginx>api", "label": "proxy /api/ + X-Forwarded-Host/Proto", "proto": "HTTP", "conf": "kod", "src": "nginx.conf:20-28" },
+    { "id": "nginx>minio", "label": "proxy /slep-bucket/ (presigned PUT/GET)", "proto": "HTTP (S3)", "conf": "kod", "src": "nginx.conf:32-39" },
+    { "id": "api>postgres", "label": "CRUD, commit w get_db", "proto": "SQL asyncpg", "conf": "kod", "src": "app/dependencies.py:13-20" },
+    { "id": "api>minio", "label": "upload_bytes (/upload), head_bucket", "proto": "S3 boto3", "conf": "kod", "src": "app/services/video.py:53; app/services/s3.py:34-95" },
+    { "id": "api>redis", "label": "zlecenie zadania po zatwierdzeniu zapisu w bazie", "proto": "Celery", "conf": "kod", "src": "app/services/task_queue.py:13-31" },
+    { "id": "redis>worker", "label": "dostarczenie zadania", "proto": "Celery", "conf": "kod", "src": "app/workers/celery_app.py:13-22" },
+    { "id": "worker>redis", "label": "wynik zadania, ponowienie", "proto": "Celery", "conf": "kod", "src": "app/workers/celery_app.py:9; app/workers/tasks.py:75-93" },
+    { "id": "worker>postgres", "label": "statusy, Video/Landmark/Clip, ExportedDataset", "proto": "SQL asyncpg", "conf": "kod", "src": "app/workers/tasks.py:57-73,166-201,351-370" },
+    { "id": "worker>minio", "label": "download wideo/.npy, upload .npy/.zip", "proto": "S3 boto3", "conf": "kod", "src": "app/workers/tasks.py:133,163,294,348" },
+    { "id": "worker>mediapipe", "label": "extract_from_video, read_fps", "proto": "w procesie", "conf": "kod", "src": "app/workers/tasks.py:137,147" },
+    { "id": "flower>redis", "label": "podgląd kolejki i workerów", "proto": "Celery", "conf": "kod", "src": "docker-compose.yml:148-157" },
+    { "id": "alembic>postgres", "label": "migracje schematu", "proto": "SQL psycopg2", "conf": "kod", "src": "alembic/env.py:14,59-78" },
+    { "id": "learning>postgres", "label": "własne tabele w tej samej bazie", "proto": "SQL", "conf": "kod", "src": "docker-compose.yml:74" }
+  ],
+  "flows": [
+    { "id": "import", "title": "1. Import wideo z pliku",
+      "summary": "Użytkownik dodaje gotowy plik MP4 do zbioru. Wynik: wideo w zbiorze wraz z danymi o ruchu (landmarkami), gotowe do oznaczania gestów.",
+      "steps": [
+        { "phase": "W przeglądarce", "title": "Wybór pliku", "text": "W widoku zbioru użytkownik otwiera okno importu, wybiera plik i podaje nazwę oraz opis. Akceptowane są tylko pliki MP4.", "nodes": ["browser"], "edges": [], "conf": "kod", "src": "components/ImportVideoDialog.tsx:45-49,144" },
+        { "phase": "Wysłanie pliku", "title": "Prośba o adres do wysyłki", "text": "Aplikacja prosi API o jednorazowy, podpisany adres, pod który można wysłać plik (POST /api/v1/s3/upload-url).", "nodes": [], "edges": ["browser>nginx", "nginx>api"], "conf": "kod", "src": "pages/DatasetVideosPage.tsx:103-111; actions.ts:178-186" },
+        { "phase": "Wysłanie pliku", "title": "API przygotowuje adres", "text": "API upewnia się, że magazyn plików ma bucket, dodaje do nazwy pliku losowy prefiks (żeby nic nie nadpisać) i podpisuje adres ważny godzinę. Adres wskazuje nginx, przez który widzi go przeglądarka.", "nodes": [], "edges": ["api>minio", "api>nginx", "nginx>browser"], "conf": "kod", "src": "app/services/s3.py:127-157; app/dependencies.py:29-43" },
+        { "phase": "Wysłanie pliku", "title": "Plik trafia prosto do magazynu", "text": "Przeglądarka wysyła plik pod podpisany adres (PUT /slep-bucket/…). nginx przekazuje go do MinIO, więc duży plik nie przechodzi przez API.", "nodes": [], "edges": ["browser>nginx", "nginx>minio"], "conf": "kod", "src": "actions.ts:198-214; nginx.conf:32-39" },
+        { "phase": "Zlecenie importu", "title": "Rejestracja importu", "text": "Aplikacja zgłasza import (POST /api/v1/import-video-jobs/). API zapisuje zadanie ze statusem „w kolejce” i od razu zatwierdza zapis w bazie.", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>postgres"], "conf": "kod", "src": "app/api/v1/import_video_jobs/router.py:24-29; app/services/video.py:23-48" },
+        { "phase": "Zlecenie importu", "title": "Przekazanie do kolejki", "text": "Dopiero po zapisie API wrzuca zadanie do kolejki. Gdy kolejka nie działa, zadanie dostaje status „błąd”, a aplikacja odpowiedź 503 (po PR #60).", "nodes": [], "edges": ["api>redis"], "conf": "kod", "src": "app/services/task_queue.py:13-31; app/main.py:38-41" },
+        { "phase": "Zlecenie importu", "title": "Potwierdzenie dla użytkownika", "text": "Okno się zamyka i lista wideo się odświeża, ale nowego wideo jeszcze na niej nie ma. Aplikacja nie pokazuje postępu ani statusu importu.", "nodes": [], "edges": ["api>nginx", "nginx>browser"], "conf": "kod", "src": "pages/DatasetVideosPage.tsx:121-124" },
+        { "phase": "Przetwarzanie w tle", "title": "Worker podejmuje zadanie", "text": "Worker odbiera zadanie z kolejki (po jednym naraz), czyta jego dane z bazy i oznacza je jako „w trakcie”.", "nodes": [], "edges": ["redis>worker", "postgres>worker", "worker>postgres"], "conf": "kod", "src": "app/workers/celery_app.py:13-22; app/workers/tasks.py:112-131" },
+        { "phase": "Przetwarzanie w tle", "title": "Pobranie wideo", "text": "Worker kopiuje plik wideo z MinIO na swój dysk tymczasowy.", "nodes": [], "edges": ["minio>worker"], "conf": "kod", "src": "app/workers/tasks.py:132-133" },
+        { "phase": "Przetwarzanie w tle", "title": "Analiza ruchu klatka po klatce", "text": "MediaPipe Holistic wyznacza w każdej klatce położenie ciała, twarzy i obu dłoni: 1659 liczb na klatkę, a zera, gdy czegoś nie widać. Liczba klatek na sekundę pochodzi z metadanych pliku.", "nodes": [], "edges": ["worker>mediapipe", "mediapipe>worker"], "conf": "kod", "src": "app/services/landmark_extraction.py:17-34,60-94; app/workers/tasks.py:137-148" },
+        { "phase": "Przetwarzanie w tle", "title": "Zapis danych o ruchu", "text": "Macierz „klatki × cechy” trafia do MinIO jako plik .npy. To surowe dane treningowe tego wideo.", "nodes": [], "edges": ["worker>minio"], "conf": "kod", "src": "app/workers/tasks.py:151-163" },
+        { "phase": "Przetwarzanie w tle", "title": "Wideo pojawia się w bazie", "text": "W jednej transakcji powstają: wideo przypisane do zbioru, powiązanie z plikiem .npy i status zadania „gotowe”. Albo zapisze się wszystko, albo nic.", "nodes": [], "edges": ["worker>postgres"], "conf": "kod", "src": "app/workers/tasks.py:166-201" },
+        { "phase": "Wynik", "title": "Wideo widoczne w zbiorze", "text": "Po ponownym wczytaniu listy (GET /api/v1/videos/?dataset_id=…) wideo jest widoczne i można je otworzyć w edytorze. Na razie nie ma żadnej etykiety gestu.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "wniosek", "src": "components/VideoTable.tsx:22-24" },
+        { "phase": "Gdy coś pójdzie nie tak", "title": "Ponowienia i błędy trwałe", "text": "Przy błędzie chwilowym (np. niedostępny S3) zadanie wraca do kolejki z notatką i jest ponawiane do 3 razy co 5 s. Przy błędzie, którego ponowienie nie naprawi (brak pliku, puste wideo, nieistniejący zbiór), od razu dostaje status „błąd” z opisem (po PR #60).", "nodes": [], "edges": ["worker>postgres", "worker>redis"], "conf": "kod", "src": "app/workers/tasks.py:41-54,75-93,205-213" }
+      ] },
+    { "id": "record", "title": "2. Nagranie gestu w przeglądarce",
+      "summary": "Użytkownik nagrywa gest kamerą i od razu nadaje mu klasę i typ. Wynik: wideo w zbiorze z gotowym, oznaczonym klipem, bez ręcznej anotacji.",
+      "steps": [
+        { "phase": "W przeglądarce", "title": "Wejście na stronę nagrywania", "text": "Przycisk „Record Video” w widoku zbioru otwiera stronę nagrywania. Strona pobiera nazwę zbioru oraz listy klas i typów gestów.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "pages/DatasetVideosPage.tsx:248; pages/RecordVideoPage.tsx:104-110" },
+        { "phase": "W przeglądarce", "title": "Włączenie kamery", "text": "Przeglądarka prosi o dostęp do kamery. Działa to tylko na stronie HTTPS, dlatego nginx serwuje aplikację na porcie 3444 z własnym certyfikatem.", "nodes": ["browser", "nginx"], "edges": [], "conf": "kod", "src": "components/VideoRecorder.hook.ts:23-29,74-104; nginx.conf:1-16" },
+        { "phase": "W przeglądarce", "title": "Odliczanie i nagranie", "text": "Po kliknięciu „Nagrywaj” leci odliczanie 3-2-1, a potem nagranie trwa zadany czas (domyślnie 3 s; oba ustawienia są pamiętane). Przeglądarka sama mierzy faktyczną długość nagrania.", "nodes": ["browser"], "edges": [], "conf": "kod", "src": "components/VideoRecorder.hook.ts:126-210; pages/RecordVideoPage.tsx:42" },
+        { "phase": "W przeglądarce", "title": "Przegląd i wyznaczenie gestu", "text": "Użytkownik ogląda nagranie, przewija je i zaznacza początek oraz koniec gestu (min. 0,2 s). Plik nie jest przycinany, zapamiętywany jest tylko zakres czasu. „Odrzuć” wraca do kamery.", "nodes": ["browser"], "edges": [], "conf": "kod", "src": "components/RecordingReview.tsx" },
+        { "phase": "Wysłanie", "title": "Wysłanie nagrania z etykietą", "text": "Po akceptacji nagranie trafia do API jednym żądaniem (POST /api/v1/import-video-jobs/upload), razem z klasą, typem, zakresem gestu i zmierzonym czasem trwania.", "nodes": [], "edges": ["browser>nginx", "nginx>api"], "conf": "kod", "src": "pages/RecordVideoPage.tsx:138-155; actions.ts:165-176" },
+        { "phase": "Wysłanie", "title": "Kontrola i zapis pliku", "text": "API sprawdza dane: klasa i typ muszą być podane razem, początek przed końcem, plik musi być wideo i mieć najwyżej 200 MB. Inaczej zwraca 422, 415 lub 413. Poprawny plik zapisuje w MinIO.", "nodes": [], "edges": ["api>minio"], "conf": "kod", "src": "app/api/v1/import_video_jobs/router.py:32-86; app/services/video.py:50-64" },
+        { "phase": "Wysłanie", "title": "Zadanie importu z klipem", "text": "API zapisuje zadanie importu razem z opisem klipu i zatwierdza je w bazie. Dopiero potem przekazuje je do kolejki (503, gdy kolejka nie działa).", "nodes": [], "edges": ["api>postgres", "api>redis"], "conf": "kod", "src": "app/services/video.py:23-48; app/services/task_queue.py:13-31" },
+        { "phase": "Wysłanie", "title": "Gotowe do następnego ujęcia", "text": "Użytkownik widzi komunikat „pojawi się po przetworzeniu” i wraca do podglądu kamery, więc może od razu nagrać kolejne powtórzenie.", "nodes": [], "edges": ["api>nginx", "nginx>browser"], "conf": "kod", "src": "pages/RecordVideoPage.tsx:156-157" },
+        { "phase": "Przetwarzanie w tle", "title": "Worker pobiera nagranie", "text": "Worker odbiera zadanie, oznacza je jako „w trakcie” i kopiuje nagranie z MinIO.", "nodes": [], "edges": ["redis>worker", "postgres>worker", "minio>worker"], "conf": "kod", "src": "app/workers/tasks.py:112-133" },
+        { "phase": "Przetwarzanie w tle", "title": "Analiza ruchu", "text": "MediaPipe analizuje każdą klatkę tak samo jak przy imporcie. Nagrania z przeglądarki często nie mają wiarygodnych metadanych, więc liczba klatek na sekundę wynika z liczby klatek i czasu zmierzonego w przeglądarce.", "nodes": [], "edges": ["worker>mediapipe", "mediapipe>worker"], "conf": "kod", "src": "app/workers/tasks.py:137-148" },
+        { "phase": "Przetwarzanie w tle", "title": "Zapis danych o ruchu", "text": "Plik .npy trafia do MinIO.", "nodes": [], "edges": ["worker>minio"], "conf": "kod", "src": "app/workers/tasks.py:151-163" },
+        { "phase": "Przetwarzanie w tle", "title": "Wideo z klipem w jednej transakcji", "text": "Zakres czasu gestu jest przeliczany na zakres klatek. W jednej transakcji powstają wideo, powiązanie z danymi o ruchu, klip z klasą i typem oraz status „gotowe”.", "nodes": [], "edges": ["worker>postgres"], "conf": "kod", "src": "app/workers/tasks.py:96-108,166-201" },
+        { "phase": "Wynik", "title": "Oznaczony przykład w zbiorze", "text": "Nagranie widać w zbiorze już z klipem. Trafi do eksportu bez otwierania edytora.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "wniosek", "src": "app/workers/tasks.py:179-192" },
+        { "phase": "Gdy coś pójdzie nie tak", "title": "Ponowienia i błędy trwałe", "text": "Obowiązują te same zasady co przy imporcie. Jeśli wybrana klasa lub typ zostaną w międzyczasie usunięte, zadanie od razu kończy się „błędem”, ale dopiero po kosztownej analizie wideo.", "nodes": [], "edges": ["worker>postgres", "worker>redis"], "conf": "wniosek", "src": "app/workers/tasks.py:45-54,75-93" }
+      ] },
+    { "id": "annotate", "title": "3. Oznaczanie gestów w edytorze",
+      "summary": "Użytkownik ogląda wideo ze zbioru i ręcznie zaznacza fragmenty z gestami. Wynik: klipy (zakres klatek, klasa, typ), które eksport wytnie z danych o ruchu.",
+      "steps": [
+        { "phase": "Otwarcie wideo", "title": "Wybór zbioru i wideo", "text": "Użytkownik wybiera zbiór i wideo z listy (GET /api/v1/videos/?dataset_id=…). Lista pokazuje tylko pierwsze 50 pozycji.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "components/VideoTable.tsx:7-24" },
+        { "phase": "Otwarcie wideo", "title": "Podpisany adres do odczytu", "text": "Aplikacja prosi API o podpisany adres pliku wideo (POST /api/v1/s3/download-url). API podpisuje go bez kontaktu z MinIO, wpisując adres nginx, który widzi przeglądarka. Nie sprawdza, kto pyta ani o jaki plik.", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "components/VideoEditor.hook.tsx:457-497; app/dependencies.py:29-43; app/services/s3.py:159-173" },
+        { "phase": "Otwarcie wideo", "title": "Odtwarzanie", "text": "Odtwarzacz pobiera wideo z MinIO przez nginx (GET /slep-bucket/…), z możliwością przewijania. MinIO odrzuci żądanie, jeśli adres hosta różni się od tego z podpisu.", "nodes": [], "edges": ["browser>nginx", "nginx>minio", "minio>nginx", "nginx>browser"], "conf": "kod", "src": "nginx.conf:30-39" },
+        { "phase": "Oznaczanie", "title": "Klasy i typy gestów", "text": "Edytor wczytuje listy klas i typów. Ostatni wybór jest pamiętany w przeglądarce.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "components/VideoEditor.hook.tsx:17-18,353-392" },
+        { "phase": "Oznaczanie", "title": "Zaznaczenie gestu na osi czasu", "text": "Użytkownik ustawia początek i koniec gestu. Edytor zamienia czas na numer klatki, zawsze zakładając 30 klatek na sekundę. Dla wideo 25 lub 60 fps klip nie pokryje się z danymi o ruchu.", "nodes": ["browser"], "edges": [], "conf": "kod", "src": "components/VideoEditor.hook.tsx:12,132,254-276" },
+        { "phase": "Zapis", "title": "Zapis klipu", "text": "Klip, czyli zakres klatek z klasą i typem, jest zapisywany przez POST /api/v1/videos/{id}/clips. Poprawność zakresu sprawdza tylko przeglądarka; API sprawdza jedynie, czy wideo istnieje.", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>postgres"], "conf": "kod", "src": "components/VideoEditor.hook.tsx:278-321; app/api/v1/videos/router.py:70-81" },
+        { "phase": "Zapis", "title": "Lista klipów", "text": "Tabela klipów pod edytorem wczytuje się ponownie (GET /api/v1/videos/{id}/clips).", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "components/VideoClipsTable.tsx:145" },
+        { "phase": "Zapis", "title": "Poprawki i usuwanie", "text": "Każdy klip można poprawić lub usunąć z tabeli (PATCH lub DELETE /api/v1/videos/clips/{id}).", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>postgres"], "conf": "kod", "src": "components/VideoClipsTable.tsx:106-135; app/api/v1/videos/router.py:84-102" },
+        { "phase": "Wynik", "title": "Etykiety gotowe do eksportu", "text": "Klipy wskazują fragmenty pliku .npy po numerach klatek i właśnie te fragmenty wytnie eksport.", "nodes": ["postgres", "minio"], "edges": [], "conf": "wniosek", "src": "app/workers/tasks.py:298-315" }
+      ] },
+    { "id": "export", "title": "4. Eksport zbioru do treningu",
+      "summary": "Ze zbioru powstaje paczka z przykładami: po jednym pliku z danymi o ruchu na każdy oznaczony gest. Wynik: plik zip w MinIO. Uruchamiany tylko przez API, w aplikacji nie ma przycisku.",
+      "steps": [
+        { "phase": "Zlecenie", "title": "Zlecenie eksportu", "text": "Ktoś wywołuje POST /api/v1/export-dataset-jobs/ z numerem zbioru, np. ze Swaggera (/docs) lub curl. Frontend tego nie robi.", "nodes": [], "edges": ["browser>nginx", "nginx>api"], "conf": "kod", "src": "app/api/v1/export_dataset_jobs/router.py:13-15" },
+        { "phase": "Zlecenie", "title": "Zapis i kolejka", "text": "API zapisuje zadanie eksportu, zatwierdza je i dopiero wtedy przekazuje do kolejki (503, gdy kolejka nie działa).", "nodes": [], "edges": ["api>postgres", "api>redis"], "conf": "kod", "src": "app/services/export_dataset.py:13-23; app/services/task_queue.py:13-31" },
+        { "phase": "Przetwarzanie w tle", "title": "Zebranie materiału", "text": "Worker odbiera zadanie, oznacza je jako „w trakcie” i pobiera z bazy listę wideo zbioru razem z ich klipami.", "nodes": [], "edges": ["redis>worker", "postgres>worker", "worker>postgres"], "conf": "kod", "src": "app/workers/tasks.py:223-272" },
+        { "phase": "Przetwarzanie w tle", "title": "Pobranie danych o ruchu", "text": "Dla każdego wideo worker pobiera plik .npy. Wideo, którego nie da się pobrać, pomija bez żadnego sygnału dla użytkownika.", "nodes": [], "edges": ["minio>worker"], "conf": "kod", "src": "app/workers/tasks.py:280-325" },
+        { "phase": "Przetwarzanie w tle", "title": "Wycięcie przykładów", "text": "Każdy klip jest wycinany jako osobny plik <klasa>_<wideo>_<klip>.npy. Do paczki nie trafiają typ gestu, nazwy klas ani liczba klatek na sekundę.", "nodes": ["worker"], "edges": [], "conf": "kod", "src": "app/workers/tasks.py:298-315" },
+        { "phase": "Przetwarzanie w tle", "title": "Paczka zip w magazynie", "text": "Pliki są pakowane do zip i zapisywane w MinIO pod exports/dataset_<id>_export_<zadanie>.zip.", "nodes": [], "edges": ["worker>minio"], "conf": "kod", "src": "app/workers/tasks.py:336-348" },
+        { "phase": "Przetwarzanie w tle", "title": "Rejestr eksportu", "text": "W jednej transakcji powstaje wpis o wyeksportowanym zbiorze (kopia nazwy i opisu oraz liczba wideo, także pominiętych), a zadanie dostaje status „gotowe”.", "nodes": [], "edges": ["worker>postgres"], "conf": "kod", "src": "app/workers/tasks.py:351-370" },
+        { "phase": "Wynik", "title": "Sprawdzenie statusu", "text": "Zlecający sprawdza status (GET /api/v1/export-dataset-jobs/{id}), a potem ścieżkę paczki (GET /api/v1/exported-datasets/{id}).", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "app/api/v1/export_dataset_jobs/router.py:23-28; app/api/v1/exported_datasets/router.py:16-21" },
+        { "phase": "Wynik", "title": "Pobranie paczki", "text": "Paczkę pobiera się przez podpisany adres (POST /api/v1/s3/download-url, potem GET /slep-bucket/…). W repozytorium nie ma narzędzia, które robi to automatycznie ani które konsumuje paczkę.", "nodes": [], "edges": ["minio>nginx", "nginx>browser"], "conf": "wniosek", "src": "app/api/v1/s3/router.py:20-23" },
+        { "phase": "Gdy coś pójdzie nie tak", "title": "Pusty zbiór i ponowienia", "text": "Gdy nie ma żadnego klipu do wyeksportowania, zadanie od razu kończy się „błędem”. Inne błędy są ponawiane do 3 razy (po PR #60).", "nodes": [], "edges": ["worker>postgres", "worker>redis"], "conf": "kod", "src": "app/workers/tasks.py:332-333,375-383" }
+      ] },
+    { "id": "catalog", "title": "5. Zbiory i słowniki gestów",
+      "summary": "Zakładanie i usuwanie zbiorów oraz klas i typów gestów. Najważniejsze są skutki usuwania dla wideo, klipów i plików.",
+      "steps": [
+        { "phase": "Przeglądanie", "title": "Listy", "text": "Strony zbiorów, klas i typów pokazują listy (GET /api/v1/datasets/, /gesture-classes/, /gesture-types/). Zawsze wyświetlana jest tylko pierwsza strona wyników.", "nodes": [], "edges": ["postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "components/CustomTable.tsx:90" },
+        { "phase": "Zmiany", "title": "Dodawanie i edycja", "text": "Nowy zbiór, klasa lub typ to jedno żądanie POST lub PATCH, zapisywane bezpośrednio w bazie. Nazwy nie muszą być unikalne.", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>postgres"], "conf": "kod", "src": "pages/DatasetsPage.tsx:50; pages/GestureClassesPage.tsx:100-102; app/api/v1/datasets/router.py:12-35" },
+        { "phase": "Usuwanie", "title": "Żądanie usunięcia", "text": "Po potwierdzeniu w oknie dialogowym aplikacja wysyła DELETE /api/v1/…/{id}.", "nodes": [], "edges": ["browser>nginx", "nginx>api"], "conf": "kod", "src": "pages/DatasetsPage.tsx:68; pages/GestureClassesPage.tsx:82" },
+        { "phase": "Usuwanie", "title": "Usunięcie zbioru", "text": "Wideo nie są kasowane, tylko tracą przypisanie do zbioru. Znikają z aplikacji, ale zostają w bazie i w MinIO. Zadania eksportu tego zbioru są usuwane.", "nodes": [], "edges": ["api>postgres"], "conf": "wniosek", "src": "app/models/dataset.py:13; app/models/video.py:25; alembic/versions/d7fc5b6f454e_dataset_and_jobs.py:64-80" },
+        { "phase": "Usuwanie", "title": "Usunięcie klasy, typu lub wideo z klipami", "text": "Baza jest skonfigurowana tak, żeby usuwać powiązane klipy. Warstwa ORM najpierw próbuje jednak wyczyścić powiązanie w klipach, czego baza nie pozwala zrobić. Prawdopodobny wynik to błąd 500 i nic nie zostaje usunięte.", "nodes": [], "edges": ["api>postgres"], "conf": "wniosek", "src": "app/models/gesture_class.py:12; app/models/gesture_type.py:12; app/models/video.py:22-23" },
+        { "phase": "Wynik", "title": "Pliki zostają na zawsze", "text": "Żadna operacja nie usuwa plików z MinIO: wideo, danych o ruchu ani paczek eksportu.", "nodes": ["minio"], "edges": [], "conf": "kod", "src": "app/services/s3.py:175-182 (brak wywołań)" }
+      ] }
+  ],
+  "fixed": [
+    { "text": "Zadanie Celery trafiało do kolejki przed zatwierdzeniem zapisu w bazie, przez co worker mógł nie znaleźć zadania. Teraz zapis jest zatwierdzany najpierw.", "src": "app/services/task_queue.py:13-31", "pr": "PR #60" },
+    { "text": "Gdy kolejka nie działała, zadanie wisiało jako „w kolejce” na zawsze. Teraz dostaje status „błąd”, a API odpowiada 503.", "src": "app/services/task_queue.py:24-31; app/main.py:38-41", "pr": "PR #60" },
+    { "text": "Każdy błąd był ponawiany 3 razy, razem z całą analizą wideo, a status przeskakiwał między „błędem” a „w trakcie”. Teraz błędy trwałe kończą się od razu, a przy ponowieniu zadanie wraca do kolejki.", "src": "app/workers/tasks.py:41-54,75-93", "pr": "PR #60" }
+  ],
+  "risks": [
+    { "sev": "wysoka", "text": "Edytor liczy klatki przy stałych 30 fps, a dane o ruchu mają rzeczywiste klatki wideo. Klipy w wideo o innej liczbie klatek na sekundę są w eksporcie przesunięte i źle przycięte.", "conf": "wniosek", "src": "components/VideoEditor.hook.tsx:12,132; app/workers/tasks.py:298-315" },
+    { "sev": "wysoka", "text": "Wolumen bazy jest zamontowany pod błędną ścieżką (/var/lib/postgressql/data). Dane leżą w wolumenie anonimowym i mogą zniknąć przy odtworzeniu kontenera.", "conf": "kod", "src": "docker-compose.yml:63; docker inspect postgres" },
+    { "sev": "wysoka", "text": "Nie ma uwierzytelniania. Każdy z dostępem do portów 3444 lub 5000 może czytać i usuwać dane oraz podpisać adres do dowolnego pliku. Flower (5555) i MinIO (9000/9001, hasło minioadmin) są wystawione na hoście.", "conf": "kod", "src": "app/main.py; app/api/v1/s3/router.py; docker-compose.yml:21-23,153" },
+    { "sev": "średnia", "text": "Usunięcie wideo z klipami albo klasy lub typu użytego w klipach prawdopodobnie kończy się błędem 500.", "conf": "wniosek", "src": "app/models/video.py:22-23; app/models/gesture_class.py:12; app/models/gesture_type.py:12" },
+    { "sev": "średnia", "text": "Eksport nie ma przycisku w aplikacji. Paczka nie zawiera typu gestu ani nazw klas, wideo z błędem jest pomijane po cichu, a liczba wideo w rejestrze jest zawyżona.", "conf": "kod", "src": "app/workers/tasks.py:280-325,354-360" },
+    { "sev": "średnia", "text": "Aplikacja nie pokazuje statusu ani błędów importu, więc użytkownik nie wie, że import się nie udał.", "conf": "kod", "src": "brak odwołań do GET /import-video-jobs w frontendzie" },
+    { "sev": "średnia", "text": "Baza jest wspólna z aplikacją do nauki, a migracje generowane automatycznie proponują usunięcie jej tabel.", "conf": "kod", "src": "alembic/env.py:33,73-75" },
+    { "sev": "niska", "text": "MinIO nie jest nigdy czyszczone. Zostają pliki z nieudanych importów, usuniętych wideo i starych eksportów.", "conf": "kod", "src": "app/services/s3.py:175-182 (brak wywołań)" },
+    { "sev": "niska", "text": "Wysyłka nagrania przez API mieści w pamięci do 200 MB na żądanie. Synchroniczny klient S3 w API blokuje obsługę innych żądań podczas przygotowania adresu do wysyłki.", "conf": "kod", "src": "app/api/v1/import_video_jobs/router.py:70-74; app/services/s3.py:133" },
+    { "sev": "niska", "text": "Katalog tymczasowy workera należy na hoście do innego użytkownika. Na nowej maszynie zadania kończą się błędem braku uprawnień.", "conf": "kod", "src": "docker-compose.yml:145; Dockerfile:17-18,50" }
+  ],
+  "unknowns": [
+    { "text": "Który magazyn S3 działa w produkcji (s3 z /mnt/data czy s3-dev) i czy ustawiony jest publiczny adres S3.", "conf": "domysl" },
+    { "text": "Czy brak uwierzytelniania w API rekompensuje ochrona na poziomie sieci (VPN, reverse proxy, firewall).", "conf": "domysl" },
+    { "text": "Kto i jak używa paczek eksportu do treningu. model-service nie czyta MinIO.", "conf": "domysl" },
+    { "text": "Backup bazy i MinIO oraz retencja danych. W repozytorium nie ma takich mechanizmów.", "conf": "domysl" },
+    { "text": "Ile workerów działa w produkcji. Domyślnie jest tylu, ile rdzeni CPU; worker działa bez GPU.", "conf": "wniosek" },
+    { "text": "Jaką liczbę klatek na sekundę mają typowe importowane wideo, czyli jak duży jest realny wpływ błędu 30 fps.", "conf": "domysl" },
+    { "text": "Czy migracja 463912cb1632 i zmiany z PR #60 są wdrożone na innych środowiskach.", "conf": "domysl" },
+    { "text": "Zachowanie przy usuwaniu wideo, klasy lub typu z klipami nie zostało sprawdzone uruchomieniem, bo test zmienia dane.", "conf": "wniosek" }
+  ]
+};
+/* ==================== KOD RYSUJĄCY (nie zawiera treści) ==================== */
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = DATA.meta.width, H = DATA.meta.height, T = DATA.meta.tile;
+  const nodeById = Object.fromEntries(DATA.nodes.map(n => [n.id, n]));
+  const edgeById = Object.fromEntries(DATA.edges.map(e => [e.id, e]));
+  const svg = document.getElementById('diagram');
+  const panel = document.getElementById('panel');
+  const stage = document.getElementById('stage');
+  const CONF_LABEL = { kod: '[kod]', wniosek: '[wniosek]', domysl: '[domysł]' };
+  const state = { tab: 'overview', selected: null, hover: null, step: 0, timer: null, zoom: 1, autoFit: true };
+  const pairEls = {};   // pairKey -> path element (overview edge)
+  const nodeEls = {};
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const badge = c => `<span class="badge b-${esc(c)}">${esc(CONF_LABEL[c] || c)}</span>`;
+  const srcHtml = s => s ? `<p class="hint">Źródło: <code>${esc(s)}</code></p>` : '';
+  const parseEdge = id => { const [a, b] = id.split('>'); return { a, b }; };
+  const pairKey = (a, b) => [a, b].sort().join('|');
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const center = n => ({ x: n.x + T.w / 2, y: n.y + T.h / 2 });
+
+  function anchor(n, toward) {
+    const c = center(n), dx = toward.x - c.x, dy = toward.y - c.y;
+    const sx = dx === 0 ? Infinity : (T.w / 2) / Math.abs(dx);
+    const sy = dy === 0 ? Infinity : (T.h / 2) / Math.abs(dy);
+    const s = Math.min(sx, sy);
+    return { x: c.x + dx * s, y: c.y + dy * s };
+  }
+  function segment(a, b) {
+    const A = nodeById[a], B = nodeById[b], gap = 3;
+    const p = anchor(A, center(B)), q = anchor(B, center(A));
+    const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1;
+    return { x1: p.x + dx / L * gap, y1: p.y + dy / L * gap, x2: q.x - dx / L * gap, y2: q.y - dy / L * gap };
+  }
+  // Collapses directed edges to node pairs: {a, b, fwd, rev}.
+  function collapse(ids) {
+    const out = {};
+    ids.forEach(id => {
+      const { a, b } = parseEdge(id), k = pairKey(a, b);
+      if (!out[k]) out[k] = { a, b, fwd: false, rev: false };
+      if (out[k].a === a) out[k].fwd = true; else out[k].rev = true;
+    });
+    return out;
+  }
+  function setMarkers(path, pair, kind) {
+    path.removeAttribute('marker-end'); path.removeAttribute('marker-start');
+    if (pair.fwd) path.setAttribute('marker-end', `url(#mk-${kind})`);
+    if (pair.rev) path.setAttribute('marker-start', `url(#mk-${kind})`);
+  }
+
+  /* ---------- rysowanie statyczne ---------- */
+  function draw() {
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const defs = el('defs', {}, svg);
+    ['n', 'h'].forEach(k => {
+      const m = el('marker', { id: `mk-${k}`, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse', markerUnits: 'strokeWidth' }, defs);
+      el('path', { d: 'M0,0 L10,5 L0,10 z', class: `mk-${k}` }, m);
+    });
+    const gG = el('g', { 'aria-hidden': 'true' }, svg);
+    DATA.groups.forEach(g => {
+      const grp = el('g', { class: 'grp' }, gG);
+      el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 10 }, grp);
+      el('text', { x: g.x + 12, y: g.y + 20 }, grp).textContent = g.label;
+    });
+    const gE = el('g', { id: 'edges' }, svg);
+    const pairs = collapse(DATA.edges.map(e => e.id));
+    Object.entries(pairs).forEach(([k, p]) => {
+      const s = segment(p.a, p.b);
+      const path = el('path', { d: `M${s.x1},${s.y1} L${s.x2},${s.y2}`, class: 'edge' }, gE);
+      const t = el('title', {}, path);
+      t.textContent = DATA.edges.filter(e => pairKey(...e.id.split('>')) === k).map(e => `${e.id}: ${e.label} (${e.proto})`).join('\n');
+      setMarkers(path, p, 'n');
+      pairEls[k] = { path, pair: p, seg: s };
+    });
+    el('g', { id: 'overlay' }, svg);
+    const gN = el('g', { id: 'nodes' }, svg);
+    DATA.nodes.forEach(n => {
+      const g = el('g', { class: 'node', tabindex: '0', role: 'button', 'aria-label': `${n.label}: ${n.sub}`, 'data-id': n.id }, gN);
+      el('rect', { x: n.x, y: n.y, width: T.w, height: T.h, rx: 8 }, g);
+      el('text', { x: n.x + T.w / 2, y: n.y + 27, 'text-anchor': 'middle', class: 'lbl' }, g).textContent = n.label;
+      el('text', { x: n.x + T.w / 2, y: n.y + 46, 'text-anchor': 'middle', class: 'sub' }, g).textContent = n.sub;
+      el('title', {}, g).textContent = n.desc;
+      g.addEventListener('mouseenter', () => { state.hover = n.id; refresh(); });
+      g.addEventListener('mouseleave', () => { state.hover = null; refresh(); });
+      g.addEventListener('focus', () => { state.hover = n.id; refresh(); });
+      g.addEventListener('blur', () => { state.hover = null; refresh(); });
+      g.addEventListener('click', ev => { ev.stopPropagation(); selectNode(n.id); });
+      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(n.id); } });
+      nodeEls[n.id] = g;
+    });
+    svg.addEventListener('click', () => { if (state.tab === 'overview') { state.selected = null; refresh(); } });
+  }
+  function selectNode(id) {
+    if (state.tab !== 'overview') { showTab('overview'); }
+    state.selected = state.selected === id ? null : id;
+    refresh();
+  }
+
+  /* ---------- widok: przegląd ---------- */
+  function renderOverview() {
+    const focus = state.hover || state.selected;
+    document.getElementById('overlay').innerHTML = '';
+    Object.values(nodeEls).forEach(g => g.classList.remove('dim', 'active'));
+    Object.entries(pairEls).forEach(([, o]) => { o.path.classList.remove('dim', 'hl'); setMarkers(o.path, o.pair, 'n'); });
+    if (!focus) {
+      panel.innerHTML = `<h2>Przegląd</h2><p>${esc(DATA.meta.intro)}</p>` +
+        `<p class="hint">Komponenty: ${DATA.nodes.length}, połączenia: ${DATA.edges.length}, procesy: ${DATA.flows.length}.</p>`;
+      return;
+    }
+    const n = nodeById[focus];
+    const related = DATA.edges.filter(e => { const { a, b } = parseEdge(e.id); return a === focus || b === focus; });
+    const neighbors = new Set([focus]);
+    related.forEach(e => { const { a, b } = parseEdge(e.id); neighbors.add(a); neighbors.add(b); });
+    Object.entries(nodeEls).forEach(([id, g]) => { if (!neighbors.has(id)) g.classList.add('dim'); });
+    nodeEls[focus].classList.add('active');
+    Object.entries(pairEls).forEach(([, o]) => {
+      if (o.pair.a === focus || o.pair.b === focus) { o.path.classList.add('hl'); setMarkers(o.path, o.pair, 'h'); }
+      else o.path.classList.add('dim');
+    });
+    panel.innerHTML = `<h2>${esc(n.label)} <span class="hint">${esc(n.sub)}</span></h2>` +
+      `<p>${badge(n.conf)}${esc(n.desc)}</p>${srcHtml(n.src)}` +
+      `<h3>Połączenia (${related.length})</h3><ul class="conns">` +
+      related.map(e => `<li><code>${esc(e.id)}</code> ${esc(e.label)}, <em>${esc(e.proto)}</em> ${badge(e.conf)}<span class="hint"><code>${esc(e.src)}</code></span></li>`).join('') +
+      `</ul>` + (state.selected ? '' : `<p class="hint">Kliknij lub naciśnij Enter, aby przypiąć.</p>`);
+  }
+
+  /* ---------- widok: proces ---------- */
+  function renderFlow(flow) {
+    const st = flow.steps[state.step];
+    const overlay = document.getElementById('overlay');
+    overlay.innerHTML = '';
+    const active = new Set(st.nodes);
+    st.edges.forEach(id => { const { a, b } = parseEdge(id); active.add(a); active.add(b); });
+    Object.entries(nodeEls).forEach(([id, g]) => {
+      g.classList.toggle('active', active.has(id));
+      g.classList.toggle('dim', !active.has(id));
+    });
+    Object.values(pairEls).forEach(o => { o.path.classList.remove('hl'); o.path.classList.add('dim'); setMarkers(o.path, o.pair, 'n'); });
+    Object.values(collapse(st.edges)).forEach(p => {
+      const s = segment(p.a, p.b);
+      const path = el('path', { d: `M${s.x1},${s.y1} L${s.x2},${s.y2}`, class: 'flowline' }, overlay);
+      setMarkers(path, p, 'h');
+    });
+    const n = flow.steps.length;
+    let lastPhase = null;
+    const stepList = flow.steps.map((s, i) => {
+      const header = s.phase !== lastPhase ? `<li class="phase" aria-hidden="true">${esc(s.phase)}</li>` : '';
+      lastPhase = s.phase;
+      return header + `<li class="${i === state.step ? 'cur' : ''}"><button type="button" data-step="${i}" ${i === state.step ? 'aria-current="step"' : ''}>${i + 1}. ${esc(s.title)} ${badge(s.conf)}</button></li>`;
+    }).join('');
+    panel.innerHTML =
+      `<h2>${esc(flow.title)}</h2><p>${esc(flow.summary)}</p>` +
+      `<div class="stepctl">` +
+      `<button type="button" id="prevBtn" ${state.step === 0 ? 'disabled' : ''}>◀ Wstecz</button>` +
+      `<button type="button" id="nextBtn" ${state.step === n - 1 ? 'disabled' : ''}>Dalej ▶</button>` +
+      `<button type="button" id="playBtn" class="${state.timer ? 'on' : ''}">${state.timer ? '❚❚ Pauza' : '▶ Odtwórz'}</button>` +
+      `<span class="count">Krok ${state.step + 1} / ${n}</span><span class="hint">Strzałki ← → przełączają kroki</span></div>` +
+      `<p class="phase-now">${esc(st.phase)}</p>` +
+      `<h3>${state.step + 1}. ${esc(st.title)}</h3>` +
+      `<p class="steptext">${badge(st.conf)}${esc(st.text)}</p>` +
+      (st.edges.length ? `<p class="hint">Przepływ danych: ${st.edges.map(e => `<code>${esc(e.replace('>', ' → '))}</code>`).join(' ')}</p>` : '') +
+      srcHtml(st.src) +
+      `<ul class="steps">${stepList}</ul>`;
+    document.getElementById('prevBtn').onclick = () => go(-1);
+    document.getElementById('nextBtn').onclick = () => go(1);
+    document.getElementById('playBtn').onclick = togglePlay;
+    panel.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { stopPlay(); state.step = +b.dataset.step; refresh(); });
+  }
+  function currentFlow() { return DATA.flows.find(f => f.id === state.tab); }
+  function go(d) {
+    const f = currentFlow(); if (!f) return;
+    const next = Math.min(Math.max(state.step + d, 0), f.steps.length - 1);
+    if (next !== state.step) { state.step = next; refresh(); }
+  }
+  function stopPlay() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+  function togglePlay() {
+    const f = currentFlow(); if (!f) return;
+    if (state.timer) { stopPlay(); refresh(); return; }
+    if (state.step >= f.steps.length - 1) state.step = 0;
+    state.timer = setInterval(() => {
+      if (state.step >= f.steps.length - 1) { stopPlay(); refresh(); return; }
+      state.step++; refresh();
+    }, 2600);
+    refresh();
+  }
+
+  /* ---------- widok: nieznane i ryzyka ---------- */
+  function renderRisks() {
+    panel.innerHTML = `<h2>Ryzyka</h2><table class="risk"><thead><tr><th>Waga</th><th>Opis</th><th>Pewność</th><th>Źródło</th></tr></thead><tbody>` +
+      DATA.risks.map(r => `<tr><td class="sev sev-${esc(r.sev)}">${esc(r.sev)}</td><td>${esc(r.text)}</td><td>${badge(r.conf)}</td><td><code>${esc(r.src)}</code></td></tr>`).join('') +
+      `</tbody></table><h2 style="margin-top:18px">Nieznane (do potwierdzenia)</h2><ul class="conns">` +
+      DATA.unknowns.map(u => `<li>${badge(u.conf)}${esc(u.text)}</li>`).join('') + `</ul>` +
+      `<h2 style="margin-top:18px">Naprawione (czeka na merge)</h2><ul class="conns">` +
+      DATA.fixed.map(f => `<li><span class="badge b-kod">${esc(f.pr)}</span>${esc(f.text)} <span class="hint"><code>${esc(f.src)}</code></span></li>`).join('') + `</ul>`;
+  }
+
+  /* ---------- zakładki, zoom, motyw ---------- */
+  const TABS = [{ id: 'overview', title: 'Przegląd' }].concat(DATA.flows.map(f => ({ id: f.id, title: f.title }))).concat([{ id: 'risks', title: 'Nieznane i ryzyka' }]);
+  function buildTabs() {
+    const nav = document.getElementById('tabs');
+    TABS.forEach(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.id = `tab-${t.id}`; b.textContent = t.title;
+      b.setAttribute('aria-controls', 'panel');
+      b.onclick = () => showTab(t.id);
+      b.addEventListener('keydown', ev => {
+        const i = TABS.findIndex(x => x.id === t.id);
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+          ev.preventDefault(); ev.stopPropagation();
+          const j = (i + (ev.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
+          showTab(TABS[j].id); document.getElementById(`tab-${TABS[j].id}`).focus();
+        }
+      });
+      nav.appendChild(b);
+    });
+  }
+  function showTab(id) {
+    stopPlay();
+    state.tab = id; state.step = 0; state.selected = null; state.hover = null;
+    TABS.forEach(t => document.getElementById(`tab-${t.id}`).setAttribute('aria-selected', String(t.id === id)));
+    const isRisk = id === 'risks';
+    stage.classList.toggle('hidden', isRisk);
+    document.getElementById('layout').classList.toggle('full', isRisk);
+    document.getElementById('toolbar').classList.toggle('hidden', isRisk);
+    refresh();
+    if (!isRisk && state.autoFit) fit();
+  }
+  function refresh() {
+    if (state.tab === 'overview') renderOverview();
+    else if (state.tab === 'risks') renderRisks();
+    else renderFlow(currentFlow());
+  }
+  function setZoom(z) {
+    state.zoom = Math.min(Math.max(z, 0.3), 3);
+    svg.setAttribute('width', Math.round(W * state.zoom));
+    svg.setAttribute('height', Math.round(H * state.zoom));
+    document.getElementById('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+  }
+  // Fits the diagram into the stage column; manual +/- turns off refitting on resize.
+  function fit() {
+    if (stage.classList.contains('hidden')) return;
+    state.autoFit = true;
+    const maxH = Math.max(window.innerHeight - 154, 200);
+    setZoom(Math.min((stage.clientWidth - 2) / W, maxH / H));
+  }
+  document.getElementById('zoomIn').onclick = () => { state.autoFit = false; setZoom(state.zoom + 0.1); };
+  document.getElementById('zoomOut').onclick = () => { state.autoFit = false; setZoom(state.zoom - 0.1); };
+  document.getElementById('zoomFit').onclick = fit;
+  const themes = ['auto', 'light', 'dark'];
+  function applyTheme(t) {
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+    document.getElementById('themeBtn').textContent = 'Motyw: ' + t;
+    try { localStorage.setItem('arch-theme', t); } catch (e) { /* brak storage */ }
+  }
+  document.getElementById('themeBtn').onclick = () => {
+    const cur = document.documentElement.dataset.theme || 'auto';
+    applyTheme(themes[(themes.indexOf(cur) + 1) % themes.length]);
+  };
+  document.addEventListener('keydown', ev => {
+    if (!currentFlow() || ev.target.closest && ev.target.closest('[role="tab"]')) return;
+    if (ev.key === 'ArrowRight') { stopPlay(); go(1); }
+    if (ev.key === 'ArrowLeft') { stopPlay(); go(-1); }
+  });
+
+  /* ---------- samokontrola (używana w weryfikacji headless) ---------- */
+  function segHitsRect(s, r) { // Liang-Barsky
+    let t0 = 0, t1 = 1; const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+    const p = [-dx, dx, -dy, dy], q = [s.x1 - r.x, r.x + r.w - s.x1, s.y1 - r.y, r.y + r.h - s.y1];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      const t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return true;
+  }
+  window.__verify = function () {
+    const report = { crossings: [], unknownNodes: [], stepsWithoutSource: [], stepEdgesNotInOverview: [], badConf: [] };
+    const overviewPairs = new Set(Object.keys(pairEls));
+    const allIds = [...DATA.edges.map(e => e.id), ...DATA.flows.flatMap(f => f.steps.flatMap(s => s.edges))];
+    allIds.forEach(id => { const { a, b } = parseEdge(id); [a, b].forEach(x => { if (!nodeById[x]) report.unknownNodes.push(id); }); });
+    Object.entries(pairEls).forEach(([k, o]) => {
+      DATA.nodes.forEach(n => {
+        if (n.id === o.pair.a || n.id === o.pair.b) return;
+        if (segHitsRect(o.seg, { x: n.x - 2, y: n.y - 2, w: T.w + 4, h: T.h + 4 })) report.crossings.push(`${k} przecina ${n.id}`);
+      });
+    });
+    const confs = new Set(Object.keys(CONF_LABEL));
+    DATA.flows.forEach(f => f.steps.forEach((s, i) => {
+      if (!s.src && s.conf !== 'domysl') report.stepsWithoutSource.push(`${f.id}#${i + 1}`);
+      if (!s.phase) report.stepsWithoutSource.push(`${f.id}#${i + 1} (brak phase)`);
+      if (!confs.has(s.conf)) report.badConf.push(`${f.id}#${i + 1}`);
+      s.edges.forEach(e => { const { a, b } = parseEdge(e); if (!overviewPairs.has(pairKey(a, b))) report.stepEdgesNotInOverview.push(`${f.id}#${i + 1}: ${e}`); });
+    }));
+    [...DATA.nodes, ...DATA.edges, ...DATA.risks, ...DATA.unknowns].forEach(x => { if (!confs.has(x.conf)) report.badConf.push(x.id || x.text); });
+    report.ok = Object.values(report).every(v => !Array.isArray(v) || v.length === 0);
+    return report;
+  };
+  window.__app = { showTab, go, state, flows: DATA.flows.map(f => ({ id: f.id, steps: f.steps.length })) };
+
+  /* ---------- start ---------- */
+  document.getElementById('title').textContent = DATA.meta.title;
+  document.getElementById('meta').textContent = `${DATA.meta.repo} · ${DATA.meta.commit}`;
+  try { applyTheme(localStorage.getItem('arch-theme') || 'auto'); } catch (e) { applyTheme('auto'); }
+  draw();
+  buildTabs();
+  showTab('overview');
+  fit();
+  window.addEventListener('resize', () => { if (state.autoFit) fit(); });
+})();
+</script>
+</body>
+</html>

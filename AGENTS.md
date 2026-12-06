@@ -17,6 +17,7 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Routery backendu: `src/data-collection-backend/app/api/v1`
 - Konfiguracja backendu: `src/data-collection-backend/app/core/config.py`
 - Docker Compose: `docker-compose.yml`
+- Dokumentacja architektury: `docs/architecture/` (np. `docs/architecture/data-collection.html`)
 
 ## Komendy
 - Uruchomienie środowiska dev: `docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis -d`
@@ -35,6 +36,31 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Możesz dodać bibliotekę, jeśli realnie upraszcza rozwiązanie albo ogranicza ryzyko błędów.
 - Przy zmianach frontendu uruchom `npm.cmd run lint` i `npm.cmd run build`, jeśli jest to wykonalne.
 - Przy zmianach backendu uruchom adekwatne testy przez `uv run pytest`; przy modelach bazy sprawdź migracje Alembic.
+- Jeśli zmiana dotyczy architektury, zaktualizuj w tym samym PR pliki w `docs/architecture/`. Za zmianę architektury uznaj:
+  - nowy lub usunięty komponent, usługę albo kontener;
+  - nowe połączenie między komponentami (HTTP, kolejka, baza, S3);
+  - zmianę miejsca, w którym zapisywany jest stan;
+  - nowy lub zmieniony endpoint;
+  - zmianę zadania Celery albo przebiegu funkcjonalności end-to-end;
+  - zmianę obsługi błędów i ponowień.
+
+## Dokumentacja architektury (`docs/architecture/*.html`)
+- Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
+- Struktura `DATA`:
+  - `nodes`: kafelki komponentów.
+  - `groups`: ramki grup.
+  - `edges`: połączenia `"a>b"`. Kierunek wskazuje inicjatora wywołania, a para z oboma kierunkami rysuje się z grotami po obu stronach.
+  - `flows`: funkcjonalności end-to-end, czyli od akcji użytkownika do zapisanego wyniku, razem z pracą w tle i obsługą błędów.
+  - `risks`, `unknowns`, `fixed`: zakładka „Nieznane i ryzyka”.
+- Każdy krok w `flows[].steps` ma pola `phase`, `title`, `text`, `nodes`, `edges`, `conf` i `src`.
+  - `edges` w kroku pokazują kierunek przepływu danych, np. odczyt z bazy to `postgres>api`. Para węzłów musi istnieć w `DATA.edges`.
+  - `text` pisz prostym językiem, bez nazw klas i funkcji. Adresy URL mogą zostać.
+  - Szczegóły techniczne idą do `src` jako `plik:linia`. Ścieżki są skrócone: `app/…` i `alembic/…` to backend, a `pages/…`, `components/…` i `actions.ts` to `src/data-collection-frontend/src`.
+- Pewność oznaczaj w `conf`: `kod` (wynika wprost z kodu), `wniosek` (interpretacja) albo `domysl` (brak dowodu).
+- Po edycji sprawdź w konsoli przeglądarki `__verify()`. Ma zwrócić `ok: true`, co oznacza:
+  - żadna linia nie przecina kafelka;
+  - każdy krok ma źródło;
+  - krawędzie kroków istnieją na diagramie.
 
 ## Konwencje
 - Frontend ma spójny ciemny motyw i użytkowy, profesjonalny charakter.
