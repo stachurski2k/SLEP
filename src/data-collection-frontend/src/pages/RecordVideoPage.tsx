@@ -136,7 +136,7 @@ export default function RecordVideoPage() {
     })
 
   const handleAccept = async () => {
-    if (!recording || !trim || !selectedClass || !selectedType) return
+    if (isUploading || !recording || !trim || !selectedClass || !selectedType) return
     setIsUploading(true)
     try {
       const name = buildRecordingName(selectedClass.name)
@@ -181,27 +181,20 @@ export default function RecordVideoPage() {
             </div>
           </div>
 
-          <div className="relative mt-4 overflow-hidden rounded-[18px] border border-slate-200/10 bg-[#02050b]">
-            {/* Live preview stays mounted so the camera stream keeps running between takes. */}
+          {/* Live preview stays mounted (only hidden) so the camera keeps running between takes.
+              Width is capped so a 16:9 preview stays within ~42% of the viewport height. */}
+          <div
+            className={`relative mx-auto mt-4 w-full max-w-[min(760px,74.7vh)] overflow-hidden rounded-[18px] border border-slate-200/10 bg-[#02050b] ${
+              phase === 'review' ? 'hidden' : ''
+            }`}
+          >
             <video
               ref={previewRef}
-              className={`block aspect-video w-full -scale-x-100 bg-black object-cover ${
-                phase === 'review' ? 'hidden' : ''
-              }`}
+              className="block aspect-video w-full -scale-x-100 bg-black object-cover"
               autoPlay
               muted
               playsInline
             />
-
-            {phase === 'review' && recording && trim ? (
-              <RecordingReview
-                key={recording.url}
-                recording={recording}
-                trim={trim}
-                disabled={isUploading}
-                onTrimChange={(range) => setTrimState({ url: recording.url, range })}
-              />
-            ) : null}
 
             {!isRecordingSupported() ? (
               <StageMessage
@@ -238,6 +231,19 @@ export default function RecordVideoPage() {
               </>
             ) : null}
           </div>
+
+          {phase === 'review' && recording && trim ? (
+            <div className="mt-4">
+              <RecordingReview
+                key={recording.url}
+                recording={recording}
+                trim={trim}
+                disabled={isUploading}
+                onTrimChange={(range) => setTrimState({ url: recording.url, range })}
+                onAccept={() => void handleAccept()}
+              />
+            </div>
+          ) : null}
         </div>
 
         <aside
@@ -341,6 +347,11 @@ export default function RecordVideoPage() {
           )}
           {!selectedClass || !selectedType ? (
             <p className="m-0 text-sm text-[#738099]">Select a gesture class and type to start recording.</p>
+          ) : null}
+          {phase === 'review' ? (
+            <p className="m-0 text-sm leading-relaxed text-[#738099]">
+              Space play/pause · A/D or ←/→ frame · Q/E set start/end · Enter accept
+            </p>
           ) : null}
         </aside>
       </div>

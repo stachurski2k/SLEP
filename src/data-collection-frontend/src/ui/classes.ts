@@ -18,3 +18,9 @@ export const fieldLabelClass =
 
 export const fieldControlClass =
   'w-full rounded-[14px] border border-slate-400/15 bg-[#070b12]/80 px-3.5 py-3 text-[#f5f7fb] outline-none transition duration-150 focus:border-emerald-300/40 focus:bg-[#0a1018]/95 disabled:opacity-60'
+
+export const primaryIconButtonClass =
+  'inline-flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-emerald-300/20 bg-[linear-gradient(180deg,rgba(61,217,179,0.18),rgba(75,123,255,0.14))] text-[#f5f7fb] transition duration-150 hover:-translate-y-px hover:border-emerald-300/40 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]'
+
+export const secondaryIconButtonClass =
+  'inline-flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-slate-400/15 bg-slate-400/10 text-[#a8b0c3] transition duration-150 hover:-translate-y-px hover:border-emerald-300/40 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]'

@@ -5,7 +5,9 @@ import {
   panelClass,
   panelLabelClass,
   primaryButtonClass,
+  primaryIconButtonClass,
   secondaryButtonClass,
+  secondaryIconButtonClass,
 } from '../ui/classes'
 import {
   MAX_ZOOM,
@@ -20,10 +22,6 @@ import PreviousFrameIcon from './icons/PreviousFrameIcon'
 
 const readoutPillClass =
   'inline-flex min-h-[34px] items-center rounded-full border border-slate-400/15 bg-slate-400/5 px-3 text-sm text-[#a8b0c3]'
-const primaryIconButtonClass =
-  'inline-flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-emerald-300/20 bg-[linear-gradient(180deg,rgba(61,217,179,0.18),rgba(75,123,255,0.14))] text-[#f5f7fb] transition duration-150 hover:-translate-y-px hover:border-emerald-300/40 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]'
-const secondaryIconButtonClass =
-  'inline-flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-slate-400/15 bg-slate-400/10 text-[#a8b0c3] transition duration-150 hover:-translate-y-px hover:border-emerald-300/40 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]'
 
 type VideoEditorProps = {
   video: Video | null
