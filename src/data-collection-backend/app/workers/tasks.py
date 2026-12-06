@@ -4,6 +4,7 @@ import asyncio
 import numpy as np
 
 from app.crud.import_video_job import ImportVideoJobCrud
+from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service
 from app.services.landmark_extraction import LandmarkExtractionService
@@ -16,6 +17,15 @@ logger = logging.getLogger(__name__)
 
 def run_async(coro):
     return asyncio.get_event_loop().run_until_complete(coro)
+
+
+def set_import_job_status(job_id: int, status: ImportVideoJobStatusEnum, error_message: str | None = None):
+    async def _update():
+        async with AsyncSessionLocal() as session:
+            await ImportVideoJobCrud(session).update_status(job_id, status, error_message=error_message)
+            await session.commit()
+
+    run_async(_update())
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -38,12 +48,17 @@ def process_video(self, job_id: int):
                 return video_job
 
         video_job = run_async(_get_video_job())
+        set_import_job_status(job_id, ImportVideoJobStatusEnum.processing)
         local_path = f"{config.tmp_dir}/{os.path.basename(video_job.video_filepath)}"
         s3_service.download(video_job.video_filepath, local_path)
 
         # 2. Extract landmarks using the dedicated service
         logger.info(f"Video {job_id}: Extracting landmarks...")
         landmarks_array = landmark_service.extract_from_video(local_path)
+        frame_count = len(landmarks_array)
+        fps = landmark_service.read_fps(local_path)
+        total_length_seconds = frame_count / fps if fps > 0 else 0.0
+        logger.info(f"Video {job_id}: {frame_count} frames, {fps:.2f} fps, {total_length_seconds:.2f} s")
 
         # 3. Save as .npy
         npy_filename = f"{os.path.splitext(os.path.basename(video_job.video_filepath))[0]}_landmarks.npy"
@@ -68,11 +83,14 @@ def process_video(self, job_id: int):
                         video_job.video_name,
                         video_job.video_filepath,
                         video_job.video_description,
-                        30,
-                        10,
+                        round(fps),
+                        total_length_seconds,
                         video_job.dataset_id
                     )
                     await crud.add_landmark(video.id,s3_key)
+                    await ImportVideoJobCrud(session).update_status(
+                        job_id, ImportVideoJobStatusEnum.done, video_id=video.id
+                    )
                     await session.commit()
                 except Exception as e:
                     await session.rollback()
@@ -84,6 +102,10 @@ def process_video(self, job_id: int):
 
     except Exception as exc:
         logger.error(f"Error processing video {job_id}: {exc}")
+        try:
+            set_import_job_status(job_id, ImportVideoJobStatusEnum.error, error_message=str(exc))
+        except Exception as e:
+            logger.error(f"Failed to update error status for import job {job_id}: {e}")
         raise self.retry(exc=exc, countdown=5)
 
     finally:

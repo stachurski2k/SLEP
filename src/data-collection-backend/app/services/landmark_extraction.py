@@ -51,6 +51,12 @@ class LandmarkExtractionService:
 
         return np.array(coords, dtype=np.float32).flatten()
 
+    def read_fps(self, video_path: str) -> float:
+        """Return the frame rate stored in the video container (0 when unknown)."""
+        with imageio.get_reader(video_path) as reader:
+            fps = reader.get_meta_data().get("fps") or 0
+        return float(fps)
+
     def extract_from_video(self, video_path: str) -> np.ndarray:
         """
         Process a video file and return a NumPy array of landmarks.
