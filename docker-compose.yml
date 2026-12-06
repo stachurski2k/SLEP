@@ -4,6 +4,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
       - 6379:6379
     volumes:
@@ -13,9 +14,10 @@ services:
       - slep-network
 
   s3:
-    image: minio/minio
+    image: cgr.dev/chainguard/minio:latest
     container_name: s3
     hostname: s3
+    restart: unless-stopped
     ports:
       - 9000:9000 #S3 API
       - 9001:9001 #Web
@@ -29,9 +31,10 @@ services:
     command: server /data --console-address ":9001"
 
   s3-dev:
-    image: minio/minio
+    image: cgr.dev/chainguard/minio:latest
     container_name: s3-dev
     hostname: s3
+    restart: unless-stopped
     ports:
       - 9000:9000 #S3 API
       - 9001:9001 #Web
@@ -39,7 +42,7 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     volumes:
-      - s3-data:/data
+      - ./tmp/s3-data:/data
     networks:
       - slep-network
     command: server /data --console-address ":9001"
@@ -53,17 +56,70 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - 5432:5432
+      - 5435:5432
     networks:
       - slep-network
     volumes:
       - postgres-data:/var/lib/postgressql/data
 
+  language-learning-api:
+    build:
+      context: ./src/language-learning-backend
+      dockerfile: Dockerfile
+    container_name: language-learning-api
+    restart: unless-stopped
+    ports:
+      - 8000:8000
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/slep
+      - ENVIRONMENT=development
+    networks:
+      - slep-network
+    depends_on:
+      - postgres
+
+  language-learning-frontend:
+    build:
+      context: ./src/language-learning-frontend
+    container_name: language-learning-frontend
+    restart: unless-stopped
+    ports:
+      - 3001:80   # HTTP -> przekierowanie na HTTPS
+      - 3443:443  # HTTPS (wymagane przez kamerę)
+    # nginx proxuje /api -> :8000 i /model-service -> :5001 przez host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - language-learning-api
+      - model-service
+    networks:
+      - slep-network
+
+  model-service:
+    build:
+      context: ./src/model-service
+    container_name: model-service
+    restart: unless-stopped
+    ports:
+      - 5001:5001
+    volumes:
+      - model-service-storage:/app/storage
+    networks:
+      - slep-network
+    # GPU wymaga nvidia-container-toolkit na hoście
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   data-collection-api:
     build:
       context: ./src/data-collection-backend
     container_name: data-collection-api
+    restart: unless-stopped
     ports:
       - 5000:5000
     environment:
@@ -78,6 +134,7 @@ services:
     build:
       context: ./src/data-collection-backend
     container_name: data-collection-worker
+    restart: unless-stopped
     environment:
       - UV_ENVIRONMENT=Development
     networks:
@@ -103,6 +160,7 @@ services:
     container_name: data-collection-frontend
     build:
       context: ./src/data-collection-frontend
+    restart: unless-stopped
     ports:
       - 3000:80
     depends_on:
@@ -113,7 +171,7 @@ services:
 volumes:
   postgres-data:
   redis-data:
-  s3-data:
+  model-service-storage:
 
 networks:
   slep-network:

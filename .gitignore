@@ -1,6 +1,10 @@
 
 /src/data-collection-backend/tmp
+*.pyc
+__pycache__
+research/loader/data/*
 src/data-collection-backend/create_schema_pgadmin.sql
+tmp/
 
 # Local dependencies and Python caches (also after switching branches).
 node_modules/
