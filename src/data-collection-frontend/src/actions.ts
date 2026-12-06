@@ -148,6 +148,33 @@ export function createImportVideoJob(payload: ImportVideoJobPayload) {
   })
 }
 
+export type RecordingUploadPayload = {
+  video: Blob
+  filename: string
+  video_name: string
+  video_description?: string
+  dataset_id: number
+  gesture_class_id: number
+  gesture_type_id: number
+  clip_start_seconds: number
+  clip_end_seconds: number
+  duration_seconds: number
+}
+
+// Uploads through the API (not a presigned URL) and creates the import job with its clip.
+export function uploadRecording({ video, filename, ...fields }: RecordingUploadPayload) {
+  const formData = new FormData()
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined) formData.append(key, String(value))
+  })
+  formData.append('video', video, filename)
+
+  return requestJson<unknown>('/api/v1/import-video-jobs/upload', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
 export function getUploadUrl(payload: UploadUrlPayload) {
   return requestJson<UploadUrlResponse>('/api/v1/s3/upload-url', {
     method: 'POST',

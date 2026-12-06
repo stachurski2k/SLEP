@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { getDataset, getGestureClasses, getGestureTypes } from '../actions'
+import { getDataset, getGestureClasses, getGestureTypes, uploadRecording } from '../actions'
 import type { GestureClass, GestureType } from '../actions'
+import RecordingReview from '../components/RecordingReview'
+import type { TrimRange } from '../components/RecordingReview'
 import { isRecordingSupported, useVideoRecorder } from '../components/VideoRecorder.hook'
 import { getDatasetVideosPath, routes } from '../routes'
 import type { DatasetRouteState } from '../routes'
@@ -44,6 +46,11 @@ function loadSettings(): RecordingSettings {
   }
 }
 
+function buildRecordingName(className: string) {
+  const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')
+  return `${className.trim().replace(/\s+/g, '-')}_${timestamp}`
+}
+
 function clamp(value: number, { min, max }: { min: number; max: number }) {
   return Number.isFinite(value) ? Math.min(Math.max(Math.round(value), min), max) : min
 }
@@ -61,6 +68,9 @@ export default function RecordVideoPage() {
   const [gestureClasses, setGestureClasses] = useState<GestureClass[]>([])
   const [gestureTypes, setGestureTypes] = useState<GestureType[]>([])
   const [settings, setSettings] = useState(loadSettings)
+  // Trim is tied to the recording it was set for; a new take starts untrimmed.
+  const [trimState, setTrimState] = useState<{ url: string; range: TrimRange } | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
   const {
     previewRef,
     cameraStatus,
@@ -77,7 +87,12 @@ export default function RecordVideoPage() {
   const datasetName = routeDataset?.name ?? fetchedDatasetName ?? `Dataset #${parsedDatasetId}`
   const selectedClass = gestureClasses.find((item) => item.id === settings.gestureClassId)
   const selectedType = gestureTypes.find((item) => item.id === settings.gestureTypeId)
-  const isBusy = phase === 'countdown' || phase === 'recording'
+  const isBusy = phase === 'countdown' || phase === 'recording' || isUploading
+  const trim: TrimRange | null = recording
+    ? trimState?.url === recording.url
+      ? trimState.range
+      : { start: 0, end: recording.durationSeconds }
+    : null
   const canRecord =
     cameraStatus === 'ready' &&
     phase === 'ready' &&
@@ -120,6 +135,33 @@ export default function RecordVideoPage() {
       state: routeDataset ? ({ dataset: routeDataset } satisfies DatasetRouteState) : undefined,
     })
 
+  const handleAccept = async () => {
+    if (!recording || !trim || !selectedClass || !selectedType) return
+    setIsUploading(true)
+    try {
+      const name = buildRecordingName(selectedClass.name)
+      const extension = recording.mimeType.includes('mp4') ? 'mp4' : 'webm'
+      await uploadRecording({
+        video: recording.blob,
+        filename: `${name}.${extension}`,
+        video_name: name,
+        video_description: 'Browser recording',
+        dataset_id: parsedDatasetId,
+        gesture_class_id: selectedClass.id,
+        gesture_type_id: selectedType.id,
+        clip_start_seconds: Number(trim.start.toFixed(3)),
+        clip_end_seconds: Number(trim.end.toFixed(3)),
+        duration_seconds: Number(recording.durationSeconds.toFixed(3)),
+      })
+      toast.success(`Saved ${name}. It will appear in the dataset after processing.`)
+      discard()
+    } catch {
+      toast.error('Unable to save the recording')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
   const progress = Math.min(elapsedSeconds / settings.durationSeconds, 1)
 
   return (
@@ -151,15 +193,13 @@ export default function RecordVideoPage() {
               playsInline
             />
 
-            {phase === 'review' && recording ? (
-              <video
+            {phase === 'review' && recording && trim ? (
+              <RecordingReview
                 key={recording.url}
-                className="block aspect-video w-full bg-black"
-                src={recording.url}
-                autoPlay
-                controls
-                loop
-                playsInline
+                recording={recording}
+                trim={trim}
+                disabled={isUploading}
+                onTrimChange={(range) => setTrimState({ url: recording.url, range })}
               />
             ) : null}
 
@@ -272,9 +312,19 @@ export default function RecordVideoPage() {
           </div>
 
           {phase === 'review' ? (
-            <button className={secondaryButtonClass} type="button" onClick={discard}>
-              Record again
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button className={secondaryButtonClass} type="button" disabled={isUploading} onClick={discard}>
+                Reject
+              </button>
+              <button
+                className={primaryButtonClass}
+                type="button"
+                disabled={isUploading || !selectedClass || !selectedType}
+                onClick={() => void handleAccept()}
+              >
+                {isUploading ? 'Saving...' : 'Accept'}
+              </button>
+            </div>
           ) : (
             <button
               className={primaryButtonClass}
