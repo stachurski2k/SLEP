@@ -863,9 +863,281 @@ pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
 \subsection{Przegląd interfejsu użytkownika}
 \label{sec:edu-platform-ui}
 
-\todo[inline]{DO UZUPEŁNIENIA (CZĘŚĆ FRONTENDOWA): Należy opisać architekturę aplikacji klienckiej (\texttt{src/language-learning-frontend}, React 19, TypeScript, Tailwind CSS) oraz przebieg interakcji użytkownika wraz ze zrzutami ekranu głównych widoków:
-1) Widok logowania i rejestracji z integracją Google Sign-In (\texttt{LoginPage}),
-2) Widok listy modułów i lekcji z paskami postępu oraz licznikiem XP (\texttt{LessonsPage}),
-3) Widok sesji ćwiczeniowej z podglądem kamery na żywo, 3-sekundowym nagrywaniem gestu, zminiaturyzowanym odtwarzaczem referencyjnym Picture-in-Picture dla materiałów wideo/zdjęć oraz natychmiastową informacją zwrotną (\texttt{LessonPage}),
-4) Minimalistyczny panel statystyk z wykresem słupkowym tygodniowej aktywności (\texttt{StatisticsPage}),
-5) Trójkolumnowy panel administratora do zarządzania modułami, lekcjami, zadaniami, mediami i podglądem dostępnych gestów z \texttt{model-service} (\texttt{AdminPage}).}
+Interfejs platformy edukacyjnej prowadzi osobę uczącą się przez powtarzalny
+cykl: wybór lekcji, zapoznanie się z demonstracją wzorcową, wykonanie znaku
+przed kamerą i otrzymanie informacji zwrotnej. Aplikacja udostępnia również
+widoki przeglądania postępów, zmiany ustawień konta oraz zarządzania treścią
+kursu. Etykiety interfejsu są w języku angielskim, co odpowiada angielskim
+glosom wykorzystywanym w ćwiczeniach. Glosa jest umowną etykietą tekstową
+znaku języka migowego. Nazywa znak, ale nie opisuje sposobu jego wykonania.
+
+\subsubsection{Struktura aplikacji klienckiej i nawigacja}
+
+Aplikacja kliencka, znajdująca się w katalogu
+\texttt{src/\allowbreak language-learning-frontend}, jest aplikacją
+jednostronicową zbudowaną z wykorzystaniem React~19 i TypeScript.
+Środowisko programistyczne oraz budowanie aplikacji zapewnia Vite.
+Komponenty stron pogrupowano według obszarów funkcjonalnych:
+uwierzytelnianie, lekcje, statystyki, ustawienia i administracja.
+React Router~7 przyporządkowuje adresy URL do widoków, natomiast wspólny
+kontekst uwierzytelniania udostępnia dane sesji i konta. Funkcje komunikacji
+z głównym API oraz serwisem modelu wydzielono do katalogu \texttt{api/}.
+Klient API dołącza token dostępu do uwierzytelnionych żądań i podejmuje próbę
+odświeżenia sesji po otrzymaniu odpowiedzi HTTP~401.
+
+Widoki dostępne po zalogowaniu mają wspólny układ złożony z górnej belki,
+bocznej nawigacji i głównego obszaru treści. Górna belka zawiera nazwę
+aplikacji, nazwę wyświetlaną lub adres e-mail użytkownika, jego rolę oraz
+przycisk wylogowania. W menu znajdują się odnośniki do lekcji, statystyk
+i ustawień; administrator widzi dodatkowo wejście do panelu administracyjnego.
+Osoba niezalogowana jest przekierowywana do formularza logowania,
+a użytkownik bez roli administratora po wejściu na ścieżkę panelu
+administracyjnego trafia na listę lekcji.
+
+Stylizację zapewnia Tailwind CSS~4, ze wspólnymi klasami paneli, pól
+formularzy i przycisków. Domyślny ciemny motyw wykorzystuje zielone
+i niebieskie akcenty; w ustawieniach konta dostępny jest również motyw jasny.
+Przy mniejszej szerokości ekranu nawigacja znajduje się nad treścią,
+a układy wielokolumnowe przechodzą w jedną kolumnę. Wskaźniki ładowania
+sygnalizują trwające operacje, natomiast krótkie powiadomienia biblioteki
+Sonner informują o błędach i pomyślnie wykonanych działaniach.
+
+\subsubsection{Logowanie i rejestracja}
+
+Komponent \texttt{LoginPage} obsługuje logowanie oraz tworzenie konta
+(rysunek~\ref{fig:edu-ui-auth}). Dwie zakładki pozwalają przełączać się
+pomiędzy odpowiednimi formularzami. Logowanie wymaga adresu e-mail i hasła,
+natomiast rejestracja dodaje pole potwierdzenia hasła. Formularz sprawdza,
+czy hasło podczas rejestracji ma co najmniej pięć znaków oraz czy oba pola
+hasła są zgodne. Przycisk zatwierdzenia sygnalizuje trwające żądanie
+i pozostaje nieaktywny do jego zakończenia.
+
+Alternatywną ścieżką uwierzytelnienia jest Google Sign-In, dostępne po
+skonfigurowaniu identyfikatora klienta Google. Po pomyślnym logowaniu lub
+rejestracji aplikacja ustanawia sesję i otwiera listę lekcji. Błędy walidacji
+i uwierzytelniania są prezentowane w powiadomieniach bez usuwania danych
+wprowadzonych do formularza.
+
+\begin{figure}[htbp]
+  \centering
+  % Przycięcie pustych marginesów poprawia czytelność; pliki źródłowe pozostają pełne.
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio,trim={157.5bp 97.5bp 142.5bp 75bp},clip]{figures/educational-platform/ui-login.jpg}
+    \caption{Logowanie.}
+    \label{fig:edu-ui-login}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio,trim={135bp 56.25bp 131.25bp 67.5bp},clip]{figures/educational-platform/ui-register.jpg}
+    \caption{Tworzenie konta.}
+    \label{fig:edu-ui-register}
+  \end{subfigure}
+  \caption{Formularze logowania i rejestracji z opcją Google Sign-In.}
+  \label{fig:edu-ui-auth}
+\end{figure}
+
+\subsubsection{Wybór działu i lekcji}
+
+Widok \texttt{LessonsPage} grupuje lekcje w działy
+(rysunek~\ref{fig:edu-ui-lessons}). Nagłówek każdego działu przedstawia jego
+numer porządkowy, tytuł oraz liczbę ukończonych lekcji. Karty lekcji zawierają
+numer, tytuł, opcjonalny opis, status publikacji i przycisk rozpoczęcia sesji.
+Ukończone lekcje otrzymują osobne oznaczenie oraz przycisk
+\emph{Practice again}, umożliwiający powrót do poznanego materiału.
+
+Nad działami znajduje się pasek postępu całego kursu z liczbą i procentowym
+udziałem ukończonych lekcji. Wartości te są wyznaczane na podstawie listy
+lekcji oraz identyfikatorów ukończeń zwróconych przez API postępów.
+Jeżeli brak działów zawierających lekcje, widok prezentuje zestaw
+predefiniowanych lekcji demonstracyjnych z komunikatem wskazującym ich
+charakter. Łączna liczba punktów XP jest prezentowana w podsumowaniu
+ukończenia lekcji oraz w widoku statystyk.
+
+\begin{figure}[htbp]
+  \centering
+  % Przycięcie pustych marginesów pozwala czytelniej pokazać zawartość kursu.
+  \includegraphics[width=\textwidth,trim={596.25bp 560.25bp 415.5bp 71.25bp},clip]{figures/educational-platform/ui-lessons.jpg}
+  \caption{Lista lekcji pogrupowanych w działy z postępem kursu i statusem publikacji lekcji.}
+  \label{fig:edu-ui-lessons}
+\end{figure}
+
+\subsubsection{Ćwiczenia z kamerą i informacja zwrotna}
+
+Komponent \texttt{LessonPage} wczytuje wybraną lekcję i prezentuje kolejne
+ćwiczenia. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz numer
+bieżącego zadania. Poniżej wyświetlane są tytuł lekcji, polecenie, oczekiwany
+znak i liczba punktów możliwych do zdobycia. Centralnym elementem widoku
+jest lustrzany podgląd obrazu z kamery
+(rysunek~\ref{fig:edu-ui-session}).
+
+Zdjęcia i filmy wzorcowe przypisane do ćwiczenia są wyświetlane w niewielkim
+panelu nałożonym na prawy górny róg podglądu, w układzie
+\emph{Picture-in-Picture} wewnątrz strony. Panel można ukryć, przywrócić lub
+powiększyć w oknie modalnym, a przy wielu materiałach wybrać jeden z nich.
+Obsługiwane źródła obejmują bezpośrednie adresy obrazów i filmów oraz
+osadzone nagrania z YouTube i Vimeo. Filmy udostępnione jako pliki są
+odtwarzane bez dźwięku i w pętli, co pozwala wielokrotnie obserwować
+wykonanie znaku przed podjęciem próby.
+
+Przebieg interakcji obejmuje następujące kroki:
+\begin{enumerate}
+  \item Użytkownik wybiera \emph{Start recording}. Przy pierwszej próbie
+        przeglądarka prosi o zgodę na dostęp do kamery. Aplikacja pobiera
+        obraz bez dźwięku za pomocą \texttt{getUserMedia}.
+  \item \texttt{MediaRecorder} rejestruje trzysekundowy klip WebM.
+        Na podglądzie pojawia się wskaźnik trwającego nagrywania.
+  \item Nagrywanie kończy się automatycznie, a klip jest przesyłany do
+        serwisu modelu w celu rozpoznania gestu. W czasie oczekiwania na
+        odpowiedź interfejs wyświetla wskaźnik sprawdzania znaku.
+  \item W przypadku ćwiczeń pobranych z API rozpoznana etykieta jest
+        przesyłana do punktu końcowego walidacji odpowiedzi. Ćwiczenia
+        demonstracyjne porównują ją lokalnie z oczekiwaną etykietą;
+        takie porównanie jest również rozwiązaniem zastępczym przy błędzie
+        walidacji przez API.
+  \item Zielony symbol zatwierdzenia lub czerwony krzyżyk jest wyświetlany
+        na podglądzie przez dwie sekundy. Poprawna odpowiedź dodaje punkty
+        za ćwiczenie i przenosi do kolejnego zadania, natomiast błędna
+        pozostawia to samo ćwiczenie do ponownego wykonania.
+\end{enumerate}
+
+Taki przebieg zapewnia informację zwrotną po każdej zarejestrowanej próbie.
+Prezentowany wynik określa zgodność rozpoznanej etykiety z oczekiwaną
+odpowiedzią. Rysunek~\ref{fig:edu-ui-answer-feedback} zestawia oba możliwe
+wyniki oceny. Poprawną odpowiedź oznacza zielony symbol zatwierdzenia,
+natomiast próbę odrzuconą w ćwiczeniu dotyczącym glosy \emph{NIGHT}
+sygnalizują czerwony krzyżyk i czerwone zabarwienie podglądu
+(rysunek~\ref{fig:edu-ui-incorrect}). W drugim przypadku aplikacja
+nie przyznaje punktów, a numer bieżącego zadania pozostaje bez zmian.
+Po dwusekundowej prezentacji wyniku użytkownik może ponownie nagrać
+próbę wykonania tego samego znaku.
+Błędy dostępu do kamery, nagrywania lub rozpoznawania są
+zgłaszane w powiadomieniach, aby użytkownik mógł ponowić próbę.
+Strumień z kamery jest zatrzymywany po zakończeniu lekcji oraz przy
+opuszczeniu sesji.
+
+\begin{figure}[htbp]
+  \centering
+  % Kadry obejmują polecenie, pasek postępu oraz podgląd kamery.
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio,trim={671.25bp 300bp 498.75bp 67.5bp},clip]{figures/educational-platform/ui-recording.jpg}
+  \caption{Sesja ćwiczeniowa podczas nagrywania znaku odpowiadającego glosie \emph{MORNING}.}
+  \label{fig:edu-ui-session}
+  \label{fig:edu-ui-recording}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  % Porównanie wyników w tej samej skali, z zachowaniem polecenia i paska postępu.
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 500.25bp 67.5bp},clip]{figures/educational-platform/ui-feedback.jpg}
+    \caption{Poprawna odpowiedź w ćwiczeniu dotyczącym glosy \emph{MORNING}.}
+    \label{fig:edu-ui-feedback}
+  \end{subfigure}
+  \par\medskip
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 497.25bp 67.5bp},clip]{figures/educational-platform/ui-incorrect.jpg}
+    \caption{Błędna odpowiedź w ćwiczeniu dotyczącym glosy \emph{NIGHT}; użytkownik pozostaje przy zadaniu 2 z 3.}
+    \label{fig:edu-ui-incorrect}
+  \end{subfigure}
+  \caption{Informacja zwrotna po rozpoznaniu: akceptacja poprawnego znaku i odrzucenie błędnej odpowiedzi.}
+  \label{fig:edu-ui-answer-feedback}
+\end{figure}
+
+Po ostatniej poprawnej odpowiedzi aplikacja wyświetla podsumowanie
+z liczbą wykonanych ćwiczeń i wynikiem punktowym sesji
+(rysunek~\ref{fig:edu-ui-completion}). Jeżeli API zwróci wynik zapisania
+ukończenia, podsumowanie przedstawia także łączną liczbę XP i rozróżnia
+nagrodę za pierwsze ukończenie od ponownej praktyki. Przyciski pozwalają
+wrócić do listy lekcji lub przejść bezpośrednio do statystyk.
+W ten sposób punkty uzyskane podczas sesji są prezentowane oddzielnie
+od zgromadzonych na koncie punktów XP.
+
+\begin{figure}[htbp]
+  \centering
+  % Kadr obejmuje podsumowanie ukończenia oraz przyciski nawigacji.
+  \includegraphics[width=0.85\textwidth,trim={817.5bp 271.5bp 636bp 330bp},clip]{figures/educational-platform/ui-completion.jpg}
+  \caption{Podsumowanie ukończenia lekcji z punktami sesji i liczbą XP na koncie.}
+  \label{fig:edu-ui-completion}
+\end{figure}
+
+\subsubsection{Statystyki nauki i ustawienia konta}
+
+Widok \texttt{StatisticsPage} przedstawia wykres słupkowy aktywności
+z siedmiu dni (rysunek~\ref{fig:edu-ui-statistics}). Przełącznik miary
+pozwala wybrać dzienną liczbę XP lub ukończonych lekcji. Nawigacja tygodniowa
+umożliwia przeglądanie wcześniejszych raportów i powrót do bieżącego
+tygodnia, z zablokowanym przechodzeniem do przyszłych tygodni. Przy każdym
+słupku widoczna jest wartość liczbowa i oznaczenie dnia, a dzień bieżący
+jest wyróżniony. Cztery karty pod wykresem przedstawiają łączne XP, liczbę
+ukończonych lekcji, wskaźnik ukończeń i liczbę aktywnych dni. Wskaźnik
+ukończeń określa udział ukończonych lekcji względem liczby podejść.
+
+\begin{figure}[htbp]
+  \centering
+  % Kadr zachowuje wykres, wybór miary, nawigację tygodniową i karty statystyk.
+  \includegraphics[width=\textwidth,trim={596.25bp 300bp 414bp 71.25bp},clip]{figures/educational-platform/ui-statistics.jpg}
+  \caption{Statystyki nauki z wykresem aktywności tygodniowej i zbiorczymi wskaźnikami.}
+  \label{fig:edu-ui-statistics}
+\end{figure}
+
+Widok \texttt{SettingsPage} oddziela dane profilu od preferencji nauki
+i wyglądu (rysunek~\ref{fig:edu-ui-settings}). Użytkownik może zmienić nazwę
+wyświetlaną, opcjonalny dwuliterowy kod kraju, motyw ciemny lub jasny,
+preferencję powiadomień oraz dzienny cel wybrany spośród 1, 10, 30
+i 50~XP. Formularz udostępnia zapisanie i anulowanie zmian; przyciski stają
+się aktywne po modyfikacji wartości. Zapis aktualizuje konto przez API
+i stosuje wybrany motyw w aplikacji. Rysunek~\ref{fig:edu-ui-settings}
+przedstawia formularz ustawień w obu wariantach kolorystycznych,
+z zachowaniem tego samego układu i elementów sterowania.
+
+\begin{figure}[htbp]
+  \centering
+  % Kadr obejmuje formularze profilu i preferencji oraz przyciski zapisu i anulowania.
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,trim={742.5bp 416.25bp 558bp 67.5bp},clip]{figures/educational-platform/ui-settings.jpg}
+    \caption{Motyw ciemny.}
+    \label{fig:edu-ui-settings-dark}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,trim={742.5bp 414bp 563.25bp 67.5bp},clip]{figures/educational-platform/ui-settings-light.jpg}
+    \caption{Motyw jasny.}
+    \label{fig:edu-ui-settings-light}
+  \end{subfigure}
+  \caption{Ustawienia konta obejmujące dane profilu, wygląd i preferencje nauki w motywie ciemnym i jasnym.}
+  \label{fig:edu-ui-settings}
+\end{figure}
+
+\subsubsection{Zarządzanie treścią kursu}
+
+Widok \texttt{AdminPage} porządkuje zarządzanie kursem w trzech kolumnach:
+działy, lekcje wybranego działu i ćwiczenia wybranej lekcji
+(rysunek~\ref{fig:edu-ui-admin}). Układ odzwierciedla hierarchię treści,
+a wybór elementu w jednej kolumnie określa zawartość następnej.
+Administrator może tworzyć, edytować i usuwać te elementy za pomocą
+formularzy modalnych. Formularze działu i lekcji zawierają tytuł oraz
+numer porządkowy; lekcje mają ponadto opis i akcję publikacji.
+Usuwanie wymaga potwierdzenia, w tym ostrzeżenia o powiązanych lekcjach
+lub ćwiczeniach.
+
+Formularz ćwiczenia obejmuje polecenie, oczekiwaną etykietę, typ zadania,
+trudność, liczbę punktów oraz adresy materiałów wzorcowych z podglądem.
+Wybór typu dopuszcza pojedynczy gest lub zdanie, przy czym opisana sesja
+z kamerą ocenia etykietę rozpoznanego gestu. Okno dostępnych gestów
+udostępnia przeszukiwalną listę etykiet pobieranych z serwisu modelu;
+te same etykiety są proponowane podczas edycji odpowiedzi na ćwiczenie.
+Panel prezentuje źródło i rozmiar listy oraz pozwala ją odświeżyć.
+Jeżeli serwis modelu nie dostarczy listy, frontend korzysta z etykiet
+predefiniowanych lekcji demonstracyjnych. Panel umożliwia również
+zaimportowanie tych lekcji do backendu jako początkowej zawartości kursu.
+
+\begin{figure}[htbp]
+  \centering
+  % Kadr zachowuje trzy kolumny zarządzania oraz wskaźnik serwisu modelu.
+  \includegraphics[width=\textwidth,trim={547.5bp 499.5bp 366bp 60bp},clip]{figures/educational-platform/ui-admin.jpg}
+  \caption{Trójkolumnowy panel administracyjny do zarządzania treścią kursu.}
+  \label{fig:edu-ui-admin}
+\end{figure}
