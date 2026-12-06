@@ -1,0 +1,32 @@
+import logging
+from collections.abc import Awaitable, Callable
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
+
+
+class TaskQueueError(Exception):
+    """The job row was saved, but the task could not be handed to Celery."""
+
+
+async def commit_and_enqueue(
+    db: AsyncSession,
+    task,
+    job_id: int,
+    mark_failed: Callable[[str], Awaitable[object]],
+) -> None:
+    """Commit the job, then publish its task.
+
+    The worker reads the job in its own session, so publishing before the commit lets it
+    look for a row that is not visible yet. If publishing fails, the committed job is marked
+    as failed instead of staying `in_queue` forever.
+    """
+    await db.commit()
+    try:
+        task.delay(job_id)
+    except Exception as exc:
+        logger.error(f"Could not queue {task.name} for job {job_id}: {exc}")
+        await mark_failed(f"Could not queue the task: {exc}")
+        await db.commit()
+        raise TaskQueueError(f"Could not queue the task for job {job_id}") from exc

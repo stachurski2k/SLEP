@@ -6,14 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.crud.video import VideoCrud
+from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.schemas.import_video_job import ImportVideoJobSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.services.s3 import S3Service
+from app.services.task_queue import commit_and_enqueue
 from app.workers.tasks import process_video
 
 
 class VideoService:
     def __init__(self, db: AsyncSession):
+        self.db = db
         self.import_crud = ImportVideoJobCrud(db)
         self.video_crud = VideoCrud(db)
 
@@ -33,7 +36,14 @@ class VideoService:
             dataset_id,
             **clip_fields,
         )
-        process_video.delay(job.id)
+        await commit_and_enqueue(
+            self.db,
+            process_video,
+            job.id,
+            lambda message: self.import_crud.update_status(
+                job.id, ImportVideoJobStatusEnum.error, error_message=message
+            ),
+        )
 
         return ImportVideoJobSchema.model_validate(job)
 

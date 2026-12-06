@@ -61,7 +61,9 @@ Uses SQLAlchemy 2.0 async with `asyncpg` driver for the application. Alembic mig
 
 ### Celery Task Flow
 
-Video upload → `POST /api/v1/video/` → `VideoService.create_video()` → triggers `process_video.delay(video_id)` → worker downloads from S3, runs MediaPipe hand landmark detection, writes CSV, uploads CSV back to S3, updates DB. Worker config: `acks_late=True`, `prefetch_multiplier=1` (serial processing), max 3 retries.
+Video import → `POST /api/v1/import-video-jobs/` (or `/upload` for multipart) → `VideoService.create_video_import_job()` → `commit_and_enqueue()` commits the job **before** publishing `process_video.delay(job_id)` (the worker reads the job in its own session) → worker downloads from S3, runs MediaPipe Holistic, saves a `.npy`, uploads it to S3, then writes Video/Landmark/(Clip) and status `done` in one transaction. Exports follow the same pattern (`ExportDatasetService` → `export_dataset_task`). If publishing fails, the job is marked `error` and the API returns 503.
+
+Worker config: `acks_late=True`, `prefetch_multiplier=1`, max 3 retries. Failures go through `retry_or_fail()`: transient errors put the job back to `in_queue` and retry; `PermanentTaskError`, `IntegrityError` and missing S3 objects (404) fail immediately with status `error`. Async DB code in tasks runs through `run_async()` on one event loop per worker process.
 
 ### Job Tracking Models
 

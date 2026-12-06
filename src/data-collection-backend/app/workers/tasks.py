@@ -3,8 +3,12 @@ import os
 import logging
 import asyncio
 import numpy as np
+from botocore.exceptions import ClientError
+from sqlalchemy.exc import IntegrityError
 
+from app.crud.export_dataset_job import ExportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
+from app.models.export_dataset_job import ExportDatasetJobStatusEnum
 from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service
@@ -16,8 +20,38 @@ from app.core.config import config
 logger = logging.getLogger(__name__)
 
 
+RETRY_COUNTDOWN_SECONDS = 5
+
+_loop: asyncio.AbstractEventLoop | None = None
+
+
 def run_async(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    """Run a coroutine on one event loop kept for the whole worker process.
+
+    The async engine pools asyncpg connections bound to the loop that opened them, so every
+    task in a process must reuse the same loop (asyncio.run would break pooled connections).
+    """
+    global _loop
+    if _loop is None or _loop.is_closed():
+        _loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(_loop)
+    return _loop.run_until_complete(coro)
+
+
+class PermanentTaskError(Exception):
+    """A failure that retrying cannot fix (missing job, empty video, nothing to export)."""
+
+
+def is_permanent_error(exc: Exception) -> bool:
+    if isinstance(exc, PermanentTaskError):
+        return True
+    # Missing foreign keys (deleted dataset, gesture class, ...) will not appear on a retry either.
+    if isinstance(exc, IntegrityError):
+        return True
+    # Neither will a missing S3 object.
+    if isinstance(exc, ClientError):
+        return exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey"}
+    return False
 
 
 def set_import_job_status(job_id: int, status: ImportVideoJobStatusEnum, error_message: str | None = None):
@@ -27,6 +61,36 @@ def set_import_job_status(job_id: int, status: ImportVideoJobStatusEnum, error_m
             await session.commit()
 
     run_async(_update())
+
+
+def set_export_job_status(job_id: int, status: ExportDatasetJobStatusEnum, error_message: str | None = None):
+    async def _update():
+        async with AsyncSessionLocal() as session:
+            await ExportDatasetJobCrud(session).update_status(job_id, status, error_message=error_message)
+            await session.commit()
+
+    run_async(_update())
+
+
+def retry_or_fail(task, exc: Exception, set_status, in_queue_status, error_status):
+    """Record the failure on the job, then retry the task or give up.
+
+    Transient failures put the job back `in_queue` (with the last error as a note) and retry;
+    permanent failures and the last attempt end with status `error`.
+    """
+    attempt = task.request.retries + 1
+    is_final = is_permanent_error(exc) or task.request.retries >= task.max_retries
+    try:
+        if is_final:
+            set_status(error_status, str(exc))
+        else:
+            set_status(in_queue_status, f"Attempt {attempt} failed, retrying: {exc}")
+    except Exception as status_exc:
+        logger.error(f"Failed to update status of job {task.request.id}: {status_exc}")
+
+    if is_final:
+        raise exc
+    raise task.retry(exc=exc, countdown=RETRY_COUNTDOWN_SECONDS)
 
 
 def seconds_to_frame_range(
@@ -60,7 +124,7 @@ def process_video(self, job_id: int):
                 crud = ImportVideoJobCrud(session)
                 video_job = await crud.read(job_id)
                 if not video_job:
-                    raise ValueError(f"Video job {job_id} not found")
+                    raise PermanentTaskError(f"Video job {job_id} not found")
                 return video_job
 
         video_job = run_async(_get_video_job())
@@ -73,7 +137,7 @@ def process_video(self, job_id: int):
         landmarks_array = landmark_service.extract_from_video(local_path)
         frame_count = len(landmarks_array)
         if frame_count == 0:
-            raise ValueError("Video contains no frames")
+            raise PermanentTaskError("Video contains no frames")
         if video_job.duration_seconds:
             # Browser recordings (webm) often carry no reliable fps/duration metadata,
             # so trust the duration measured by the client.
@@ -114,7 +178,7 @@ def process_video(self, job_id: int):
                     await crud.add_landmark(video.id,s3_key)
                     if video_job.gesture_class_id is not None and video_job.gesture_type_id is not None:
                         if fps <= 0:
-                            raise ValueError("Cannot place clip: video fps is unknown")
+                            raise PermanentTaskError("Cannot place clip: video fps is unknown")
                         start_frame, end_frame = seconds_to_frame_range(
                             video_job.clip_start_seconds, video_job.clip_end_seconds, fps, frame_count
                         )
@@ -140,11 +204,13 @@ def process_video(self, job_id: int):
 
     except Exception as exc:
         logger.error(f"Error processing video {job_id}: {exc}")
-        try:
-            set_import_job_status(job_id, ImportVideoJobStatusEnum.error, error_message=str(exc))
-        except Exception as e:
-            logger.error(f"Failed to update error status for import job {job_id}: {e}")
-        raise self.retry(exc=exc, countdown=5)
+        retry_or_fail(
+            self,
+            exc,
+            lambda status, message: set_import_job_status(job_id, status, error_message=message),
+            ImportVideoJobStatusEnum.in_queue,
+            ImportVideoJobStatusEnum.error,
+        )
 
     finally:
         if local_path and os.path.exists(local_path):
@@ -161,8 +227,6 @@ def export_dataset_task(self, job_id: int):
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     
-    from app.models.export_dataset_job import ExportDatasetJobStatusEnum
-    from app.crud.export_dataset_job import ExportDatasetJobCrud
     from app.crud.dataset import DatasetCrud
     from app.crud.exported_dataset import ExportedDatasetCrud
     from app.models.video import Video
@@ -181,7 +245,7 @@ def export_dataset_task(self, job_id: int):
                 job_crud = ExportDatasetJobCrud(session)
                 job = await job_crud.read(job_id)
                 if not job:
-                    raise ValueError(f"Export job {job_id} not found")
+                    raise PermanentTaskError(f"Export job {job_id} not found")
                 
                 # Update status to processing
                 await job_crud.update_status(job_id, ExportDatasetJobStatusEnum.processing)
@@ -191,7 +255,7 @@ def export_dataset_task(self, job_id: int):
                 dataset_crud = DatasetCrud(session)
                 dataset = await dataset_crud.read(job.original_dataset_id)
                 if not dataset:
-                    raise ValueError(f"Dataset {job.original_dataset_id} not found")
+                    raise PermanentTaskError(f"Dataset {job.original_dataset_id} not found")
                 
                 # Fetch all videos in dataset with landmarks and clips
                 query = (
@@ -266,7 +330,7 @@ def export_dataset_task(self, job_id: int):
                         logger.warning(f"Could not remove temporary file {local_npy_temp_path}: {e}")
 
         if exported_clips_count == 0:
-            raise ValueError("No clips were exported. The dataset is empty or videos have no clips.")
+            raise PermanentTaskError("No clips were exported. The dataset is empty or videos have no clips.")
 
         # Zip the directory
         zip_filename = f"dataset_{dataset.id}_export_{job_id}.zip"
@@ -309,24 +373,13 @@ def export_dataset_task(self, job_id: int):
 
     except Exception as exc:
         logger.error(f"Error exporting dataset job {job_id}: {exc}")
-        
-        # Update job status to error
-        async def _set_error_status():
-            async with AsyncSessionLocal() as session:
-                job_crud = ExportDatasetJobCrud(session)
-                await job_crud.update_status(
-                    job_id=job_id,
-                    status=ExportDatasetJobStatusEnum.error,
-                    error_message=str(exc)
-                )
-                await session.commit()
-        
-        try:
-            run_async(_set_error_status())
-        except Exception as e:
-            logger.error(f"Failed to update error status for job {job_id}: {e}")
-            
-        raise self.retry(exc=exc, countdown=5)
+        retry_or_fail(
+            self,
+            exc,
+            lambda status, message: set_export_job_status(job_id, status, error_message=message),
+            ExportDatasetJobStatusEnum.in_queue,
+            ExportDatasetJobStatusEnum.error,
+        )
 
     finally:
         if temp_dir and os.path.exists(temp_dir):
