@@ -28,3 +28,11 @@ class ImportVideoJobCreateRequest(ImportVideoJobClipFields):
     video_filepath: str
     video_description: str
     dataset_id: int | None = None
+
+
+class ImportVideoUploadForm(ImportVideoJobClipFields):
+    """Form fields sent together with the video file in a multipart upload."""
+
+    video_name: str
+    video_description: str = ""
+    dataset_id: int | None = None
