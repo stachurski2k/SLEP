@@ -188,10 +188,6 @@ export default function LoginPage() {
           </button>
         </div>
 
-        <h2 className="m-0 text-3xl font-semibold tracking-tight text-foreground">
-          {mode === 'login' ? 'Welcome back' : 'Create your account'}
-        </h2>
-
         <div className="mt-6 grid gap-4">
           <label className="grid gap-2 text-sm font-medium text-soft">
             Email
@@ -201,8 +197,8 @@ export default function LoginPage() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
-              placeholder="you@example.com"
               required
+              autoFocus={true}
             />
           </label>
           <label className="grid gap-2 text-sm font-medium text-soft">
@@ -213,7 +209,6 @@ export default function LoginPage() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              placeholder="At least 5 characters"
               minLength={mode === 'register' ? 5 : undefined}
               required
             />
@@ -227,7 +222,6 @@ export default function LoginPage() {
                 value={passwordConfirmation}
                 onChange={(event) => setPasswordConfirmation(event.target.value)}
                 autoComplete="new-password"
-                placeholder="Repeat your password"
                 minLength={5}
                 required
               />
