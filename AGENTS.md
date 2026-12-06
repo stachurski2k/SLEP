@@ -17,7 +17,7 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Routery backendu: `src/data-collection-backend/app/api/v1`
 - Konfiguracja backendu: `src/data-collection-backend/app/core/config.py`
 - Docker Compose: `docker-compose.yml`
-- Dokumentacja architektury: `docs/architecture/` (np. `docs/architecture/data-collection.html`)
+- Dokumentacja architektury: `docs/architecture/` (`index.html`, `data-collection.html`, `language-learning.html`); po `docker compose up architecture-docs -d` dostępna pod `http://localhost:8088/`
 
 ## Komendy
 - Uruchomienie środowiska dev: `docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis -d`
@@ -45,17 +45,18 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
   - zmianę obsługi błędów i ponowień.
 
 ## Dokumentacja architektury (`docs/architecture/*.html`)
+- Nowy plik dopisz jako kartę w `docs/architecture/index.html`. Serwis `architecture-docs` montuje cały katalog, więc nie trzeba nic przebudowywać.
 - Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
 - Struktura `DATA`:
   - `nodes`: kafelki komponentów.
   - `groups`: ramki grup.
   - `edges`: połączenia `"a>b"`. Kierunek wskazuje inicjatora wywołania, a para z oboma kierunkami rysuje się z grotami po obu stronach.
   - `flows`: funkcjonalności end-to-end, czyli od akcji użytkownika do zapisanego wyniku, razem z pracą w tle i obsługą błędów.
-  - `risks`, `unknowns`, `fixed`: zakładka „Nieznane i ryzyka”.
+  - `risks`, `unknowns`, `fixed`: zakładka „Nieznane i ryzyka”. `fixed` to problemy naprawione w otwartych PR; po merge'u usuń je stąd i z `risks`.
 - Każdy krok w `flows[].steps` ma pola `phase`, `title`, `text`, `nodes`, `edges`, `conf` i `src`.
   - `edges` w kroku pokazują kierunek przepływu danych, np. odczyt z bazy to `postgres>api`. Para węzłów musi istnieć w `DATA.edges`.
   - `text` pisz prostym językiem, bez nazw klas i funkcji. Adresy URL mogą zostać.
-  - Szczegóły techniczne idą do `src` jako `plik:linia`. Ścieżki są skrócone: `app/…` i `alembic/…` to backend, a `pages/…`, `components/…` i `actions.ts` to `src/data-collection-frontend/src`.
+  - Szczegóły techniczne idą do `src` jako `plik:linia`. Ścieżki są skrócone, a konwencję skrótów każdego pliku opisuje jego `meta.intro`.
 - Pewność oznaczaj w `conf`: `kod` (wynika wprost z kodu), `wniosek` (interpretacja) albo `domysl` (brak dowodu).
 - Po edycji sprawdź w konsoli przeglądarki `__verify()`. Ma zwrócić `ok: true`, co oznacza:
   - żadna linia nie przecina kafelka;
