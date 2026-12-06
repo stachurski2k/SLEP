@@ -169,6 +169,18 @@ services:
     networks:
       - slep-network
 
+  # Dokumentacja architektury (docs/architecture) jako statyczne strony; zmiany widać po odświeżeniu.
+  architecture-docs:
+    image: nginx:alpine
+    container_name: architecture-docs
+    restart: unless-stopped
+    ports:
+      - 8088:80
+    volumes:
+      - ./docs/architecture:/usr/share/nginx/html:ro
+    networks:
+      - slep-network
+
 volumes:
   postgres-data:
   redis-data:

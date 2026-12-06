@@ -1,0 +1,1541 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architektura language-learning</title>
+<style>
+:root {
+  --bg: #f5f6f8; --fg: #1b1f24; --muted: #5b6472; --panel: #ffffff; --border: #d5dae1;
+  --tile: #ffffff; --tile-border: #8a94a3; --edge: #8f99a8; --accent: #d9480f; --accent-bg: #fff1e6;
+  --group: #eceff4; --group-border: #c3cad4; --focus: #1c7ed6;
+  --kod: #2b8a3e; --wniosek: #a85d00; --domysl: #c92a2a; --code-bg: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
+    --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
+    --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
+    --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
+  --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
+  --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
+  --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 14px 16px 6px; }
+header h1 { font-size: 18px; margin: 0; }
+header .meta { color: var(--muted); font-size: 12px; }
+header .spacer { flex: 1; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--tile-border); }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button[aria-selected="true"], button.on { background: var(--accent-bg); border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+nav[role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 16px; }
+.toolbar .zoomval { color: var(--muted); font-size: 12px; min-width: 44px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; color: var(--muted); font-size: 12px; align-items: center; }
+.layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 12px; margin: 6px 16px 24px; align-items: start; }
+.layout.full { grid-template-columns: minmax(0, 1fr); }
+#stage { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: auto; max-height: calc(100vh - 150px); }
+#diagram { display: block; }
+.grp rect { fill: var(--group); stroke: var(--group-border); stroke-dasharray: 5 4; }
+.grp text { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.node rect { fill: var(--tile); stroke: var(--tile-border); stroke-width: 1.4; }
+.node .lbl { fill: var(--fg); font-size: 13.5px; font-weight: 600; }
+.node .sub { fill: var(--muted); font-size: 11px; }
+.node { cursor: pointer; transition: opacity .15s; }
+.node:focus { outline: none; }
+.node:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
+.node.active rect { stroke: var(--accent); stroke-width: 2.6; fill: var(--accent-bg); }
+.node.dim, .edge.dim { opacity: .2; }
+.edge { stroke: var(--edge); stroke-width: 1.6; fill: none; transition: opacity .15s; }
+.edge.hl { stroke: var(--accent); stroke-width: 2.6; }
+.flowline { stroke: var(--accent); stroke-width: 3; fill: none; stroke-dasharray: 8 5; animation: dash 1s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -13; } }
+@media (prefers-reduced-motion: reduce) { .flowline { animation: none; stroke-dasharray: none; } }
+.mk-n { fill: var(--edge); } .mk-h { fill: var(--accent); }
+#panel { padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); position: sticky; top: 8px; max-height: calc(100vh - 150px); overflow: auto; min-width: 0; }
+.layout.full #panel { position: static; max-height: none; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } #panel { position: static; max-height: none; } }
+#panel h2 { font-size: 16px; margin: 0 0 6px; }
+#panel h3 { font-size: 14px; margin: 14px 0 6px; }
+#panel p { margin: 6px 0; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; word-break: break-word; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 10px; border: 1px solid currentColor; margin-right: 4px; white-space: nowrap; }
+.b-kod { color: var(--kod); } .b-wniosek { color: var(--wniosek); } .b-domysl { color: var(--domysl); }
+.steps { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.steps li { margin: 2px 0; }
+.steps li.phase { margin: 10px 0 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.phase-now { margin: 10px 0 0 !important; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.steptext { font-size: 15px; max-width: 80ch; }
+.steps button { border: none; background: none; padding: 2px 4px; text-align: left; color: var(--muted); }
+.steps li.cur button { color: var(--fg); font-weight: 600; background: var(--accent-bg); border-radius: 4px; }
+.stepctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.stepctl .count { color: var(--muted); margin-left: 6px; }
+.conns { margin: 6px 0 0; padding-left: 18px; }
+table.risk { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.risk th, table.risk td { border-top: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.sev { font-weight: 700; white-space: nowrap; }
+.sev-wysoka { color: var(--domysl); } .sev-średnia { color: var(--wniosek); } .sev-niska { color: var(--muted); }
+.hidden { display: none !important; }
+.hint { color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) { header, nav[role="tablist"], .toolbar { padding-left: 16px; padding-right: 16px; } .legend { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="meta" id="meta"></span>
+  <span class="spacer"></span>
+  <button id="themeBtn" type="button" aria-label="Przełącz motyw">Motyw: auto</button>
+</header>
+<nav role="tablist" id="tabs" aria-label="Widoki"></nav>
+<div class="toolbar" id="toolbar">
+  <button type="button" id="zoomOut" aria-label="Pomniejsz">−</button>
+  <button type="button" id="zoomIn" aria-label="Powiększ">+</button>
+  <button type="button" id="zoomFit">Dopasuj do okna</button>
+  <span class="zoomval" id="zoomVal"></span>
+  <span class="legend">
+    <span><span class="badge b-kod">[kod]</span>wprost z kodu</span>
+    <span><span class="badge b-wniosek">[wniosek]</span>interpretacja</span>
+    <span><span class="badge b-domysl">[domysł]</span>bez dowodu</span>
+  </span>
+</div>
+<main class="layout" id="layout">
+  <div id="stage"><svg id="diagram" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram komponentów aplikacji language-learning"></svg></div>
+  <section id="panel" aria-live="polite"></section>
+</main>
+
+<script>
+/* ==================== DANE (jedyne źródło treści) ==================== */
+const DATA = {
+  "meta": {
+    "title": "Aplikacja do nauki (language-learning): architektura",
+    "repo": "SLEP",
+    "commit": "main @ 0d93ed0",
+    "width": 1220,
+    "height": 650,
+    "tile": {
+      "w": 170,
+      "h": 64
+    },
+    "intro": "Diagram pokazuje komponenty aplikacji do nauki języka migowego, uruchamiane z docker-compose.yml: przeglądarkę, nginx, API, usługę rozpoznawania gestów (model-service), bazę oraz usługi zewnętrzne. Najedź lub kliknij kafelek (albo przejdź Tabem i naciśnij Enter), aby zobaczyć jego opis i połączenia. Strzałka wskazuje, kto inicjuje wywołanie. Zakładki 1–8 opisują funkcjonalności od kliknięcia użytkownika do zapisanego wyniku; strzałki pokazują w nich kierunek przepływu danych w danym kroku. Ścieżki źródeł są skrócone: modules/…, shared/… i main.py to src/language-learning-backend; pages/…, api/…, auth/…, components/…, data/… i router/… to src/language-learning-frontend/src; app/… i scripts/… to src/model-service."
+  },
+  "groups": [
+    {
+      "id": "klient",
+      "label": "Klient",
+      "x": 20,
+      "y": 186,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "google",
+      "label": "Zewnętrzne: Google",
+      "x": 260,
+      "y": 26,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "brzeg",
+      "label": "Brzeg (HTTPS)",
+      "x": 260,
+      "y": 186,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "aplikacja",
+      "label": "Aplikacja",
+      "x": 500,
+      "y": 26,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "dane",
+      "label": "Dane",
+      "x": 980,
+      "y": 26,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "granica",
+      "label": "Granica systemu",
+      "x": 980,
+      "y": 186,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "ml",
+      "label": "Rozpoznawanie gestów (model-service)",
+      "x": 500,
+      "y": 346,
+      "w": 450,
+      "h": 272
+    },
+    {
+      "id": "zrodla",
+      "label": "Zewnętrzne: artefakty",
+      "x": 980,
+      "y": 346,
+      "w": 210,
+      "h": 132
+    },
+    {
+      "id": "wolumen",
+      "label": "Pliki modelu",
+      "x": 980,
+      "y": 486,
+      "w": 210,
+      "h": 132
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Przeglądarka",
+      "sub": "SPA React 19 + Vite",
+      "x": 40,
+      "y": 220,
+      "group": "klient",
+      "conf": "kod",
+      "desc": "Aplikacja dla uczących się i administratora. Ekrany: logowanie i rejestracja, lista lekcji, lekcja z kamerą, statystyki, ustawienia, panel admina. Sesję (tokeny i rolę) trzyma w localStorage, a przy odpowiedzi 401 sama odświeża token. Wideo z kamery wysyła bezpośrednio do model-service, a wynik rozpoznania do API.",
+      "src": "router/AppRoutes.tsx:12-40; api/client.ts:45-77; auth/storage.ts:3-31"
+    },
+    {
+      "id": "google",
+      "label": "Google Identity",
+      "sub": "logowanie Google",
+      "x": 280,
+      "y": 60,
+      "group": "google",
+      "conf": "kod",
+      "desc": "Przeglądarka ładuje skrypt Google i pokazuje przycisk „Zaloguj przez Google”, który zwraca token tożsamości. API sprawdza ten token w usłudze tokeninfo Google. Działa tylko po ustawieniu VITE_GOOGLE_CLIENT_ID.",
+      "src": "pages/auth/LoginPage.tsx:16-60; modules/auth/infrastructure/security.py:134-199"
+    },
+    {
+      "id": "nginx",
+      "label": "nginx",
+      "sub": "language-learning-frontend",
+      "x": 280,
+      "y": 220,
+      "group": "brzeg",
+      "conf": "kod",
+      "desc": "Serwuje aplikację na :3443 (HTTPS z własnym certyfikatem, bo kamera działa tylko w bezpiecznym kontekście; :3001 przekierowuje na HTTPS). Proxy /api/ → API (:8000) i /model-service/ → model-service (:5001). Oba proxy idą przez porty hosta (host.docker.internal), nie przez sieć Dockera.",
+      "src": "language-learning-frontend/nginx.conf:1-30; language-learning-frontend/Dockerfile:33-38"
+    },
+    {
+      "id": "api",
+      "label": "API (FastAPI)",
+      "sub": "language-learning-api :8000",
+      "x": 520,
+      "y": 60,
+      "group": "aplikacja",
+      "conf": "kod",
+      "desc": "Jedna aplikacja FastAPI z pięcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty). Tabele tworzy przy starcie, bez migracji, i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
+      "src": "main.py:25-83; shared/database.py:41-52"
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL 17",
+      "sub": "baza slep (współdzielona)",
+      "x": 1000,
+      "y": 60,
+      "group": "dane",
+      "conf": "kod",
+      "desc": "Tabele aplikacji: user_credentials, refresh_tokens, external_identities, users, user_profiles, user_preferences, units, lessons, exercises, exercise_media, user_progress, lesson_progress, daily_activities. Ta sama baza slep co data-collection.",
+      "src": "modules/*/infrastructure/models.py; docker-compose.yml:50-63,74"
+    },
+    {
+      "id": "dc",
+      "label": "data-collection",
+      "sub": "granica: ta sama baza",
+      "x": 1000,
+      "y": 220,
+      "group": "granica",
+      "conf": "kod",
+      "desc": "Poza zakresem tego diagramu (osobny dokument data-collection.html). Korzysta z tej samej bazy, ale z innych tabel. Aplikacja do nauki nie czyta jego danych, a model-service nie korzysta z jego eksportów.",
+      "src": "docs/architecture/data-collection.html"
+    },
+    {
+      "id": "model",
+      "label": "model-service",
+      "sub": "FastAPI :5001",
+      "x": 520,
+      "y": 380,
+      "group": "ml",
+      "conf": "kod",
+      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict, do 200 MB) i zwraca etykietę gestu z oceną pewności. Udostępnia też listę znanych znaków (GET /api/v1/classes). Bez uwierzytelniania. Korzysta z GPU, jeśli jest dostępne.",
+      "src": "app/main.py:60-145; docker-compose.yml:98-116"
+    },
+    {
+      "id": "mediapipe",
+      "label": "MediaPipe Hands + Pose",
+      "sub": "pula 2 detektorów",
+      "x": 520,
+      "y": 520,
+      "group": "ml",
+      "conf": "kod",
+      "desc": "Wyznacza w każdej klatce położenie dłoni i barków/ramion: 144 liczby na klatkę (6 punktów ciała i po 21 punktów każdej dłoni). Pula dwóch detektorów, więc naraz obsługiwane są najwyżej 2 nagrania, a kolejne czekają do 30 s.",
+      "src": "app/landmarks.py:27-30,84-190; app/inference.py:43-65"
+    },
+    {
+      "id": "encoder",
+      "label": "Enkoder + FAISS",
+      "sub": "porównanie z wzorcami",
+      "x": 760,
+      "y": 520,
+      "group": "ml",
+      "conf": "kod",
+      "desc": "Sieć typu Transformer zamienia oczyszczoną sekwencję ruchu (60 klatek) na wektor cech. FAISS szuka najbliższych wzorców z nagrań treningowych, a etykieta najbliższego wzorca jest wynikiem. Nie ma progu odrzucenia: zawsze zwracany jest jakiś znak.",
+      "src": "app/model.py:8-72; app/inference.py:78-157"
+    },
+    {
+      "id": "artifacts",
+      "label": "Google Drive + CDN",
+      "sub": "źródło plików modelu",
+      "x": 1000,
+      "y": 380,
+      "group": "zrodla",
+      "conf": "kod",
+      "desc": "Skąd pochodzą pliki modelu: wytrenowany enkoder i wektory wzorców z Google Drive, modele MediaPipe z CDN Google. Pobierane przy starcie kontenera, jeśli jeszcze ich nie ma.",
+      "src": "scripts/fetch_artifacts.py:21-64; model-service/Dockerfile:34"
+    },
+    {
+      "id": "storage",
+      "label": "Wolumen modelu",
+      "sub": "model-service-storage",
+      "x": 1000,
+      "y": 520,
+      "group": "wolumen",
+      "conf": "kod",
+      "desc": "Wolumen Dockera z plikami modelu: best_encoder.pt, train_embeddings.npz, hand_landmarker.task, pose_landmarker_full.task. Wczytywany do pamięci przy starcie usługi.",
+      "src": "app/config.py:8-18; docker-compose.yml:105-106"
+    }
+  ],
+  "edges": [
+    {
+      "id": "browser>nginx",
+      "label": "aplikacja, API i model-service przez jeden adres",
+      "proto": "HTTPS :3443",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:9-36"
+    },
+    {
+      "id": "browser>google",
+      "label": "skrypt i okno logowania Google",
+      "proto": "HTTPS",
+      "conf": "kod",
+      "src": "pages/auth/LoginPage.tsx:33-60"
+    },
+    {
+      "id": "nginx>api",
+      "label": "proxy /api/ przez port hosta 8000",
+      "proto": "HTTP",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:17-23"
+    },
+    {
+      "id": "nginx>model",
+      "label": "proxy /model-service/ przez port hosta 5001",
+      "proto": "HTTP",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:25-30"
+    },
+    {
+      "id": "api>postgres",
+      "label": "odczyt i zapis wszystkich danych aplikacji",
+      "proto": "SQL asyncpg",
+      "conf": "kod",
+      "src": "shared/database.py:41-52"
+    },
+    {
+      "id": "api>google",
+      "label": "weryfikacja tokenu Google (tokeninfo)",
+      "proto": "HTTPS",
+      "conf": "kod",
+      "src": "modules/auth/infrastructure/security.py:160-194"
+    },
+    {
+      "id": "model>mediapipe",
+      "label": "analiza klatek nagrania",
+      "proto": "w procesie",
+      "conf": "kod",
+      "src": "app/inference.py:206-210"
+    },
+    {
+      "id": "model>encoder",
+      "label": "wektor cech i wyszukanie wzorca",
+      "proto": "w procesie",
+      "conf": "kod",
+      "src": "app/inference.py:217-224"
+    },
+    {
+      "id": "model>artifacts",
+      "label": "pobranie plików modelu przy starcie",
+      "proto": "HTTPS",
+      "conf": "kod",
+      "src": "scripts/fetch_artifacts.py:47-64"
+    },
+    {
+      "id": "model>storage",
+      "label": "zapis i odczyt plików modelu",
+      "proto": "pliki",
+      "conf": "kod",
+      "src": "app/main.py:43-65; app/config.py:15-18"
+    },
+    {
+      "id": "dc>postgres",
+      "label": "własne tabele w tej samej bazie",
+      "proto": "SQL",
+      "conf": "kod",
+      "src": "docker-compose.yml:118-131"
+    }
+  ],
+  "flows": [
+    {
+      "id": "register",
+      "title": "1. Rejestracja",
+      "summary": "Nowy użytkownik zakłada konto e-mailem i hasłem. Wynik: konto z rolą „user” w bazie i od razu zalogowana sesja w przeglądarce.",
+      "steps": [
+        {
+          "phase": "W przeglądarce",
+          "title": "Formularz rejestracji",
+          "text": "Na stronie /register użytkownik podaje e-mail, hasło i powtórzone hasło.",
+          "nodes": [
+            "browser"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "pages/auth/LoginPage.tsx:89-119; router/AppRoutes.tsx:16-22"
+        },
+        {
+          "phase": "W przeglądarce",
+          "title": "Wysłanie danych",
+          "text": "Formularz trafia przez nginx do API: POST /api/v1/auth/register.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api"
+          ],
+          "conf": "kod",
+          "src": "api/auth.ts:26-38"
+        },
+        {
+          "phase": "W API",
+          "title": "Kontrola danych",
+          "text": "API sprawdza, czy hasła są zgodne i czy e-mail oraz hasło spełniają reguły. Błąd oznacza odpowiedź 400.",
+          "nodes": [
+            "api"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:54-62; modules/auth/presentation/controllers.py:58-64"
+        },
+        {
+          "phase": "W API",
+          "title": "Czy konto już istnieje",
+          "text": "API szuka konta o tym e-mailu. Jeśli takie jest, zwraca 409.",
+          "nodes": [],
+          "edges": [
+            "api>postgres",
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:64-68; modules/auth/presentation/controllers.py:65-66"
+        },
+        {
+          "phase": "W API",
+          "title": "Zapis konta",
+          "text": "Hasło jest haszowane (bcrypt), a konto zapisywane z rolą „user”. Profil z ustawieniami powstanie później, przy pierwszym wejściu do aplikacji (zakładka „Konto i ustawienia”).",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:70-80; modules/auth/infrastructure/security.py:25-33"
+        },
+        {
+          "phase": "W API",
+          "title": "Wydanie tokenów",
+          "text": "API wydaje token dostępu ważny 60 minut (z id, e-mailem i rolą) oraz losowy token odświeżania ważny 7 dni, który zapisuje w bazie. Wszystko w jednej transakcji z kontem.",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:87-95,248-260; modules/auth/infrastructure/security.py:85-114; shared/database.py:41-52"
+        },
+        {
+          "phase": "Wynik",
+          "title": "Zalogowany od razu",
+          "text": "Przeglądarka dostaje tokeny i rolę (201), zapisuje je w localStorage i przechodzi do listy lekcji, bez osobnego logowania.",
+          "nodes": [],
+          "edges": [
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/auth/LoginPage.tsx:120; auth/AuthProvider.tsx:59-63; auth/storage.ts:28-31"
+        }
+      ]
+    },
+    {
+      "id": "login",
+      "title": "2. Logowanie e-mailem",
+      "summary": "Użytkownik loguje się e-mailem i hasłem. Wynik: nowa para tokenów i sesja w przeglądarce, z rolą decydującą o dostępie do panelu admina.",
+      "steps": [
+        {
+          "phase": "W przeglądarce",
+          "title": "Formularz logowania",
+          "text": "Na stronie /login użytkownik podaje e-mail i hasło, które trafiają do POST /api/v1/auth/login.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api"
+          ],
+          "conf": "kod",
+          "src": "pages/auth/LoginPage.tsx:89-113; api/auth.ts:12-24"
+        },
+        {
+          "phase": "W API",
+          "title": "Odszukanie konta",
+          "text": "API szuka konta po e-mailu. Brak konta albo konto bez hasła (np. założone przez Google) daje 401 „Niepoprawny e-mail lub hasło”.",
+          "nodes": [],
+          "edges": [
+            "api>postgres",
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:97-105; modules/auth/presentation/controllers.py:87-91"
+        },
+        {
+          "phase": "W API",
+          "title": "Sprawdzenie hasła",
+          "text": "Hasło jest porównywane z zapisanym skrótem bcrypt; starszy format PBKDF2 też jest akceptowany. Niezgodność to również 401, z tym samym komunikatem.",
+          "nodes": [
+            "api"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:107-108; modules/auth/infrastructure/security.py:35-64"
+        },
+        {
+          "phase": "W API",
+          "title": "Nowa para tokenów",
+          "text": "Tak jak przy rejestracji: token dostępu na 60 minut z rolą i token odświeżania na 7 dni zapisany w bazie. Każde logowanie dodaje nowy token odświeżania, a stare pozostają ważne.",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:110-123,248-260"
+        },
+        {
+          "phase": "Wynik",
+          "title": "Sesja i rola",
+          "text": "Przeglądarka zapisuje sesję w localStorage. Z roli w sesji wynika, czy widać panel admina; API i tak sprawdza rolę w tokenie przy każdym żądaniu administracyjnym.",
+          "nodes": [],
+          "edges": [
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "auth/AuthProvider.tsx:59-63; router/AppRoutes.tsx:12-40; modules/auth/presentation/dependencies.py:100-142"
+        },
+        {
+          "phase": "Konto administratora",
+          "title": "Skąd jest admin",
+          "text": "Administratora nie da się zarejestrować. API przy każdym starcie zakłada konto admin@admin.pl z hasłem „admin” (o ile nie ustawiono innych w zmiennych środowiskowych). Jeśli konto istnieje, przywraca mu rolę admina i to hasło.",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "main.py:25-38; modules/auth/infrastructure/seed.py:16-67"
+        }
+      ]
+    },
+    {
+      "id": "google",
+      "title": "3. Logowanie przez Google",
+      "summary": "Użytkownik loguje się kontem Google, bez hasła w aplikacji. Wynik: konto powiązane z tożsamością Google (nowe lub istniejące o tym samym e-mailu) i sesja w przeglądarce.",
+      "steps": [
+        {
+          "phase": "W przeglądarce",
+          "title": "Przycisk Google",
+          "text": "Jeśli aplikację zbudowano z identyfikatorem klienta Google, strona logowania ładuje skrypt Google i pokazuje jego przycisk. Bez identyfikatora przycisk nie działa.",
+          "nodes": [],
+          "edges": [
+            "browser>google",
+            "google>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/auth/LoginPage.tsx:16-70,134"
+        },
+        {
+          "phase": "W przeglądarce",
+          "title": "Token od Google",
+          "text": "Po wybraniu konta Google zwraca przeglądarce podpisany token tożsamości. Aplikacja wysyła go do POST /api/v1/auth/google.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api"
+          ],
+          "conf": "kod",
+          "src": "pages/auth/LoginPage.tsx:39-50; api/auth.ts:40-52"
+        },
+        {
+          "phase": "W API",
+          "title": "Weryfikacja w Google",
+          "text": "API pyta usługę tokeninfo Google, czy token jest prawdziwy, i odczytuje z niego identyfikator konta Google i e-mail. Jeśli ustawiono GOOGLE_CLIENT_ID, sprawdza też, czy token wystawiono dla tej aplikacji.",
+          "nodes": [],
+          "edges": [
+            "api>google",
+            "google>api"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/infrastructure/security.py:160-194"
+        },
+        {
+          "phase": "W API",
+          "title": "Furtka testowa",
+          "text": "Token zaczynający się od „mock_” lub „dev_” jest przyjmowany bez pytania Google, w każdym środowisku. Z mock_admin@admin.pl powstaje e-mail admin@admin.pl, co w następnym kroku daje dostęp do konta administratora.",
+          "nodes": [
+            "api"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "modules/auth/infrastructure/security.py:151-158"
+        },
+        {
+          "phase": "W API",
+          "title": "Znane konto Google",
+          "text": "Jeśli to konto Google było już powiązane, API loguje na powiązane konto aplikacji.",
+          "nodes": [],
+          "edges": [
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:138-149"
+        },
+        {
+          "phase": "W API",
+          "title": "Nowe konto Google",
+          "text": "Jeśli nie, API szuka konta o tym samym e-mailu i wiąże je z Google bez dodatkowego potwierdzenia. Gdy go nie ma, zakłada nowe konto bez hasła. W obu przypadkach zapisuje powiązanie z Google.",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:150-172"
+        },
+        {
+          "phase": "Wynik",
+          "title": "Tokeny i sesja",
+          "text": "API wydaje tokeny jak przy zwykłym logowaniu, a przeglądarka zapisuje sesję. Konto bez hasła może potem logować się tylko przez Google.",
+          "nodes": [],
+          "edges": [
+            "api>postgres",
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:174-187; pages/auth/LoginPage.tsx:48-49; modules/auth/application/services.py:104-105"
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "title": "4. Sesja i wylogowanie",
+      "summary": "Co dzieje się z sesją po zalogowaniu: przeglądarka sama odświeża wygasły token, a wylogowanie unieważnia token odświeżania.",
+      "steps": [
+        {
+          "phase": "Każde żądanie",
+          "title": "Token w nagłówku",
+          "text": "Każde żądanie do API dostaje nagłówek z tokenem dostępu z localStorage. API odczytuje z niego id użytkownika i rolę, bez zaglądania do bazy.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api"
+          ],
+          "conf": "kod",
+          "src": "api/client.ts:45-57; modules/auth/presentation/dependencies.py:57-97"
+        },
+        {
+          "phase": "Wygasły token",
+          "title": "Odpowiedź 401",
+          "text": "Po 60 minutach token dostępu wygasa i API odpowiada 401.",
+          "nodes": [],
+          "edges": [
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/infrastructure/security.py:21,116-131"
+        },
+        {
+          "phase": "Wygasły token",
+          "title": "Wymiana tokenu odświeżania",
+          "text": "Przeglądarka wysyła token odświeżania do POST /api/v1/auth/refresh. Kilka równoczesnych żądań czeka na jedną wymianę.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api"
+          ],
+          "conf": "kod",
+          "src": "api/client.ts:21-43,59-69"
+        },
+        {
+          "phase": "Wygasły token",
+          "title": "Rotacja w API",
+          "text": "API sprawdza, czy token istnieje, nie wygasł i nie został unieważniony. Następnie unieważnia go i wydaje nową parę tokenów.",
+          "nodes": [],
+          "edges": [
+            "api>postgres",
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:189-214"
+        },
+        {
+          "phase": "Wygasły token",
+          "title": "Powtórzenie żądania",
+          "text": "Przeglądarka zapisuje nowe tokeny i powtarza pierwotne żądanie. Gdy wymiana się nie uda, czyści sesję i pokazuje ekran logowania.",
+          "nodes": [],
+          "edges": [
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "api/client.ts:31-38,69-76; auth/AuthProvider.tsx:75-84"
+        },
+        {
+          "phase": "Wylogowanie",
+          "title": "Wylogowanie",
+          "text": "Przeglądarka natychmiast czyści sesję i wysyła token odświeżania do unieważnienia (POST /api/v1/auth/logout). Token dostępu nie jest unieważniany i działa do wygaśnięcia.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "auth/AuthProvider.tsx:65-73; modules/auth/application/services.py:216-222"
+        }
+      ]
+    },
+    {
+      "id": "lesson",
+      "title": "5. Lekcja z rozpoznawaniem gestów",
+      "summary": "Uczący się pokazuje znaki do kamery, a usługa rozpoznawania sprawdza, czy to właściwy gest. Wynik: ukończona lekcja, przyznane XP i wpis w dziennej aktywności.",
+      "steps": [
+        {
+          "phase": "Przy starcie model-service",
+          "title": "Przygotowanie modelu",
+          "text": "Kontener model-service pobiera brakujące pliki modelu (enkoder i wzorce z Google Drive, MediaPipe z CDN), wczytuje je do pamięci, buduje indeks wzorców i tworzy pulę dwóch detektorów. Bez kompletu plików usługa nie wystartuje.",
+          "nodes": [],
+          "edges": [
+            "model>artifacts",
+            "artifacts>model",
+            "model>storage",
+            "storage>model"
+          ],
+          "conf": "kod",
+          "src": "model-service/Dockerfile:34; app/main.py:43-69; app/inference.py:177-204"
+        },
+        {
+          "phase": "Wybór lekcji",
+          "title": "Lista lekcji",
+          "text": "Strona lekcji pobiera działy z lekcjami (GET /api/v1/units) i ukończone lekcje (GET /api/v1/progress/summary). Obok są lekcje wbudowane w aplikację, zdefiniowane w kodzie frontendu.",
+          "nodes": [],
+          "edges": [
+            "postgres>api",
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonsPage.tsx:20-45,205; data/lessons.ts:4-35"
+        },
+        {
+          "phase": "Wybór lekcji",
+          "title": "Otwarcie lekcji",
+          "text": "Dla lekcji z bazy aplikacja pobiera jej ćwiczenia, bez poprawnych odpowiedzi (GET /api/v1/lessons/{id}), i rejestruje rozpoczęcie próby (POST /api/v1/progress/lessons/{id}/start). Lekcje wbudowane nie kontaktują się z API.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:37-71,146-152; modules/learning/presentation/schemas.py:113-121"
+        },
+        {
+          "phase": "Pokazanie znaku",
+          "title": "Nagranie z kamery",
+          "text": "Po kliknięciu przeglądarka włącza kamerę (dlatego strona działa na HTTPS) i nagrywa dokładnie 3 sekundy, bez odliczania.",
+          "nodes": [
+            "browser"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:17,191-203,297-336"
+        },
+        {
+          "phase": "Rozpoznanie",
+          "title": "Wysłanie do model-service",
+          "text": "Nagranie trafia przez nginx do usługi rozpoznawania (POST /model-service/api/v1/predict). Bez tokenu, więc usługa nie wie, kto pyta. Gdy oba detektory są zajęte dłużej niż 30 s, usługa zwraca 503.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>model"
+          ],
+          "conf": "kod",
+          "src": "api/prediction.ts:4-31; app/main.py:100-127; app/inference.py:50-59"
+        },
+        {
+          "phase": "Rozpoznanie",
+          "title": "Odczyt ruchu",
+          "text": "Detektory MediaPipe wyznaczają w każdej klatce położenie dłoni i ramion. Gdy użytecznych klatek jest mniej niż 8, usługa zwraca 422 („nie wykryto gestu”).",
+          "nodes": [],
+          "edges": [
+            "model>mediapipe",
+            "mediapipe>model"
+          ],
+          "conf": "kod",
+          "src": "app/landmarks.py:84-190; app/inference.py:206-215"
+        },
+        {
+          "phase": "Rozpoznanie",
+          "title": "Porównanie z wzorcami",
+          "text": "Sekwencja jest oczyszczana (uzupełnienie braków, wygładzenie, usunięcie bezruchu, normalizacja względem barków, 60 klatek). Enkoder zamienia ją na wektor, a FAISS szuka najbliższego wzorca treningowego.",
+          "nodes": [],
+          "edges": [
+            "model>encoder",
+            "encoder>model"
+          ],
+          "conf": "kod",
+          "src": "app/landmarks.py:317-324; app/inference.py:217-224,134-157"
+        },
+        {
+          "phase": "Rozpoznanie",
+          "title": "Wynik rozpoznania",
+          "text": "Przeglądarka dostaje etykietę, podobieństwo i przewagę nad drugą etykietą. Korzysta tylko z etykiety; ocena pewności nie wpływa na wynik.",
+          "nodes": [],
+          "edges": [
+            "model>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "app/main.py:30-33,127; pages/lessons/LessonPage.tsx:211-235"
+        },
+        {
+          "phase": "Ocena",
+          "title": "Sprawdzenie odpowiedzi",
+          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznaną etykietę do POST /api/v1/exercises/{id}/validate. API porównuje ją z poprawną odpowiedzią i po błędzie zdradza w komunikacie, jaki znak był oczekiwany. Lekcje wbudowane porównuje sama przeglądarka.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:214-235; modules/learning/application/services/exercise.py:106-123"
+        },
+        {
+          "phase": "Ocena",
+          "title": "Kolejne ćwiczenie",
+          "text": "Przez 2 s widać informację „dobrze” lub „źle”. Poprawny znak przesuwa do następnego ćwiczenia i dolicza punkty, a błędny pozwala spróbować ponownie.",
+          "nodes": [
+            "browser"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:18,237-287"
+        },
+        {
+          "phase": "Zakończenie",
+          "title": "Zaliczenie lekcji i XP",
+          "text": "Po ostatnim ćwiczeniu przeglądarka zgłasza ukończenie z liczbą punktów do przyznania (POST /api/v1/progress/lessons/{id}/complete, 1–1000 XP). API oznacza lekcję jako ukończoną, a przy pierwszym ukończeniu dolicza XP i zapisuje aktywność dnia.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:253-265; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
+        },
+        {
+          "phase": "Zakończenie",
+          "title": "Lekcja wbudowana",
+          "text": "Ukończenie lekcji wbudowanej nie jest zapisywane jako postęp, tylko jako aktywność dnia (POST /api/v1/statistics/record).",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:266-271; modules/statistics/application/services/statistics.py:38-63"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "6. Tworzenie kursu (administrator)",
+      "summary": "Administrator buduje kurs: działy, lekcje i ćwiczenia z oczekiwanym znakiem i materiałami wideo, po czym publikuje lekcje. Wynik: treści w bazie, widoczne dla uczących się.",
+      "steps": [
+        {
+          "phase": "Dostęp",
+          "title": "Panel admina",
+          "text": "Panel jest widoczny tylko dla roli „admin” zapisanej w sesji. API niezależnie sprawdza rolę zapisaną w tokenie przy każdej zmianie treści.",
+          "nodes": [
+            "browser",
+            "api"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "router/AppRoutes.tsx:33-36; modules/auth/presentation/dependencies.py:100-142"
+        },
+        {
+          "phase": "Przygotowanie",
+          "title": "Znaki, które model rozpozna",
+          "text": "Panel pobiera z model-service listę znaków, które model potrafi rozpoznać (GET /model-service/api/v1/classes, limit 2,5 s). Gdy usługa nie odpowie, korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>model",
+            "model>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "api/learning.ts:17-45; app/main.py:141-145; pages/admin/AdminPage.tsx:75"
+        },
+        {
+          "phase": "Przygotowanie",
+          "title": "Obecna struktura kursu",
+          "text": "Panel wczytuje działy, lekcje i pełne ćwiczenia razem z odpowiedziami (GET /api/v1/units, /lessons/by-unit/{id}, /exercises/by-lesson/{id}/full).",
+          "nodes": [],
+          "edges": [
+            "postgres>api",
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/AdminPage.tsx:83-112; api/learning.ts:47-164"
+        },
+        {
+          "phase": "Tworzenie",
+          "title": "Dział i lekcja",
+          "text": "Administrator dodaje dział (POST /api/v1/units) i lekcję w dziale (POST /api/v1/lessons/for-unit/{id}). Nowa lekcja ma status „szkic”.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/AdminPage.tsx:194-201; modules/learning/application/services/lesson.py:24-38"
+        },
+        {
+          "phase": "Tworzenie",
+          "title": "Ćwiczenie",
+          "text": "Ćwiczenie to polecenie, oczekiwany znak, punkty, poziom trudności i lista materiałów: linków do YouTube, Vimeo, plików wideo lub obrazów (POST /api/v1/exercises/for-lesson/{id}). Materiały nie są nigdzie przesyłane, zapisywane są tylko adresy.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/AdminPage.tsx:209; modules/learning/application/services/exercise.py:30-60; utils/media.ts:5-54"
+        },
+        {
+          "phase": "Publikacja",
+          "title": "Publikacja lekcji",
+          "text": "Lekcja dostaje status „opublikowana” (POST /api/v1/lessons/{id}/publish). Status jest jednak tylko etykietą: ani API, ani lista lekcji nie ukrywają szkiców, więc uczący się widzą je z oznaczeniem „Draft” i mogą je otworzyć.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/learning/application/services/lesson.py:51-58,80-81; pages/lessons/LessonsPage.tsx:160-165"
+        },
+        {
+          "phase": "Zmiany",
+          "title": "Edycja i usuwanie",
+          "text": "Działy, lekcje i ćwiczenia można edytować (PUT) i usuwać (DELETE). Usunięcie działu lub lekcji kasuje w bazie wszystko, co w nim jest, łącznie z postępem uczących się w tych lekcjach.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/AdminPage.tsx:251-457; modules/learning/infrastructure/models.py:40,67,95; modules/progress/infrastructure/models.py:56"
+        }
+      ]
+    },
+    {
+      "id": "stats",
+      "title": "7. Postęp i statystyki",
+      "summary": "Uczący się widzi, które lekcje ukończył, ile zdobył XP i jak wyglądał jego tydzień. Wynik: widoki liczone na bieżąco z danych o postępie i aktywności.",
+      "steps": [
+        {
+          "phase": "Źródła danych",
+          "title": "Co jest zapisywane",
+          "text": "Każde rozpoczęcie lekcji zwiększa licznik prób, a ukończenie oznacza lekcję i (za pierwszym razem) dodaje XP. Każdy dzień z XP lub ukończeniem ma wpis aktywności.",
+          "nodes": [
+            "postgres"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "modules/progress/domain/entities.py:35-61; modules/progress/application/services/progress.py:73-136"
+        },
+        {
+          "phase": "Lista lekcji",
+          "title": "Ukończone lekcje",
+          "text": "Lista lekcji oznacza ukończone na podstawie GET /api/v1/progress/summary (łączne XP i identyfikatory ukończonych lekcji).",
+          "nodes": [],
+          "edges": [
+            "postgres>api",
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonsPage.tsx:20-45; modules/progress/application/services/progress.py:44-55"
+        },
+        {
+          "phase": "Statystyki",
+          "title": "Podsumowanie",
+          "text": "GET /api/v1/statistics zwraca XP, liczbę ukończonych lekcji i działów, liczbę aktywnych dni oraz „trafność”, czyli ukończone lekcje podzielone przez wszystkie próby. Nie jest to trafność rozpoznanych gestów.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "postgres>api"
+          ],
+          "conf": "kod",
+          "src": "pages/statistics/StatisticsPage.tsx:48; modules/statistics/application/services/statistics.py:65-112"
+        },
+        {
+          "phase": "Statystyki",
+          "title": "Raport tygodniowy",
+          "text": "GET /api/v1/statistics/weekly zwraca XP i ukończenia dla każdego dnia wybranego tygodnia (od poniedziałku) oraz średnie dzienne XP.",
+          "nodes": [],
+          "edges": [
+            "postgres>api",
+            "api>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/statistics/StatisticsPage.tsx:74; modules/statistics/application/services/statistics.py:114-164"
+        },
+        {
+          "phase": "Słabe punkty",
+          "title": "Dane można podać ręcznie",
+          "text": "XP za ukończenie (do 1000) wskazuje przeglądarka. Reset lekcji (POST …/reset) pozwala zaliczyć ją od nowa i dostać XP ponownie. Aktywność dnia (POST /api/v1/statistics/record) przyjmuje dowolne XP i dowolną datę. Statystyki są więc tak wiarygodne jak klient.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "wniosek",
+          "src": "modules/progress/presentation/schemas.py:34-37; modules/progress/domain/entities.py:56-61; modules/statistics/presentation/schemas.py:65-70"
+        }
+      ]
+    },
+    {
+      "id": "account",
+      "title": "8. Konto i ustawienia",
+      "summary": "Profil użytkownika powstaje przy pierwszym użyciu i przechowuje nazwę, kraj i preferencje (motyw, dzienny cel). Wynik: ustawienia zapisane w bazie i zastosowane w aplikacji.",
+      "steps": [
+        {
+          "phase": "Profil",
+          "title": "Profil tworzony przy pierwszym użyciu",
+          "text": "Po zalogowaniu aplikacja pobiera konto (GET /api/v1/users/me). Jeśli profilu jeszcze nie ma, API zakłada go na podstawie danych logowania: nazwa z e-maila, ciemny motyw, cel 50 XP dziennie.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "auth/AuthProvider.tsx:39-53; modules/users/presentation/dependencies.py:28-37; modules/users/application/services.py:39-72"
+        },
+        {
+          "phase": "Profil",
+          "title": "Motyw",
+          "text": "Motyw z profilu jest od razu stosowany w aplikacji.",
+          "nodes": [
+            "browser"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "auth/AuthProvider.tsx:55-57"
+        },
+        {
+          "phase": "Ustawienia",
+          "title": "Zapis ustawień",
+          "text": "Strona ustawień zapisuje nazwę, kraj, powiadomienia, motyw i dzienny cel jednym żądaniem (PUT /api/v1/users/me), w jednej transakcji.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "pages/settings/SettingsPage.tsx:61; modules/users/presentation/controllers.py:38-56"
+        },
+        {
+          "phase": "Ustawienia",
+          "title": "Zmiana hasła",
+          "text": "API ma zmianę hasła (POST /api/v1/auth/change-password), która unieważnia wszystkie sesje, ale aplikacja nie ma dla niej formularza.",
+          "nodes": [
+            "api"
+          ],
+          "edges": [],
+          "conf": "kod",
+          "src": "modules/auth/application/services.py:224-246; api/auth.ts:82-94"
+        },
+        {
+          "phase": "Administracja",
+          "title": "Zarządzanie użytkownikami",
+          "text": "Administrator może przez API zakładać, przeglądać i usuwać użytkowników (/api/v1/users…). Użytkownik ma dostęp tylko do własnego konta.",
+          "nodes": [],
+          "edges": [
+            "api>postgres"
+          ],
+          "conf": "kod",
+          "src": "modules/users/presentation/controllers.py:59-219; modules/users/presentation/dependencies.py:40-45"
+        }
+      ]
+    }
+  ],
+  "fixed": [],
+  "risks": [
+    {
+      "sev": "wysoka",
+      "text": "Logowanie przez Google przyjmuje tokeny „mock_…” i „dev_…” bez weryfikacji, w każdym środowisku. Token mock_admin@admin.pl daje dostęp do konta administratora; analogicznie do każdego innego konta po e-mailu.",
+      "conf": "kod",
+      "src": "modules/auth/infrastructure/security.py:151-158; modules/auth/application/services.py:150-172"
+    },
+    {
+      "sev": "wysoka",
+      "text": "Domyślne sekrety: klucz podpisu tokenów zapisany w kodzie i admin@admin.pl / admin. Compose nie ustawia innych wartości, a hasło admina jest przywracane przy każdym starcie API.",
+      "conf": "kod",
+      "src": "modules/auth/infrastructure/security.py:17-19; modules/auth/infrastructure/seed.py:16-17,54-65; docker-compose.yml:73-75"
+    },
+    {
+      "sev": "wysoka",
+      "text": "Ocena odpowiedzi opiera się na zaufaniu do przeglądarki. Model-service nie wymaga logowania, a API przyjmuje dowolną etykietę od klienta. Ukończenie lekcji i XP też zgłasza klient, więc postępy można sfałszować bez pokazywania znaków.",
+      "conf": "wniosek",
+      "src": "app/main.py:100-127; modules/learning/presentation/controllers/exercise.py:162-180; modules/progress/presentation/controllers/progress.py:68-83"
+    },
+    {
+      "sev": "średnia",
+      "text": "Model zawsze zwraca najbliższy znak, bez progu pewności, a aplikacja ignoruje ocenę pewności. Dowolny ruch może więc zostać uznany za poprawny, jeśli akurat najbliższy wzorzec ma właściwą etykietę.",
+      "conf": "kod",
+      "src": "app/inference.py:134-157; pages/lessons/LessonPage.tsx:211-235"
+    },
+    {
+      "sev": "średnia",
+      "text": "CORS dopuszcza wszystkie źródła („*”) razem z poświadczeniami, w API i w model-service.",
+      "conf": "kod",
+      "src": "main.py:56-72; app/main.py:79-93"
+    },
+    {
+      "sev": "średnia",
+      "text": "Brak migracji: tabele są tworzone przy starcie, a nowe kolumny dodawane ręcznym ALTER. Baza jest wspólna z data-collection, którego migracje generowane automatycznie proponują usunięcie tych tabel.",
+      "conf": "kod",
+      "src": "main.py:28-34; modules/auth/infrastructure/seed.py:26-32"
+    },
+    {
+      "sev": "średnia",
+      "text": "Reset lekcji i ponowne ukończenie przyznaje XP jeszcze raz, a aktywność dnia przyjmuje dowolną datę i ilość XP.",
+      "conf": "wniosek",
+      "src": "modules/progress/domain/entities.py:40-61; modules/statistics/presentation/schemas.py:65-70"
+    },
+    {
+      "sev": "niska",
+      "text": "Szkice lekcji są widoczne i dostępne dla uczących się; publikacja niczego nie ukrywa.",
+      "conf": "kod",
+      "src": "modules/learning/application/services/lesson.py:80-81; pages/lessons/LessonsPage.tsx:160-165"
+    },
+    {
+      "sev": "niska",
+      "text": "Po błędnej odpowiedzi API zdradza oczekiwany znak, więc odpowiedzi są do odczytania przez API.",
+      "conf": "kod",
+      "src": "modules/learning/application/services/exercise.py:112-123"
+    },
+    {
+      "sev": "niska",
+      "text": "nginx kieruje ruch do API i model-service przez porty hosta (host.docker.internal), więc obie usługi muszą mieć porty wystawione na hoście, także dla innych klientów.",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:17-30; docker-compose.yml:71-72,103-104"
+    },
+    {
+      "sev": "niska",
+      "text": "Logowanie przez Google wiąże konto Google z istniejącym kontem o tym samym e-mailu bez dodatkowego potwierdzenia.",
+      "conf": "kod",
+      "src": "modules/auth/application/services.py:150-172"
+    },
+    {
+      "sev": "niska",
+      "text": "Lekcje wbudowane w frontend nie zapisują postępu, a ich znaki muszą ręcznie odpowiadać etykietom modelu.",
+      "conf": "kod",
+      "src": "data/lessons.ts:3-35; pages/lessons/LessonPage.tsx:266-271"
+    }
+  ],
+  "unknowns": [
+    {
+      "text": "Na jakich danych wytrenowano model z Google Drive. Model używa 144 cech (dłonie + 6 punktów ciała), a eksport data-collection ma 1659 cech z MediaPipe Holistic, więc nie jest wprost zgodny.",
+      "conf": "wniosek"
+    },
+    {
+      "text": "Jak aktualizować model: pliki są pobierane tylko, gdy ich brak, więc nowa wersja wymaga ręcznego usunięcia plików z wolumenu lub flagi --force.",
+      "conf": "wniosek"
+    },
+    {
+      "text": "Który plik compose jest używany produkcyjnie: główny docker-compose.yml czy docker-compose.language-learning.yml (osobna baza na tym samym porcie 5435).",
+      "conf": "domysl"
+    },
+    {
+      "text": "Czy w produkcji ustawiono JWT_SECRET_KEY, DEFAULT_ADMIN_PASSWORD i GOOGLE_CLIENT_ID. Plik .env backendu nie istnieje w repozytorium.",
+      "conf": "domysl"
+    },
+    {
+      "text": "Jaka jest realna trafność modelu na nagraniach 3-sekundowych z kamerki internetowej.",
+      "conf": "domysl"
+    }
+  ]
+};
+/* ==================== KOD RYSUJĄCY (nie zawiera treści) ==================== */
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = DATA.meta.width, H = DATA.meta.height, T = DATA.meta.tile;
+  const nodeById = Object.fromEntries(DATA.nodes.map(n => [n.id, n]));
+  const edgeById = Object.fromEntries(DATA.edges.map(e => [e.id, e]));
+  const svg = document.getElementById('diagram');
+  const panel = document.getElementById('panel');
+  const stage = document.getElementById('stage');
+  const CONF_LABEL = { kod: '[kod]', wniosek: '[wniosek]', domysl: '[domysł]' };
+  const state = { tab: 'overview', selected: null, hover: null, step: 0, timer: null, zoom: 1, autoFit: true };
+  const pairEls = {};   // pairKey -> path element (overview edge)
+  const nodeEls = {};
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const badge = c => `<span class="badge b-${esc(c)}">${esc(CONF_LABEL[c] || c)}</span>`;
+  const srcHtml = s => s ? `<p class="hint">Źródło: <code>${esc(s)}</code></p>` : '';
+  const parseEdge = id => { const [a, b] = id.split('>'); return { a, b }; };
+  const pairKey = (a, b) => [a, b].sort().join('|');
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const center = n => ({ x: n.x + T.w / 2, y: n.y + T.h / 2 });
+
+  function anchor(n, toward) {
+    const c = center(n), dx = toward.x - c.x, dy = toward.y - c.y;
+    const sx = dx === 0 ? Infinity : (T.w / 2) / Math.abs(dx);
+    const sy = dy === 0 ? Infinity : (T.h / 2) / Math.abs(dy);
+    const s = Math.min(sx, sy);
+    return { x: c.x + dx * s, y: c.y + dy * s };
+  }
+  function segment(a, b) {
+    const A = nodeById[a], B = nodeById[b], gap = 3;
+    const p = anchor(A, center(B)), q = anchor(B, center(A));
+    const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1;
+    return { x1: p.x + dx / L * gap, y1: p.y + dy / L * gap, x2: q.x - dx / L * gap, y2: q.y - dy / L * gap };
+  }
+  // Collapses directed edges to node pairs: {a, b, fwd, rev}.
+  function collapse(ids) {
+    const out = {};
+    ids.forEach(id => {
+      const { a, b } = parseEdge(id), k = pairKey(a, b);
+      if (!out[k]) out[k] = { a, b, fwd: false, rev: false };
+      if (out[k].a === a) out[k].fwd = true; else out[k].rev = true;
+    });
+    return out;
+  }
+  function setMarkers(path, pair, kind) {
+    path.removeAttribute('marker-end'); path.removeAttribute('marker-start');
+    if (pair.fwd) path.setAttribute('marker-end', `url(#mk-${kind})`);
+    if (pair.rev) path.setAttribute('marker-start', `url(#mk-${kind})`);
+  }
+
+  /* ---------- rysowanie statyczne ---------- */
+  function draw() {
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const defs = el('defs', {}, svg);
+    ['n', 'h'].forEach(k => {
+      const m = el('marker', { id: `mk-${k}`, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse', markerUnits: 'strokeWidth' }, defs);
+      el('path', { d: 'M0,0 L10,5 L0,10 z', class: `mk-${k}` }, m);
+    });
+    const gG = el('g', { 'aria-hidden': 'true' }, svg);
+    DATA.groups.forEach(g => {
+      const grp = el('g', { class: 'grp' }, gG);
+      el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 10 }, grp);
+      el('text', { x: g.x + 12, y: g.y + 20 }, grp).textContent = g.label;
+    });
+    const gE = el('g', { id: 'edges' }, svg);
+    const pairs = collapse(DATA.edges.map(e => e.id));
+    Object.entries(pairs).forEach(([k, p]) => {
+      const s = segment(p.a, p.b);
+      const path = el('path', { d: `M${s.x1},${s.y1} L${s.x2},${s.y2}`, class: 'edge' }, gE);
+      const t = el('title', {}, path);
+      t.textContent = DATA.edges.filter(e => pairKey(...e.id.split('>')) === k).map(e => `${e.id}: ${e.label} (${e.proto})`).join('\n');
+      setMarkers(path, p, 'n');
+      pairEls[k] = { path, pair: p, seg: s };
+    });
+    el('g', { id: 'overlay' }, svg);
+    const gN = el('g', { id: 'nodes' }, svg);
+    DATA.nodes.forEach(n => {
+      const g = el('g', { class: 'node', tabindex: '0', role: 'button', 'aria-label': `${n.label}: ${n.sub}`, 'data-id': n.id }, gN);
+      el('rect', { x: n.x, y: n.y, width: T.w, height: T.h, rx: 8 }, g);
+      el('text', { x: n.x + T.w / 2, y: n.y + 27, 'text-anchor': 'middle', class: 'lbl' }, g).textContent = n.label;
+      el('text', { x: n.x + T.w / 2, y: n.y + 46, 'text-anchor': 'middle', class: 'sub' }, g).textContent = n.sub;
+      el('title', {}, g).textContent = n.desc;
+      g.addEventListener('mouseenter', () => { state.hover = n.id; refresh(); });
+      g.addEventListener('mouseleave', () => { state.hover = null; refresh(); });
+      g.addEventListener('focus', () => { state.hover = n.id; refresh(); });
+      g.addEventListener('blur', () => { state.hover = null; refresh(); });
+      g.addEventListener('click', ev => { ev.stopPropagation(); selectNode(n.id); });
+      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(n.id); } });
+      nodeEls[n.id] = g;
+    });
+    svg.addEventListener('click', () => { if (state.tab === 'overview') { state.selected = null; refresh(); } });
+  }
+  function selectNode(id) {
+    if (state.tab !== 'overview') { showTab('overview'); }
+    state.selected = state.selected === id ? null : id;
+    refresh();
+  }
+
+  /* ---------- widok: przegląd ---------- */
+  function renderOverview() {
+    const focus = state.hover || state.selected;
+    document.getElementById('overlay').innerHTML = '';
+    Object.values(nodeEls).forEach(g => g.classList.remove('dim', 'active'));
+    Object.entries(pairEls).forEach(([, o]) => { o.path.classList.remove('dim', 'hl'); setMarkers(o.path, o.pair, 'n'); });
+    if (!focus) {
+      panel.innerHTML = `<h2>Przegląd</h2><p>${esc(DATA.meta.intro)}</p>` +
+        `<p class="hint">Komponenty: ${DATA.nodes.length}, połączenia: ${DATA.edges.length}, procesy: ${DATA.flows.length}.</p>`;
+      return;
+    }
+    const n = nodeById[focus];
+    const related = DATA.edges.filter(e => { const { a, b } = parseEdge(e.id); return a === focus || b === focus; });
+    const neighbors = new Set([focus]);
+    related.forEach(e => { const { a, b } = parseEdge(e.id); neighbors.add(a); neighbors.add(b); });
+    Object.entries(nodeEls).forEach(([id, g]) => { if (!neighbors.has(id)) g.classList.add('dim'); });
+    nodeEls[focus].classList.add('active');
+    Object.entries(pairEls).forEach(([, o]) => {
+      if (o.pair.a === focus || o.pair.b === focus) { o.path.classList.add('hl'); setMarkers(o.path, o.pair, 'h'); }
+      else o.path.classList.add('dim');
+    });
+    panel.innerHTML = `<h2>${esc(n.label)} <span class="hint">${esc(n.sub)}</span></h2>` +
+      `<p>${badge(n.conf)}${esc(n.desc)}</p>${srcHtml(n.src)}` +
+      `<h3>Połączenia (${related.length})</h3><ul class="conns">` +
+      related.map(e => `<li><code>${esc(e.id)}</code> ${esc(e.label)}, <em>${esc(e.proto)}</em> ${badge(e.conf)}<span class="hint"><code>${esc(e.src)}</code></span></li>`).join('') +
+      `</ul>` + (state.selected ? '' : `<p class="hint">Kliknij lub naciśnij Enter, aby przypiąć.</p>`);
+  }
+
+  /* ---------- widok: proces ---------- */
+  function renderFlow(flow) {
+    const st = flow.steps[state.step];
+    const overlay = document.getElementById('overlay');
+    overlay.innerHTML = '';
+    const active = new Set(st.nodes);
+    st.edges.forEach(id => { const { a, b } = parseEdge(id); active.add(a); active.add(b); });
+    Object.entries(nodeEls).forEach(([id, g]) => {
+      g.classList.toggle('active', active.has(id));
+      g.classList.toggle('dim', !active.has(id));
+    });
+    Object.values(pairEls).forEach(o => { o.path.classList.remove('hl'); o.path.classList.add('dim'); setMarkers(o.path, o.pair, 'n'); });
+    Object.values(collapse(st.edges)).forEach(p => {
+      const s = segment(p.a, p.b);
+      const path = el('path', { d: `M${s.x1},${s.y1} L${s.x2},${s.y2}`, class: 'flowline' }, overlay);
+      setMarkers(path, p, 'h');
+    });
+    const n = flow.steps.length;
+    let lastPhase = null;
+    const stepList = flow.steps.map((s, i) => {
+      const header = s.phase !== lastPhase ? `<li class="phase" aria-hidden="true">${esc(s.phase)}</li>` : '';
+      lastPhase = s.phase;
+      return header + `<li class="${i === state.step ? 'cur' : ''}"><button type="button" data-step="${i}" ${i === state.step ? 'aria-current="step"' : ''}>${i + 1}. ${esc(s.title)} ${badge(s.conf)}</button></li>`;
+    }).join('');
+    panel.innerHTML =
+      `<h2>${esc(flow.title)}</h2><p>${esc(flow.summary)}</p>` +
+      `<div class="stepctl">` +
+      `<button type="button" id="prevBtn" ${state.step === 0 ? 'disabled' : ''}>◀ Wstecz</button>` +
+      `<button type="button" id="nextBtn" ${state.step === n - 1 ? 'disabled' : ''}>Dalej ▶</button>` +
+      `<button type="button" id="playBtn" class="${state.timer ? 'on' : ''}">${state.timer ? '❚❚ Pauza' : '▶ Odtwórz'}</button>` +
+      `<span class="count">Krok ${state.step + 1} / ${n}</span><span class="hint">Strzałki ← → przełączają kroki</span></div>` +
+      `<p class="phase-now">${esc(st.phase)}</p>` +
+      `<h3>${state.step + 1}. ${esc(st.title)}</h3>` +
+      `<p class="steptext">${badge(st.conf)}${esc(st.text)}</p>` +
+      (st.edges.length ? `<p class="hint">Przepływ danych: ${st.edges.map(e => `<code>${esc(e.replace('>', ' → '))}</code>`).join(' ')}</p>` : '') +
+      srcHtml(st.src) +
+      `<ul class="steps">${stepList}</ul>`;
+    document.getElementById('prevBtn').onclick = () => go(-1);
+    document.getElementById('nextBtn').onclick = () => go(1);
+    document.getElementById('playBtn').onclick = togglePlay;
+    panel.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { stopPlay(); state.step = +b.dataset.step; refresh(); });
+  }
+  function currentFlow() { return DATA.flows.find(f => f.id === state.tab); }
+  function go(d) {
+    const f = currentFlow(); if (!f) return;
+    const next = Math.min(Math.max(state.step + d, 0), f.steps.length - 1);
+    if (next !== state.step) { state.step = next; refresh(); }
+  }
+  function stopPlay() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+  function togglePlay() {
+    const f = currentFlow(); if (!f) return;
+    if (state.timer) { stopPlay(); refresh(); return; }
+    if (state.step >= f.steps.length - 1) state.step = 0;
+    state.timer = setInterval(() => {
+      if (state.step >= f.steps.length - 1) { stopPlay(); refresh(); return; }
+      state.step++; refresh();
+    }, 2600);
+    refresh();
+  }
+
+  /* ---------- widok: nieznane i ryzyka ---------- */
+  function renderRisks() {
+    panel.innerHTML = `<h2>Ryzyka</h2><table class="risk"><thead><tr><th>Waga</th><th>Opis</th><th>Pewność</th><th>Źródło</th></tr></thead><tbody>` +
+      DATA.risks.map(r => `<tr><td class="sev sev-${esc(r.sev)}">${esc(r.sev)}</td><td>${esc(r.text)}</td><td>${badge(r.conf)}</td><td><code>${esc(r.src)}</code></td></tr>`).join('') +
+      `</tbody></table><h2 style="margin-top:18px">Nieznane (do potwierdzenia)</h2><ul class="conns">` +
+      DATA.unknowns.map(u => `<li>${badge(u.conf)}${esc(u.text)}</li>`).join('') + `</ul>` +
+      (DATA.fixed.length ? `<h2 style="margin-top:18px">Naprawione (czeka na merge)</h2><ul class="conns">` +
+      DATA.fixed.map(f => `<li><span class="badge b-kod">${esc(f.pr)}</span>${esc(f.text)} <span class="hint"><code>${esc(f.src)}</code></span></li>`).join('') + `</ul>` : '');
+  }
+
+  /* ---------- zakładki, zoom, motyw ---------- */
+  const TABS = [{ id: 'overview', title: 'Przegląd' }].concat(DATA.flows.map(f => ({ id: f.id, title: f.title }))).concat([{ id: 'risks', title: 'Nieznane i ryzyka' }]);
+  function buildTabs() {
+    const nav = document.getElementById('tabs');
+    TABS.forEach(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.id = `tab-${t.id}`; b.textContent = t.title;
+      b.setAttribute('aria-controls', 'panel');
+      b.onclick = () => showTab(t.id);
+      b.addEventListener('keydown', ev => {
+        const i = TABS.findIndex(x => x.id === t.id);
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+          ev.preventDefault(); ev.stopPropagation();
+          const j = (i + (ev.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
+          showTab(TABS[j].id); document.getElementById(`tab-${TABS[j].id}`).focus();
+        }
+      });
+      nav.appendChild(b);
+    });
+  }
+  function showTab(id) {
+    stopPlay();
+    state.tab = id; state.step = 0; state.selected = null; state.hover = null;
+    TABS.forEach(t => document.getElementById(`tab-${t.id}`).setAttribute('aria-selected', String(t.id === id)));
+    const isRisk = id === 'risks';
+    stage.classList.toggle('hidden', isRisk);
+    document.getElementById('layout').classList.toggle('full', isRisk);
+    document.getElementById('toolbar').classList.toggle('hidden', isRisk);
+    refresh();
+    if (!isRisk && state.autoFit) fit();
+  }
+  function refresh() {
+    if (state.tab === 'overview') renderOverview();
+    else if (state.tab === 'risks') renderRisks();
+    else renderFlow(currentFlow());
+  }
+  function setZoom(z) {
+    state.zoom = Math.min(Math.max(z, 0.3), 3);
+    svg.setAttribute('width', Math.round(W * state.zoom));
+    svg.setAttribute('height', Math.round(H * state.zoom));
+    document.getElementById('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+  }
+  // Fits the diagram into the stage column; manual +/- turns off refitting on resize.
+  function fit() {
+    if (stage.classList.contains('hidden')) return;
+    state.autoFit = true;
+    const maxH = Math.max(window.innerHeight - 154, 200);
+    setZoom(Math.min((stage.clientWidth - 2) / W, maxH / H));
+  }
+  document.getElementById('zoomIn').onclick = () => { state.autoFit = false; setZoom(state.zoom + 0.1); };
+  document.getElementById('zoomOut').onclick = () => { state.autoFit = false; setZoom(state.zoom - 0.1); };
+  document.getElementById('zoomFit').onclick = fit;
+  const themes = ['auto', 'light', 'dark'];
+  function applyTheme(t) {
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+    document.getElementById('themeBtn').textContent = 'Motyw: ' + t;
+    try { localStorage.setItem('arch-theme', t); } catch (e) { /* brak storage */ }
+  }
+  document.getElementById('themeBtn').onclick = () => {
+    const cur = document.documentElement.dataset.theme || 'auto';
+    applyTheme(themes[(themes.indexOf(cur) + 1) % themes.length]);
+  };
+  document.addEventListener('keydown', ev => {
+    if (!currentFlow() || ev.target.closest && ev.target.closest('[role="tab"]')) return;
+    if (ev.key === 'ArrowRight') { stopPlay(); go(1); }
+    if (ev.key === 'ArrowLeft') { stopPlay(); go(-1); }
+  });
+
+  /* ---------- samokontrola (używana w weryfikacji headless) ---------- */
+  function segHitsRect(s, r) { // Liang-Barsky
+    let t0 = 0, t1 = 1; const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+    const p = [-dx, dx, -dy, dy], q = [s.x1 - r.x, r.x + r.w - s.x1, s.y1 - r.y, r.y + r.h - s.y1];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      const t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return true;
+  }
+  window.__verify = function () {
+    const report = { crossings: [], unknownNodes: [], stepsWithoutSource: [], stepEdgesNotInOverview: [], badConf: [] };
+    const overviewPairs = new Set(Object.keys(pairEls));
+    const allIds = [...DATA.edges.map(e => e.id), ...DATA.flows.flatMap(f => f.steps.flatMap(s => s.edges))];
+    allIds.forEach(id => { const { a, b } = parseEdge(id); [a, b].forEach(x => { if (!nodeById[x]) report.unknownNodes.push(id); }); });
+    Object.entries(pairEls).forEach(([k, o]) => {
+      DATA.nodes.forEach(n => {
+        if (n.id === o.pair.a || n.id === o.pair.b) return;
+        if (segHitsRect(o.seg, { x: n.x - 2, y: n.y - 2, w: T.w + 4, h: T.h + 4 })) report.crossings.push(`${k} przecina ${n.id}`);
+      });
+    });
+    const confs = new Set(Object.keys(CONF_LABEL));
+    DATA.flows.forEach(f => f.steps.forEach((s, i) => {
+      if (!s.src && s.conf !== 'domysl') report.stepsWithoutSource.push(`${f.id}#${i + 1}`);
+      if (!s.phase) report.stepsWithoutSource.push(`${f.id}#${i + 1} (brak phase)`);
+      if (!confs.has(s.conf)) report.badConf.push(`${f.id}#${i + 1}`);
+      s.edges.forEach(e => { const { a, b } = parseEdge(e); if (!overviewPairs.has(pairKey(a, b))) report.stepEdgesNotInOverview.push(`${f.id}#${i + 1}: ${e}`); });
+    }));
+    [...DATA.nodes, ...DATA.edges, ...DATA.risks, ...DATA.unknowns].forEach(x => { if (!confs.has(x.conf)) report.badConf.push(x.id || x.text); });
+    report.ok = Object.values(report).every(v => !Array.isArray(v) || v.length === 0);
+    return report;
+  };
+  window.__app = { showTab, go, state, flows: DATA.flows.map(f => ({ id: f.id, steps: f.steps.length })) };
+
+  /* ---------- start ---------- */
+  document.getElementById('title').textContent = DATA.meta.title;
+  document.getElementById('meta').textContent = `${DATA.meta.repo} · ${DATA.meta.commit}`;
+  try { applyTheme(localStorage.getItem('arch-theme') || 'auto'); } catch (e) { applyTheme('auto'); }
+  draw();
+  buildTabs();
+  showTab('overview');
+  fit();
+  window.addEventListener('resize', () => { if (state.autoFit) fit(); });
+})();
+</script>
+</body>
+</html>
