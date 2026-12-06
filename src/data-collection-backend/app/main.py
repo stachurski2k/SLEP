@@ -1,6 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.core.logging import setup_logging
+from app.services.task_queue import TaskQueueError
 from app.api.v1.videos import router as videos_router
 from app.api.v1.s3 import router as s3_router
 from app.api.v1.datasets import router as datasets_router
@@ -32,6 +34,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(TaskQueueError)
+async def task_queue_error_handler(request: Request, exc: TaskQueueError):
+    # The job is saved with status "error"; the queue (Redis) is unavailable.
+    return JSONResponse(status_code=503, content={"detail": "Task queue is unavailable, try again later"})
+
 
 app.include_router(videos_router, prefix="/api/v1")
 app.include_router(s3_router, prefix="/api/v1")
