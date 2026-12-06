@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.import_video_jobs.schemas import ImportVideoJobCreateRequest
+from app.api.v1.import_video_jobs.schemas import ImportVideoJobClipFields, ImportVideoJobCreateRequest
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.dependencies import get_db
 from app.schemas.import_video_job import ImportVideoJobSchema
@@ -12,8 +12,9 @@ router = APIRouter(prefix="/import-video-jobs", tags=["import-video-jobs"])
 
 @router.post("/", response_model=ImportVideoJobSchema)
 async def create_import_video_job(body: ImportVideoJobCreateRequest, db: AsyncSession = Depends(get_db)):
+    clip_fields = body.model_dump(include=set(ImportVideoJobClipFields.model_fields))
     return await VideoService(db).create_video_import_job(
-        body.video_name, body.video_filepath, body.video_description, body.dataset_id
+        body.video_name, body.video_filepath, body.video_description, body.dataset_id, **clip_fields
     )
 
 

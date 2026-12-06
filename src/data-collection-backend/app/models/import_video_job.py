@@ -1,6 +1,6 @@
 from __future__ import annotations
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, DateTime
+from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, DateTime, Double
 from app.db.database import Base
 import enum
 from sqlalchemy import Column, Enum
@@ -27,6 +27,14 @@ class ImportVideoJob(Base):
     video_filepath: Mapped[str] = mapped_column()
     video_description: Mapped[str] = mapped_column()
     dataset_id: Mapped[int | None] = mapped_column()
+
+    # optional clip created together with the video (e.g. browser recordings)
+    gesture_class_id: Mapped[int | None] = mapped_column()
+    gesture_type_id: Mapped[int | None] = mapped_column()
+    clip_start_seconds: Mapped[float | None] = mapped_column(Double)
+    clip_end_seconds: Mapped[float | None] = mapped_column(Double)
+    # measured client-side; browser recordings often lack duration metadata
+    duration_seconds: Mapped[float | None] = mapped_column(Double)
 
     # post-processing properties
     # they will be set after the video is imported to the system

@@ -17,6 +17,12 @@ class ImportVideoJobCrud:
         video_filepath: str,
         video_description: str,
         dataset_id: int | None = None,
+        *,
+        gesture_class_id: int | None = None,
+        gesture_type_id: int | None = None,
+        clip_start_seconds: float | None = None,
+        clip_end_seconds: float | None = None,
+        duration_seconds: float | None = None,
     ) -> ImportVideoJobSchema:
         now = datetime.now(timezone.utc)
         job = ImportVideoJob(
@@ -27,6 +33,11 @@ class ImportVideoJobCrud:
             video_filepath=video_filepath,
             video_description=video_description,
             dataset_id=dataset_id,
+            gesture_class_id=gesture_class_id,
+            gesture_type_id=gesture_type_id,
+            clip_start_seconds=clip_start_seconds,
+            clip_end_seconds=clip_end_seconds,
+            duration_seconds=duration_seconds,
         )
         self.db.add(job)
         await self.db.flush()

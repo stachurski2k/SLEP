@@ -12,13 +12,21 @@ class VideoService:
         self.import_crud = ImportVideoJobCrud(db)
         self.video_crud = VideoCrud(db)
 
-    async def create_video_import_job(self, name: str, filepath: str, description: str,dataset_id: int|None) -> ImportVideoJobSchema:
+    async def create_video_import_job(
+        self,
+        name: str,
+        filepath: str,
+        description: str,
+        dataset_id: int | None,
+        **clip_fields,
+    ) -> ImportVideoJobSchema:
 
         job = await self.import_crud.create(
             name,
             filepath,
             description,
-            dataset_id
+            dataset_id,
+            **clip_fields,
         )
         process_video.delay(job.id)
 
