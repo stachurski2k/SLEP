@@ -71,8 +71,13 @@ export default function CustomTable<Row>({
   emptyDescription,
   tableClassName = 'min-w-[780px]',
 }: CustomTableProps<Row>) {
-  const [rows, setRows] = useState<Row[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  // Rows remember the URL they came from: a refresh of the same URL keeps showing the current rows
+  // instead of the loading state, so polling tables do not flicker.
+  const [loaded, setLoaded] = useState<{ url: string; rows: Row[] } | null>(
+    null,
+  )
+  const isLoading = loaded?.url !== url
+  const rows = loaded?.rows ?? []
   const normalizedLabel = label.trim()
   const tableHeading = heading?.trim() || toTitleCase(normalizedLabel)
   const selectedKeySet = useMemo(
@@ -84,24 +89,18 @@ export default function CustomTable<Row>({
     let isCancelled = false
 
     const loadRows = async () => {
-      setIsLoading(true)
-
       try {
         const nextRows = await requestJson<Row[]>(url)
 
         if (!isCancelled) {
-          setRows(nextRows)
+          setLoaded({ url, rows: nextRows })
           onRowsChange?.(nextRows)
         }
       } catch {
         if (!isCancelled) {
-          setRows([])
+          setLoaded({ url, rows: [] })
           onRowsChange?.([])
           toast.error(`Unable to load ${normalizedLabel}`)
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false)
         }
       }
     }

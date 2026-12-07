@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.models.dataset import Dataset
 from app.models.export_dataset_job import ExportDatasetJob, ExportDatasetJobStatusEnum
-from app.schemas.export_dataset_job import ExportDatasetJobSchema
+from app.schemas.export_dataset_job import ExportDatasetJobListItemSchema, ExportDatasetJobSchema
 
 
 class ExportDatasetJobCrud:
@@ -30,13 +31,22 @@ class ExportDatasetJobCrud:
             return None
         return ExportDatasetJobSchema.model_validate(result)
 
-    async def read_list(self, page: int = 0, limit: int = 100) -> list[ExportDatasetJobSchema]:
+    async def read_list(self, page: int = 0, limit: int = 100) -> list[ExportDatasetJobListItemSchema]:
+        """Newest first, with the name of the exported dataset."""
         result = await self.db.execute(
-            select(ExportDatasetJob)
+            select(ExportDatasetJob, Dataset.name)
+            .join(Dataset, Dataset.id == ExportDatasetJob.original_dataset_id)
+            .order_by(ExportDatasetJob.created_at.desc(), ExportDatasetJob.id.desc())
             .offset(page * limit)
             .limit(limit)
         )
-        return [ExportDatasetJobSchema.model_validate(row) for row in result.scalars().all()]
+        return [
+            ExportDatasetJobListItemSchema(
+                **ExportDatasetJobSchema.model_validate(job).model_dump(),
+                dataset_name=dataset_name,
+            )
+            for job, dataset_name in result.all()
+        ]
 
     async def update_status(
         self,

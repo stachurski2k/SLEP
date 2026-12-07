@@ -332,3 +332,41 @@ export function updateGestureType(
     body: JSON.stringify(payload),
   })
 }
+
+export type ExportDatasetJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
+
+export type ExportDatasetJob = {
+  id: number
+  original_dataset_id: number
+  dataset_name: string
+  status: ExportDatasetJobStatus
+  created_at: string
+  updated_at: string
+  error_message: string | null
+  exported_dataset_id: number | null
+}
+
+export function createExportDatasetJob(datasetId: number) {
+  return requestJson<ExportDatasetJob>('/api/v1/export-dataset-jobs/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ original_dataset_id: datasetId }),
+  })
+}
+
+export function getExportDownloadUrl(jobId: number) {
+  return requestJson<DownloadUrlResponse>(
+    `/api/v1/export-dataset-jobs/${jobId}/download-url`,
+  )
+}
+
+export function deleteExportDatasetJob(jobId: number) {
+  return request(`/api/v1/export-dataset-jobs/${jobId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: '*/*',
+    },
+  })
+}

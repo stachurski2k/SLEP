@@ -5,6 +5,7 @@ export type Page =
   | 'dataset-manager'
   | 'gesture-class'
   | 'gesture-type'
+  | 'exports'
   | 'video-explorer'
 
 export type DatasetRouteState = {
@@ -21,6 +22,7 @@ export const routes = {
   datasets: '/datasets',
   gestureClasses: '/gesture-classes',
   gestureTypes: '/gesture-types',
+  exports: '/exports',
   datasetVideos: '/datasets/:datasetId/videos',
   datasetRecord: '/datasets/:datasetId/record',
 } as const
@@ -35,6 +37,7 @@ export const navRoutes: Array<{
   { page: 'dataset-manager', label: 'Dataset Manager', path: routes.datasets },
   { page: 'gesture-class', label: 'Gesture Class', path: routes.gestureClasses },
   { page: 'gesture-type', label: 'Gesture Types', path: routes.gestureTypes },
+  { page: 'exports', label: 'Exports', path: routes.exports },
 ]
 
 export function getDatasetVideosPath(datasetId: number) {

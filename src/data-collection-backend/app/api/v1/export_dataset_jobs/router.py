@@ -2,10 +2,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.export_dataset_jobs.schemas import ExportDatasetJobCreateRequest
+from app.api.v1.s3.schemas import DownloadUrlResponse
 from app.crud.export_dataset_job import ExportDatasetJobCrud
-from app.dependencies import get_db
-from app.schemas.export_dataset_job import ExportDatasetJobSchema
-from app.services.export_dataset import ExportDatasetService
+from app.dependencies import get_db, get_s3
+from app.schemas.export_dataset_job import ExportDatasetJobListItemSchema, ExportDatasetJobSchema
+from app.services.export_dataset import (
+    ExportDatasetService,
+    ExportJobConflictError,
+    ExportJobNotFoundError,
+)
+from app.services.s3 import S3Service
 
 router = APIRouter(prefix="/export-dataset-jobs", tags=["export-dataset-jobs"])
 
@@ -15,7 +21,7 @@ async def create_export_dataset_job(body: ExportDatasetJobCreateRequest, db: Asy
     return await ExportDatasetService(db).create_export_job(body.original_dataset_id)
 
 
-@router.get("/", response_model=list[ExportDatasetJobSchema])
+@router.get("/", response_model=list[ExportDatasetJobListItemSchema])
 async def list_export_dataset_jobs(page: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
     return await ExportDatasetJobCrud(db).read_list(page, limit)
 
@@ -28,8 +34,26 @@ async def get_export_dataset_job(job_id: int, db: AsyncSession = Depends(get_db)
     return result
 
 
-@router.delete("/{job_id}", status_code=204)
-async def delete_export_dataset_job(job_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await ExportDatasetJobCrud(db).delete(job_id)
-    if not deleted:
+@router.get("/{job_id}/download-url", response_model=DownloadUrlResponse)
+async def get_export_download_url(
+    job_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    try:
+        url = await ExportDatasetService(db).get_download_url(job_id, s3)
+    except ExportJobNotFoundError:
         raise HTTPException(status_code=404, detail="Export dataset job not found")
+    except ExportJobConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return DownloadUrlResponse(url=url)
+
+
+@router.delete("/{job_id}", status_code=204)
+async def delete_export_dataset_job(
+    job_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    try:
+        await ExportDatasetService(db).delete_export_job(job_id, s3)
+    except ExportJobNotFoundError:
+        raise HTTPException(status_code=404, detail="Export dataset job not found")
+    except ExportJobConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))

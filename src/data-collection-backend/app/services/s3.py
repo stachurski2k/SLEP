@@ -156,14 +156,18 @@ class S3Service:
             logger.error(f"Failed to generate presigned URL for {s3_key}: {e}")
             raise
 
-    def get_download_url(self, s3_key: str, expires_in: int = 3600) -> str:
+    def get_download_url(self, s3_key: str, expires_in: int = 3600, filename: str | None = None) -> str:
         """
         Generate a presigned URL for temporary public download access.
+        With ``filename`` the browser saves the file under that name instead of displaying it.
         """
+        params = {"Bucket": self.bucket, "Key": s3_key}
+        if filename:
+            params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
         try:
             url = self._presign_client.generate_presigned_url(
                 ClientMethod="get_object",
-                Params={"Bucket": self.bucket, "Key": s3_key},
+                Params=params,
                 ExpiresIn=expires_in,
             )
             logger.info(f"Generated presigned download URL for {s3_key}")
