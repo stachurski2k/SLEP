@@ -4,71 +4,494 @@
 
 \section{Platforma do anotacji}
 \label{chap:annotation-platform}
+\emergencystretch=3em
 
-Korpusy języka migowego odpowiednie do trenowania modeli opisanych
+Liczba danych dla języka migowego odpowiednich do trenowania modeli opisanych
 w rozdziałach~\ref{chap:isolated-gloss-recognition} i~\ref{chap:text-translation}
-są nieliczne, co uzasadniało stworzenie dedykowanej platformy do gromadzenia
- i oznaczania nagrań wideo w języku migowym. W tym rozdziale opisano wymagania
-funkcjonalne, architekturę systemu oraz format danych tej platformy. Kod źródłowy
-platformy jest publicznie dostępny w serwisie GitHub pod adresem
+jest niewielka i pochodzi z wielu różnych źródeł, co uzasadniało stworzenie dedykowanej platformy do gromadzenia
+i oznaczania nagrań wideo. W niniejszym rozdziale opisano wymagania funkcjonalne,
+architekturę systemu, API backendu, asynchroniczne potoki przetwarzania wideo
+i eksportu, projekt bazy danych oraz interfejs użytkownika platformy. Kod
+źródłowy projektu jest publicznie dostępny w serwisie GitHub pod adresem
 \url{https://github.com/stachurski2k/SLEP}, gdzie znajduje się również tablica
 projektowa wykorzystywana do zarządzania pracami.
 
-\subsection{Wymagania funkcjonalne}
+\subsection{Cele projektowe i wymagania funkcjonalne}
 \label{sec:annotation-functional-requirements}
 
 Główne cele prac programistycznych nad platformą do anotacji obejmowały:
 
 \begin{itemize}
-  \item stworzenie działającej aplikacji do gromadzenia zbiorów nagrań wideo
-        w języku migowym;
-  \item zapewnienie możliwości zarządzania zbiorami danych, nagraniami wideo,
-        klasami gestów i typami gestów;
-  \item obsługę przesyłania nagrań wideo z wykorzystaniem magazynu obiektowego
-        zamiast przechowywania dużych plików bezpośrednio w bazie danych;
-  \item asynchroniczne przetwarzanie przesłanych nagrań, tak aby ekstrakcja
-        punktów charakterystycznych nie blokowała żądań HTTP;
-  \item ekstrakcję punktów charakterystycznych ciała, twarzy i dłoni z nagrań
-        wideo z wykorzystaniem MediaPipe;
-  \item udostępnienie edytora przeglądarkowego do wybierania zakresów klatek
-        i zapisywania anotowanych fragmentów nagrań z gestami;
-  \item przygotowanie projektu do lokalnego rozwijania z wykorzystaniem
-        Docker Compose.
+  \item stworzenie aplikacji webowej do gromadzenia i katalogowania zbiorów
+        nagrań wideo w języku migowym;
+  \item zarządzanie zbiorami danych, nagraniami wideo, klipami oraz słownikami
+        klas i typów gestów;
+  \item przechowywanie plików binarnych (nagrań wideo, macierzy punktów
+        charakterystycznych oraz archiwów eksportu) w magazynie obiektowym
+        zgodnym z S3 zamiast w bazie relacyjnej;
+  \item obsługę zarówno przesyłania gotowych nagrań przez podpisane adresy URL
+        do S3, jak i nagrywania gestów bezpośrednio z kamery w przeglądarce;
+  \item asynchroniczne przetwarzanie przesłanych nagrań w tle, tak aby
+        ekstrakcja punktów charakterystycznych ciała, twarzy i dłoni za pomocą
+        MediaPipe nie blokowała żądań HTTP;
+  \item udostępnienie przeglądarkowego edytora osi czasu do precyzyjnego
+        wyznaczania zakresów klatek i przypisywania etykiet gestów;
+  \item asynchroniczny eksport zaanotowanych zbiorów danych do archiwów ZIP
+        gotowych do wykorzystania w potokach uczenia maszynowego;
+  \item uruchomienie całego środowiska deweloperskiego w kontenerach Docker
+        Compose.
 \end{itemize}
 
-Frontend zaimplementowano przy użyciu React~19, TypeScript, Vite, React Router,
-Tailwind CSS, ESLint oraz biblioteki powiadomień Sonner. Interfejs wykorzystuje
-ciemny motyw o profesjonalnym wyglądzie i jest zorganizowany wokół komponentów
-wielokrotnego użytku, takich jak tabele, okna dialogowe, nawigacja i edytor wideo.
-Frontend udostępnia kilka głównych widoków, obsługiwanych przez obszary API
-wymienione w podrozdziale~\ref{sec:annotation-system-architecture}:
+\subsection{Architektura systemu i stos technologiczny}
+\label{sec:annotation-system-architecture}
+
+Platforma została zaprojektowana w architekturze wielousługowej typu
+klient--serwer, podzielonej pomiędzy współpracujące kontenery Docker Compose
+(rysunek~\ref{fig:system-architecture}):
 
 \begin{itemize}
-  \item \textbf{Edytor wideo} -- umożliwia wybór zbiorów danych i nagrań,
-        podgląd bieżącego nagrania, przechodzenie między klatkami, ustawianie
-        początku i końca klipu, przypisywanie metadanych gestu oraz zapisywanie
-        klipów. Wczytuje wybrane nagrania za pomocą podpisanych adresów URL
-        do pobierania, wyświetla elementy sterowania odtwarzaniem, obsługuje
-        nawigację klatka po klatce, pokazuje oś czasu z możliwością przybliżania,
-        przechowuje znaczniki klatek początkowej i końcowej oraz przesyła anotacje
-        klipów do backendu. Zapisuje również wybraną klasę i typ gestu w pamięci
-        lokalnej przeglądarki, aby ograniczyć konieczność wielokrotnego ręcznego
-        wybierania tych samych wartości podczas anotacji;
-  \item \textbf{Menedżer zbiorów danych} -- umożliwia wyświetlanie listy zbiorów
-        danych, tworzenie nowych zbiorów, usuwanie zbiorów oraz otwieranie widoku
-        nagrań należących do wybranego zbioru;
-  \item \textbf{Widok nagrań zbioru danych} -- umożliwia wyświetlanie listy
-        nagrań należących do zbioru, podgląd wybranych nagrań, import nowych
-        nagrań oraz otwieranie ich w edytorze;
-  \item \textbf{Zarządzanie klasami gestów} -- umożliwia utrzymywanie listy
-        klas gestów wykorzystywanych podczas anotacji;
-  \item \textbf{Zarządzanie typami gestów} -- umożliwia utrzymywanie listy
-        typów gestów wykorzystywanych podczas anotacji.
+  \item \textbf{Frontend SPA (\texttt{data-collection-frontend}, porty
+        \texttt{3000}/\texttt{3444})} -- aplikacja React serwowana przez Nginx
+        (z obsługą HTTPS wymaganą do dostępu do kamery), komunikująca się
+        z backendem przez względne ścieżki HTTP;
+  \item \textbf{Backend API (\texttt{data-collection-api}, port \texttt{5000})}
+        -- asynchroniczny serwis FastAPI udostępniający punkty końcowe REST
+        pod prefiksem \texttt{/api/v1} dla zbiorów danych, nagrań, klipów,
+        słowników gestów, zadań importu i eksportu oraz podpisanych adresów URL
+        do S3;
+  \item \textbf{Procesy robocze (\texttt{data-collection-worker}) i monitoring
+        (\texttt{data-\allowbreak collection-\allowbreak flower}, port \texttt{5555})} -- zadania Celery
+        wykonujące kosztowną obliczeniowo analizę wideo i budowanie paczek
+        eksportowych poza cyklem żądanie--odpowiedź HTTP;
+  \item \textbf{Broker kolejki (\texttt{redis}, port \texttt{6379})} --
+        kolejkowanie zadań pomiędzy API FastAPI a procesami roboczymi Celery;
+  \item \textbf{Relacyjna baza danych (\texttt{postgres}, PostgreSQL~17)} --
+        przechowywanie metadanych zbiorów, nagrań, klipów, plików punktów
+        charakterystycznych, słowników gestów oraz statusów zadań;
+  \item \textbf{Magazyn obiektowy (\texttt{s3} / \texttt{s3-dev}, MinIO, porty
+        \texttt{9000}/\texttt{9001})} -- przechowywanie plików wideo, macierzy
+        punktów charakterystycznych \texttt{.npy} oraz archiwów ZIP eksportu.
+\end{itemize}
+
+Rozdzielenie warstwy obsługi żądań HTTP od procesów roboczych Celery jest
+istotne ze względu na koszt obliczeniowy dekodowania wideo i ekstrakcji cech.
+Przesłanie nagrania i zlecenie zadania szybko zwraca odpowiedź aplikacji
+klienckiej, podczas gdy analiza klatek lub pakowanie zbioru odbywa się w tle.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/system-architecture.png}
+  \caption{Schemat architektury systemu platformy do anotacji.}
+  \label{fig:system-architecture}
+\end{figure}
+
+Zestawienie stosu technologicznego wykorzystanego do budowy platformy do
+anotacji przedstawiono w tabeli~\ref{tab:annotation-tech-stack}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Stos technologiczny platformy do anotacji.}
+    \label{tab:annotation-tech-stack}
+    \begin{tabular}{|p{3.4cm}|p{3.8cm}|p{6.6cm}|}
+      \hline
+      \textbf{Warstwa / Obszar} & \textbf{Technologia} & \textbf{Zastosowanie w systemie} \tabularnewline
+      \hline
+      \raggedright Aplikacja kliencka (SPA) & \raggedright React 19, TypeScript, Vite & \raggedright Interfejs użytkownika, edytor osi czasu i budowanie aplikacji \tabularnewline
+      \hline
+      \raggedright Routing i stylizacja UI & \raggedright React Router 7, Tailwind CSS 4, Sonner & \raggedright Nawigacja po widokach, ciemny motyw i powiadomienia \tabularnewline
+      \hline
+      \raggedright Obsługa multimediów (Web) & \raggedright HTML5 Video, MediaDevices / MediaRecorder API & \raggedright Odtwarzanie nagrań klatka po klatce oraz rejestracja wideo z kamery \tabularnewline
+      \hline
+      \raggedright Język i środowisko backendu & \raggedright Python 3.12+, \texttt{uv} & \raggedright Środowisko uruchomieniowe i zarządzanie zależnościami \tabularnewline
+      \hline
+      \raggedright Framework API & \raggedright FastAPI, Uvicorn (ASGI) & \raggedright Asynchroniczne punkty końcowe REST API (\texttt{/api/v1}) \tabularnewline
+      \hline
+      \raggedright Walidacja i konfiguracja & \raggedright Pydantic v2, \texttt{pydantic-settings} & \raggedright Walidacja schematów żądań/odpowiedzi i konfiguracji \tabularnewline
+      \hline
+      \raggedright Warstwa ORM i migracje & \raggedright SQLAlchemy 2.0 Async, Alembic & \raggedright Asynchroniczny dostęp do danych (\texttt{AsyncSession}) i migracje schematu \tabularnewline
+      \hline
+      \raggedright Sterownik i silnik DB & \raggedright \texttt{asyncpg}, \texttt{psycopg2-binary}, PostgreSQL 17 & \raggedright Relacyjna baza danych dla metadanych i zadań \tabularnewline
+      \hline
+      \raggedright Przetwarzanie w tle & \raggedright Celery 5, Redis 7, Flower & \raggedright Kolejkowanie i wykonywanie zadań importu i eksportu w tle \tabularnewline
+      \hline
+      \raggedright Magazyn obiektowy & \raggedright MinIO / S3, \texttt{boto3} & \raggedright Składowanie wideo, plików \texttt{.npy}, paczek ZIP i podpisane URL \tabularnewline
+      \hline
+      \raggedright Analiza wideo i ekstrakcja & \raggedright MediaPipe Tasks, \texttt{imageio} (\texttt{ffmpeg}), NumPy & \raggedright Dekodowanie klatek, \texttt{HolisticLandmarker} i zapis macierzy \texttt{.npy} \tabularnewline
+      \hline
+      \raggedright Testy i jakość kodu & \raggedright \texttt{pytest}, \texttt{httpx}, ESLint & \raggedright Testy jednostkowe/API backendu oraz statyczna analiza frontendu \tabularnewline
+      \hline
+      \raggedright Infrastruktura & \raggedright Docker, Docker Compose, Nginx & \raggedright Konteneryzacja usług i serwowanie aplikacji klienckiej \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsection{Architektura warstwowa backendu i zestawienie API}
+\label{sec:annotation-backend-api}
+
+Backend platformy (\texttt{src/\allowbreak data-collection-backend}) zrealizowano
+w klasycznej architekturze warstwowej (rysunek~\ref{fig:backend-structure}),
+rozdzielającej odpowiedzialności pomiędzy:
+\begin{itemize}
+  \item \textbf{routery API (\texttt{app/api/v1/})} -- definicje punktów
+        końcowych FastAPI i walidację danych wejściowych Pydantic;
+  \item \textbf{serwisy (\texttt{app/services/})} -- orkiestrację operacji
+        złożonych: \texttt{VideoService} (import i upload nagrań),
+        \texttt{ExportDatasetService} (zlecanie eksportu), \texttt{S3Service}
+        (integracja z MinIO/S3 i podpisywanie URL),
+        \texttt{Landmark\allowbreak Extraction\allowbreak Service} (ekstrakcja cech MediaPipe) oraz
+        moduł \texttt{task\_queue} (\texttt{commit\_and\_enqueue});
+  \item \textbf{warstwę CRUD (\texttt{app/crud/})} -- operacje bazodanowe na
+        asynchronicznej sesji \texttt{AsyncSession} (z pulą połączeń
+        \texttt{pool\_size=10}, \texttt{max\_overflow=20});
+  \item \textbf{modele ORM i schematy (\texttt{app/models/},
+        \texttt{app/schemas/})} -- odwzorowanie tabel PostgreSQL (zarządzane
+        przez migracje Alembic) oraz kontrakty odpowiedzi;
+  \item \textbf{zadania asynchroniczne (\texttt{app/workers/})} -- konfigurację
+        Celery oraz zadania \texttt{process\_video} i
+        \texttt{export\_dataset\_task}.
 \end{itemize}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/video-editor-page.png}
+  \includegraphics[width=0.5\textwidth]{figures/annotation-platform/backend-structure.png}
+  \caption{Struktura projektu backendu platformy do anotacji.}
+  \label{fig:backend-structure}
+\end{figure}
+
+Interfejs REST API obejmuje osiem grup zasobów
+zamontowanych pod wspólnym prefiksem \texttt{/api/v1} w pliku
+\texttt{app/main.py}. Pełne zestawienie punktów końcowych przedstawiono
+w tabeli~\ref{tab:annotation-api-endpoints}.
+
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.12}
+    \captionof{table}{Zestawienie głównych punktów końcowych REST API serwisu \texttt{data-collection-api}.}
+    \label{tab:annotation-api-endpoints}
+    \begin{tabular}{p{2.6cm}p{6.2cm}p{5.0cm}}
+      \hline
+      \textbf{Obszar} & \textbf{Metoda i ścieżka} & \textbf{Opis funkcjonalności} \tabularnewline
+      \hline
+      \texttt{datasets} & \raggedright\texttt{GET, POST /api/v1/\allowbreak datasets/} & \raggedright Lista (z paginacją) i tworzenie zbioru danych \tabularnewline
+      \texttt{datasets} & \raggedright\texttt{GET, PATCH, DELETE /api/v1/\allowbreak datasets/\allowbreak \{id\}} & \raggedright Odczyt, aktualizacja i usunięcie zbioru danych \tabularnewline
+      \hline
+      \texttt{videos} & \raggedright\texttt{GET /api/v1/\allowbreak videos/} & \raggedright Lista nagrań (paginacja i filtr \texttt{dataset\_id}) \tabularnewline
+      \texttt{videos} & \raggedright\texttt{GET, PATCH, DELETE /api/v1/\allowbreak videos/\allowbreak \{id\}} & \raggedright Szczegóły nagrania (z klipami i punktami), edycja, usunięcie \tabularnewline
+      \texttt{videos} & \raggedright\texttt{GET, POST /api/v1/\allowbreak videos/\allowbreak \{id\}/\allowbreak clips} & \raggedright Lista klipów nagrania (filtr klasy/typu) i dodanie klipu \tabularnewline
+      \texttt{videos} & \raggedright\texttt{PATCH, DELETE /api/v1/\allowbreak videos/\allowbreak clips/\allowbreak \{clip\_id\}} & \raggedright Aktualizacja zakresu/etykiety lub usunięcie klipu \tabularnewline
+      \texttt{videos} & \raggedright\texttt{GET, POST /api/v1/\allowbreak videos/\allowbreak \{id\}/\allowbreak landmarks} & \raggedright Lista plików punktów charakterystycznych i dodanie rekordu \tabularnewline
+      \texttt{videos} & \raggedright\texttt{PATCH, DELETE /api/v1/\allowbreak videos/\allowbreak landmarks/\allowbreak \{id\}} & \raggedright Aktualizacja ścieżki podglądu lub usunięcie rekordu \tabularnewline
+      \hline
+      \texttt{gesture-classes} & \raggedright\texttt{GET, POST /api/v1/\allowbreak gesture-classes/}\newline\texttt{GET, PATCH, DELETE /api/v1/\allowbreak gesture-classes/\allowbreak \{id\}} & \raggedright Zarządzanie słownikiem klas gestów (CRUD) \tabularnewline
+      \hline
+      \texttt{gesture-types} & \raggedright\texttt{GET, POST /api/v1/\allowbreak gesture-types/}\newline\texttt{GET, PATCH, DELETE /api/v1/\allowbreak gesture-types/\allowbreak \{id\}} & \raggedright Zarządzanie słownikiem typów gestów (CRUD) \tabularnewline
+      \hline
+      \texttt{import-video-\allowbreak jobs} & \raggedright\texttt{POST /api/v1/\allowbreak import-video-jobs/} & \raggedright Zlecenie importu nagrania z klucza S3 (opcjonalnie z klipem) \tabularnewline
+      \texttt{import-video-\allowbreak jobs} & \raggedright\texttt{POST /api/v1/\allowbreak import-video-jobs/\allowbreak upload} & \raggedright Bezpośredni upload wideo (\texttt{multipart/form-data}, do 200~MB) i import \tabularnewline
+      \texttt{import-video-\allowbreak jobs} & \raggedright\texttt{GET /api/v1/\allowbreak import-video-jobs/}\newline\texttt{GET, DELETE /api/v1/\allowbreak import-video-jobs/\allowbreak \{id\}} & \raggedright Lista, podgląd statusu i usunięcie zadania importu \tabularnewline
+      \hline
+      \texttt{export-dataset-\allowbreak jobs} & \raggedright\texttt{POST /api/v1/\allowbreak export-dataset-jobs/} & \raggedright Zlecenie asynchronicznego eksportu zbioru danych do ZIP \tabularnewline
+      \texttt{export-dataset-\allowbreak jobs} & \raggedright\texttt{GET /api/v1/\allowbreak export-dataset-jobs/}\newline\texttt{GET, DELETE /api/v1/\allowbreak export-dataset-jobs/\allowbreak \{id\}} & \raggedright Lista, podgląd statusu i usunięcie zadania eksportu \tabularnewline
+      \hline
+      \texttt{exported-\allowbreak datasets} & \raggedright\texttt{GET /api/v1/\allowbreak exported-datasets/}\newline\texttt{GET, DELETE /api/v1/\allowbreak exported-datasets/\allowbreak \{id\}} & \raggedright Lista, szczegóły (klucz S3 archiwum ZIP) i usunięcie eksportu \tabularnewline
+      \hline
+      \texttt{s3} & \raggedright\texttt{POST /api/v1/\allowbreak s3/\allowbreak upload-url} & \raggedright Wygenerowanie podpisanego URL (\texttt{PUT}) do przesłania pliku do S3 \tabularnewline
+      \texttt{s3} & \raggedright\texttt{POST /api/v1/\allowbreak s3/\allowbreak download-url} & \raggedright Wygenerowanie podpisanego URL (\texttt{GET}) do pobrania pliku z S3 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsection{Asynchroniczne przetwarzanie wideo i format danych}
+\label{sec:annotation-data-format}
+
+Przepływ danych w platformie opiera się na dwóch zadaniach Celery: imporcie
+z ekstrakcją cech (\texttt{process\_video}) oraz eksporcie zaanotowanego zbioru
+(\texttt{export\_dataset\_task}).
+
+\subsubsection{Import nagrań i niezawodne kolejkowanie zadań}
+Platforma obsługuje dwie ścieżki dostarczania nagrań wideo do magazynu S3:
+\begin{itemize}
+  \item \textbf{przez podpisane adresy URL S3} -- frontend pobiera podpisany
+        adres \texttt{PUT} (\texttt{POST /api/v1/s3/upload-url}, z losowym
+        prefiksem szesnastkowym zapobiegającym kolizjom nazw), przesyła plik
+        bezpośrednio do MinIO bez obciążania procesu FastAPI, a następnie
+        tworzy zadanie importu (\texttt{POST /api/v1/import-video-jobs/});
+  \item \textbf{przez bezpośredni upload API} -- punkt końcowy
+        \texttt{POST /api/v1/\allowbreak import-video-jobs/\allowbreak upload} przyjmuje plik wideo
+        w żądaniu \texttt{multipart/\allowbreak form-data} (walidując typ \texttt{video/*}
+        oraz limit 200~MB), zapisuje go w S3 pod kluczem
+        \texttt{videos/dataset-\{id\}/\{prefix\}\_\{nazwa\}} i od razu zleca
+        zadanie importu. Ścieżka ta wykorzystywana jest m.in.\ przy nagrywaniu
+        gestów w przeglądarce i pozwala przekazać opcjonalne metadane klipu
+        (\texttt{gesture\_class\_id}, \texttt{gesture\_type\_id},
+        \texttt{clip\_start\_seconds}, \texttt{clip\_end\_seconds} oraz
+        zmierzony po stronie klienta czas \texttt{duration\_seconds}).
+\end{itemize}
+
+Zarówno przy imporcie, jak i eksporcie używana jest funkcja pomocnicza
+\texttt{commit\_and\_enqueue} (\texttt{app/services/task\_queue.py}): rekord
+zadania zostaje najpierw zatwierdzony w PostgreSQL ze statusem
+\texttt{in\_queue}, a dopiero potem publikowany do Redis. Jeśli broker kolejki
+jest niedostępny, zadanie otrzymuje status \texttt{error} z komunikatem błędu,
+a API zwraca kod HTTP \texttt{503 Service Unavailable}.
+
+\subsubsection{Ekstrakcja punktów charakterystycznych i format plików \texttt{.npy}}
+Zadanie \texttt{process\_video} wykonuje ekstrakcję cech za pomocą
+\texttt{Landmark\allowbreak Extraction\allowbreak Service} (opartego na MediaPipe
+\texttt{HolisticLandmarker} w trybie \texttt{RunningMode.IMAGE} oraz
+\texttt{imageio}/\texttt{ffmpeg}):
+
+\begin{enumerate}
+  \item pobiera plik wideo z S3 do katalogu tymczasowego workera i ustawia
+        status zadania na \texttt{processing};
+  \item dekoduje nagranie klatka po klatce i dla każdej klatki wyznacza
+        współrzędne $(x, y, z)$ pozy ciała, twarzy oraz obu dłoni;
+  \item wyznacza liczbę klatek na sekundę (FPS) oraz czas trwania nagrania --
+        jeśli klient przekazał \texttt{duration\_seconds} (istotne dla nagrań
+        WebM pozbawionych wiarygodnych metadanych kontenera), wylicza
+        $\text{FPS} = N_{\text{klatek}} / \text{duration\_seconds}$, a w
+        przeciwnym razie odczytuje FPS z metadanych kontenera
+        (\texttt{read\_fps}) i oblicza czas trwania;
+  \item serializuje dwuwymiarową macierz \texttt{float32} o wymiarach
+        $[\text{liczba klatek} \times 1659]$ do pliku \texttt{.npy}
+        (\texttt{numpy.save()}) i przesyła go do S3 pod nazwą
+        \texttt{\{nazwa\_bazowa\}\_landmarks.npy};
+  \item w jednej transakcji bazodanowej tworzy rekord w \texttt{videos},
+        powiązany rekord w \texttt{landmarks}, opcjonalny początkowy rekord
+        w \texttt{clips} (przeliczając sekundy na indeksy klatek przez
+        \texttt{seconds\_to\_frame\_range}, gdy przy imporcie podano klasę
+        i typ gestu) oraz ustawia status zadania na \texttt{done} z zapisanym
+        \texttt{video\_id};
+  \item usuwa pliki tymczasowe z dysku workera w bloku \texttt{finally}.
+\end{enumerate}
+
+Dla każdej klatki serwis zapisuje stały wektor 1659 wartości typu
+\texttt{float32} (tabela~\ref{tab:landmark-vector}). Brak detekcji danego
+komponentu (np.\ niewidoczna dłoń) jest uzupełniany zerami ($0.0$), co gwarantuje
+jednakowy wymiar wierszy dla całego nagrania.
+Zapisywana macierz stanowi pełną reprezentację punktów z MediaPipe Holistic,
+z której potoki trenowania modeli -- w tym opisany
+w podrozdziale~\ref{sec:gloss-recognition-preprocessing} model rozpoznawania
+izolowanych glos operujący na 144-wymiarowym podzbiorze punktów górnej części
+ciała i dłoni -- mogą wycinać wyłącznie potrzebne zakresy kolumn.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \captionof{table}{Struktura wektora cech punktów charakterystycznych dla pojedynczej klatki (1659 wartości).}
+    \label{tab:landmark-vector}
+    \begin{tabular}{lccc}
+      \hline
+      \textbf{Komponent} & \textbf{Zakres indeksów} & \textbf{Punkty} & \textbf{Wartości ($x,y,z$)} \\
+      \hline
+      Poza (sylwetka) & 0--98      & 33  & 99   \\
+      Twarz           & 99--1532   & 478 & 1434 \\
+      Lewa dłoń       & 1533--1595 & 21  & 63   \\
+      Prawa dłoń      & 1596--1658 & 21  & 63   \\
+      \hline
+      \textbf{Łącznie} & --        & 553 & 1659 \\
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\medskip
+Sposób powiązania klatek nagrania wideo, wyekstrahowanych punktów
+charakterystycznych oraz etykiet klipów zilustrowano na
+rysunku~\ref{fig:annotation-methodology}. Każdej klatce nagrania odpowiada jeden
+wiersz macierzy punktów charakterystycznych zapisanej w pliku \texttt{.npy}.
+Podczas anotacji w edytorze użytkownik nie modyfikuje samego nagrania ani pliku
+\texttt{.npy}, lecz zapisuje w bazie danych etykiety klipów określające klasę
+gestu oraz indeksy klatki początkowej i końcowej (np.\ przedziały klatek
+\texttt{Frame2}--\texttt{Frame4} dla gestu \texttt{HELLO} oraz
+\texttt{Frame6}--\texttt{Frame7} dla gestu \texttt{BYE}). Przedziały te służą
+następnie do wycinania odpowiednich fragmentów macierzy podczas eksportu zbioru
+danych. W samym pliku \texttt{.npy} brakujące detekcje (jak na
+klatce~\texttt{Frame5}) zapisywane są jako wektory zerowe, natomiast ich
+uzupełnianie przez interpolację wykonywane jest dopiero na etapie przetwarzania
+wstępnego przed trenowaniem modelu (podrozdział~\ref{sec:gloss-recognition-preprocessing}).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/annotation-platform/annotation-methodology.png}
+    \captionof{figure}{Metodyka anotacji nagrań wideo za pomocą glos.}
+    \label{fig:annotation-methodology}
+  \end{minipage}
+\end{center}
+
+\subsubsection{Asynchroniczny eksport zbiorów danych}
+Po utworzeniu zadania eksportu (\texttt{POST /api/v1/export-dataset-jobs/})
+proces roboczy Celery uruchamia zadanie \texttt{export\_dataset\_task}:
+\begin{enumerate}
+  \item zmienia status zadania na \texttt{processing} i pobiera wszystkie
+        nagrania należące do wybranego zbioru wraz z powiązanymi rekordami
+        \texttt{landmarks} i \texttt{clips};
+  \item dla każdego nagrania posiadającego punkty charakterystyczne i klipy
+        pobiera jego plik \texttt{.npy} z S3, otwiera go, a
+        następnie wycina fragmenty klatek \texttt{[start\_frame\_index : end\_frame\_index + 1]}
+        i zapisuje każdy klip jako osobny plik
+        \texttt{\{gesture\_class\_id\}\_\{video\_id\}\_\{clip\_id\}.npy};
+  \item jeżeli w zbiorze nie wyeksportowano żadnego klipu, przerywa zadanie
+        błędem (\texttt{PermanentTaskError});
+  \item pakuje wycięte pliki \texttt{.npy} do archiwum ZIP
+        (\texttt{exports/\allowbreak dataset\_\{id\}\_\allowbreak export\_\{job\_id\}.zip}) i przesyła je
+        do S3;
+  \item tworzy rekord w \texttt{exported\_datasets} z nazwą
+        i opisem zbioru z chwili eksportu oraz oznacza zadanie jako
+        \texttt{done}.
+\end{enumerate}
+
+\subsection{Projekt bazy danych i schemat relacji}
+\label{sec:annotation-database}
+
+Wykorzystana relacyjna baza danych w aplikacji opiera się na 
+PostgreSQL~17, której schemat rozwijany jest przy użyciu migracji Alembic.
+Baza obejmuje \textbf{9 tabel} z kluczami głównymi w postaci liczb całkowitych
+(\texttt{Integer}), rozdzielających dane anotacyjne (zbiory, nagrania, klipy,
+punkty charakterystyczne, słowniki gestów) od metadanych zadań przetwarzania
+i migawek eksportu.
+
+Zestawienie wszystkich tabel wraz z kluczami i kolumnami przedstawiono
+w tabeli~\ref{tab:annotation-database-tables}, natomiast wykaz relacji
+fizycznych i logicznych pomiędzy tabelami zamieszczono
+w tabeli~\ref{tab:annotation-database-relations}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/annotation-platform/database-erd.png}
+    \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy do anotacji.}
+    \label{fig:annotation-database-erd}
+  \end{minipage}
+\end{center}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Zestawienie tabel relacyjnej bazy danych PostgreSQL platformy do anotacji.}
+    \label{tab:annotation-database-tables}
+    \begin{tabular}{p{3.4cm}p{4.6cm}p{5.8cm}}
+      \hline
+      \textbf{Tabela} & \textbf{Klucze i ograniczenia} & \textbf{Kolumny} \tabularnewline
+      \hline
+      \texttt{datasets} & \raggedright PK: \texttt{id}, IDX: \texttt{name} & \raggedright \texttt{id}, \texttt{name}, \texttt{description} \tabularnewline
+      \texttt{videos} & \raggedright PK: \texttt{id}, IDX: \texttt{name}, FK: \texttt{dataset\_id} $\rightarrow$ \texttt{datasets.id} (\texttt{SET NULL}) & \raggedright \texttt{id}, \texttt{name}, \texttt{filepath}, \texttt{description}, \texttt{fps}, \texttt{total\_length\_\allowbreak seconds}, \texttt{dataset\_id} \tabularnewline
+      \texttt{landmarks} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id} $\rightarrow$ \texttt{videos.id} (\texttt{CASCADE}) & \raggedright \texttt{id}, \texttt{filepath}, \texttt{landmark\_on\_video\_\allowbreak preview\_path}, \texttt{video\_id} \tabularnewline
+      \texttt{clips} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id} (\texttt{CASCADE}) & \raggedright \texttt{id}, \texttt{start\_frame\_index}, \texttt{end\_frame\_index}, \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id} \tabularnewline
+      \texttt{gesture\_classes} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{name} \tabularnewline
+      \texttt{gesture\_types} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{name} \tabularnewline
+      \hline
+      \texttt{import\_video\_\allowbreak jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status} & \raggedright \texttt{id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{video\_name}, \texttt{video\_filepath}, \texttt{video\_\allowbreak description}, \texttt{dataset\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id}, \texttt{clip\_start\_\allowbreak seconds}, \texttt{clip\_end\_seconds}, \texttt{duration\_\allowbreak seconds}, \texttt{error\_message}, \texttt{video\_id} \tabularnewline
+      \texttt{export\_dataset\_\allowbreak jobs} & \raggedright PK: \texttt{id}, FK: \texttt{original\_dataset\_id} $\rightarrow$ \texttt{datasets.id} (\texttt{CASCADE}), ENUM: \texttt{status} & \raggedright \texttt{id}, \texttt{original\_dataset\_id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{error\_message}, \texttt{exported\_\allowbreak dataset\_id} \tabularnewline
+      \texttt{exported\_\allowbreak datasets} & \raggedright PK: \texttt{id}, IDX: \texttt{original\_dataset\_id}, \texttt{original\_dataset\_name} & \raggedright \texttt{id}, \texttt{filepath}, \texttt{videos\_count}, \texttt{created\_at}, \texttt{original\_dataset\_id}, \texttt{original\_dataset\_\allowbreak name}, \texttt{original\_dataset\_description} \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Zestawienie relacji fizycznych i logicznych w bazie danych platformy do anotacji.}
+    \label{tab:annotation-database-relations}
+    \begin{tabular}{p{4.4cm}p{1.0cm}p{2.9cm}p{5.5cm}}
+      \hline
+      \textbf{Powiązanie tabel} & \textbf{Typ} & \textbf{Realizacja} & \textbf{Opis relacji} \tabularnewline
+      \hline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{videos} & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Zbiór grupuje nagrania; usunięcie zbioru zachowuje pliki wideo (\texttt{dataset\_id = NULL}). \tabularnewline
+      \raggedright\texttt{videos} $\rightarrow$ \texttt{landmarks} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Pliki punktów charakterystycznych \texttt{.npy} przypisane do nagrania (\texttt{video\_id}). \tabularnewline
+      \raggedright\texttt{videos} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zaanotowane zakresy klatek należące do nagrania (\texttt{video\_id}). \tabularnewline
+      \raggedright\texttt{gesture\_classes} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Klasa gestu przypisana do wyciętego klipu (\texttt{gesture\_class\_id}). \tabularnewline
+      \raggedright\texttt{gesture\_types} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Typ gestu przypisany do wyciętego klipu (\texttt{gesture\_type\_id}). \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{export\_dataset\_\allowbreak jobs} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zadania eksportu zlecone dla wybranego zbioru danych (\texttt{original\_dataset\_id}). \tabularnewline
+      \hline
+      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{videos} & 1:1 & \raggedright Logiczna (\texttt{video\_id}) & \raggedright Odniesienie do nagrania utworzonego po zakończeniu importu. \tabularnewline
+      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{datasets} & N:1 & \raggedright Logiczna (\texttt{dataset\_id}) & \raggedright Opcjonalny docelowy zbiór danych wskazany w zleceniu importu. \tabularnewline
+      \raggedright\texttt{export\_dataset\_\allowbreak jobs} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:1 & \raggedright Logiczna (\texttt{exported\_\allowbreak dataset\_id}) & \raggedright Powiązanie zakończonego zadania eksportu z wygenerowanym archiwum ZIP. \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:N & \raggedright Logiczna (\texttt{original\_\allowbreak dataset\_id}) & \raggedright Historyczne migawki eksportów zachowujące zdenormalizowane metadane zbioru. \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsubsection{Wybrane rozwiązania w schemacie bazy}
+\begin{itemize}
+  \item W relacji \texttt{datasets} $\rightarrow$ \texttt{videos} użyto
+        \texttt{ON DELETE SET NULL}, dzięki czemu usunięcie zbioru danych nie
+        kasuje samych nagrań, lecz jedynie odpina je od zbioru. Dla encji
+        zależnych (\texttt{clips}, \texttt{landmarks},
+        \texttt{export\_dataset\_jobs}) zastosowano \texttt{ON DELETE CASCADE}.
+  \item Statusy zadań w \texttt{import\_video\_jobs} i
+        \texttt{export\_dataset\_jobs} przechowywane są jako typy \texttt{ENUM}
+        (\texttt{in\_queue}, \texttt{processing}, \texttt{done}, \texttt{error}),
+        a pola wynikowe (\texttt{video\_id}, \texttt{exported\_dataset\_id},
+        \texttt{error\_message}) dopuszczają \texttt{NULL} na czas realizacji
+        zadania.
+  \item Tabela \texttt{exported\_datasets} kopiuje nazwę i opis zbioru
+        w momencie eksportu (denormalizacja), dzięki czemu historyczna migawka
+        pozostaje spójna nawet po późniejszej edycji lub usunięciu źródłowego
+        zbioru.
+  \item Semantykę gestów rozdzielono na \texttt{gesture\_classes} (ogólne
+        etykiety) i \texttt{gesture\_types} (dodatkowa kategoryzacja); w bazie
+        nie stosuje się usuwania logicznego -- usunięcie encji jest fizyczne.
+\end{itemize}
+
+\subsection{Przegląd interfejsu użytkownika}
+\label{sec:annotation-ui}
+
+Frontend (\texttt{src/\allowbreak data-collection-frontend}) zaimplementowano
+w React~19, TypeScript, Vite, React Router~7, Tailwind CSS~4 i Sonner.
+Interfejs wykorzystuje spójny ciemny motyw, a typy i funkcje wywołujące API
+zgromadzono we wspólnym module \texttt{src/actions.ts}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/annotation-platform/frontend-structure.png}
+  \caption{Struktura projektu frontendu platformy do anotacji.}
+  \label{fig:frontend-structure}
+\end{figure}
+
+Aplikacja udostępnia następujące widoki robocze:
+\begin{itemize}
+  \item \textbf{Edytor wideo} (rysunki~\ref{fig:video-editor-page}
+        i~\ref{fig:video-editor-sample}) -- wybór zbioru i nagrania, odtwarzanie
+        z podpisanego adresu URL S3, nawigacja klatka po klatce, przybliżana oś
+        czasu, zaznaczanie klatek początkowej i końcowej oraz zapisywanie
+        klipów. Ostatnio wybrane klasa i typ gestu są zapamiętywane w pamięci
+        lokalnej przeglądarki;
+  \item \textbf{Menedżer zbiorów danych} (rysunek~\ref{fig:dataset-manager-page})
+        -- przeglądanie, tworzenie i usuwanie zbiorów danych oraz przechodzenie
+        do ich nagrań;
+  \item \textbf{Widok nagrań zbioru oraz nagrywanie z kamery}
+        (rysunek~\ref{fig:dataset-videos-page}) -- lista nagrań należących do
+        zbioru, podgląd, import plików wideo, otwieranie nagrań w edytorze
+        oraz rejestracja nowych nagrań bezpośrednio z kamery
+        (\texttt{/datasets/:datasetId/record});
+  \item \textbf{Zarządzanie klasami i typami gestów}
+        (rysunki~\ref{fig:gesture-classes-page} i~\ref{fig:gesture-types-page})
+        -- utrzymywanie słowników etykiet wykorzystywanych podczas anotacji.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{figures/annotation-platform/video-editor-page.png}
   \caption{Widok edytora wideo.}
   \label{fig:video-editor-page}
 \end{figure}
@@ -108,297 +531,25 @@ wymienione w podrozdziale~\ref{sec:annotation-system-architecture}:
   \label{fig:gesture-types-page}
 \end{figure}
 
-\subsection{Architektura systemu}
-\label{sec:annotation-system-architecture}
+\clearpage
+\subsection{Ograniczenia i kierunki rozwoju}
+\label{sec:annotation-limitations}
 
-Aplikacja wykorzystuje typową architekturę full-stack, przedstawioną
-na rysunku~\ref{fig:system-architecture}:
-
+Platforma realizuje pełną ścieżkę od utworzenia zbioru danych, przez import lub
+nagranie wideo i asynchroniczną ekstrakcję punktów charakterystycznych, po
+anotację klipów na osi czasu i eksport archiwum ZIP z wyciętymi macierzami
+\texttt{.npy}. Do znanych ograniczeń obecnej wersji należą:
 \begin{itemize}
-  \item frontend w React obsługuje działania użytkownika i komunikuje się
-        z backendem za pośrednictwem HTTP;
-  \item backend w FastAPI udostępnia endpointy REST dla zbiorów danych, nagrań,
-        metadanych gestów, zadań importu, zadań eksportu oraz podpisanych
-        adresów URL do S3;
-  \item PostgreSQL przechowuje ustrukturyzowane metadane, w tym zbiory danych,
-        nagrania, klipy, punkty charakterystyczne, klasy gestów, typy gestów
-        i zadania przetwarzania;
-  \item MinIO przechowuje duże pliki binarne, takie jak przesłane nagrania
-        i wygenerowane tablice punktów charakterystycznych;
-  \item Redis pełni funkcję brokera komunikatów dla Celery;
-  \item procesy robocze Celery wykonują długotrwałe zadania przetwarzania wideo
-        poza cyklem obsługi żądania i odpowiedzi.
+  \item brak uwierzytelniania i autoryzacji użytkowników (platforma przeznaczona
+        jest obecnie do pracy w zaufanym środowisku zespołowym/lokalnym);
+  \item brak generowania wideo z nałożonym podglądem punktów charakterystycznych
+        (pole \texttt{landmark\_on\_video\_preview\_path} jest przygotowane
+        w modelu i API, ale nie jest wypełniane przez worker);
+  \item ograniczony zakres walidacji domenowej przy ręcznym dodawaniu klipów
+        (np.\ wykrywanie nachodzących na siebie zakresów czy duplikatów etykiet);
+  \item częściowe pokrycie testami automatycznymi -- obecne testy
+        \texttt{pytest} obejmują logikę kolejki zadań, przeliczanie zakresów
+        klatek oraz endpoint bezpośredniego uploadu, natomiast w dalszym
+        rozwoju warto dodać pełne testy integracyjne ścieżki import--anotacja--eksport
+        oraz testy komponentów edytora po stronie frontendu.
 \end{itemize}
-
-Rozdzielenie tych zadań jest istotne, ponieważ przetwarzanie wideo może być
-kosztowne obliczeniowo. Przesłanie nagrania i zlecenie zadania importu szybko
-zwraca sterowanie aplikacji internetowej, podczas gdy ekstrakcja punktów
-charakterystycznych jest kontynuowana w procesie roboczym.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/system-architecture.png}
-  \caption{Schemat architektury systemu platformy do anotacji.}
-  \label{fig:system-architecture}
-\end{figure}
-
-Backend zaimplementowano przy użyciu Python~3.12, FastAPI, Pydantic,
-asynchronicznego SQLAlchemy, Alembic, PostgreSQL, Redis, Celery, MinIO/S3
- i MediaPipe. Udostępnia on endpointy REST pod prefiksem \texttt{/api/v1}
- i wykorzystuje asynchroniczny dostęp do bazy danych podczas obsługi żądań
-aplikacji. Jego struktura obejmuje routery API, moduły CRUD, serwisy, schematy
- i modele SQLAlchemy (rysunek~\ref{fig:backend-structure}), a API obejmuje
-następujące obszary:
-
-\begin{itemize}
-  \item \textbf{zbiory danych}: tworzenie, wyświetlanie listy, odczyt,
-        aktualizowanie i usuwanie zbiorów danych;
-  \item \textbf{nagrania wideo}: wyświetlanie listy nagrań, filtrowanie według
-        zbioru danych, odczyt szczegółów nagrania, aktualizowanie i usuwanie
-        nagrań oraz zarządzanie powiązanymi klipami i punktami charakterystycznymi;
-  \item \textbf{klasy gestów}: tworzenie, wyświetlanie listy, odczyt,
-        aktualizowanie i usuwanie klas gestów;
-  \item \textbf{typy gestów}: tworzenie, wyświetlanie listy, odczyt,
-        aktualizowanie i usuwanie typów gestów;
-  \item \textbf{zadania importu wideo}: tworzenie zadań importu nagrań
-        i sprawdzanie ich szczegółów;
-  \item \textbf{integracja z S3}: generowanie podpisanych adresów URL
-        do przesyłania i pobierania plików;
-  \item \textbf{wyeksportowane zbiory danych i zadania eksportu zbiorów danych}:
-        struktury bazy danych i API przygotowane z myślą o przyszłej obsłudze
-        eksportu zbiorów danych.
-\end{itemize}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.7\textwidth]{figures/annotation-platform/swagger-ui.png}
-  \caption{API backendu w interfejsie Swagger UI.}
-  \label{fig:swagger-ui}
-\end{figure}
-
-Proces importu jest obsługiwany przez \texttt{VideoService} oraz zadanie Celery.
-Po utworzeniu zadania importu nagrania backend zapisuje metadane zadania i zleca
-jego wykonanie w Celery. Proces roboczy pobiera nagranie z MinIO, wyodrębnia
-punkty charakterystyczne, zapisuje wynik jako plik NumPy \texttt{.npy}, przesyła go
-z powrotem do MinIO, tworzy rekord nagrania i wiąże wygenerowany plik punktów
-charakterystycznych z tym nagraniem. Samo przesyłanie pliku odbywa się przy użyciu
-podpisanych adresów URL do S3: frontend zwraca się do backendu o adres URL
- do przesyłania, przesyła wybrany plik bezpośrednio do MinIO, a następnie tworzy
-zadanie importu odwołujące się do ścieżki przesłanego obiektu. Pozwala to uniknąć
-przesyłania dużych plików wideo przez proces aplikacji FastAPI.
-
-Analiza wideo jest wykonywana asynchronicznie przez proces roboczy Celery
-(zadanie \texttt{process\_video}). Głównym elementem tego procesu jest
-\texttt{LandmarkExtractionService}, który wykorzystuje MediaPipe Holistic firmy
-Google i działa w następujący sposób:
-
-\begin{enumerate}
-  \item \textbf{Pobranie pliku} -- serwis pobiera plik wideo spod wskazanego
-        klucza S3 do lokalnego środowiska procesu roboczego;
-  \item \textbf{Inicjalizacja sieci uczenia maszynowego} -- detektor MediaPipe
-        Holistic (\texttt{HolisticLandmarker}) jest uruchamiany za pomocą
-        menedżera kontekstu;
-  \item \textbf{Ekstrakcja na poziomie klatek} -- detekcja jest wykonywana
-        dla każdej klatki nagrania w celu wyodrębnienia współrzędnych
-        przestrzennych $x$, $y$ i $z$;
-  \item \textbf{Wektoryzacja} -- wyniki dla wszystkich komponentów (twarz,
-        ciało, dłonie) są łączone w jeden płaski wektor, szczegółowo opisany
-        w podrozdziale~\ref{sec:annotation-data-format};
-  \item \textbf{Agregacja do macierzy} -- wektory kolejnych klatek są dopisywane
-        do listy, która ostatecznie przyjmuje postać dwuwymiarowej macierzy
-        o wymiarach [liczba klatek $\times$ liczba cech];
-  \item \textbf{Eksport do S3} -- macierz jest serializowana do pliku
-        \texttt{.npy} (\texttt{numpy.save()}), a następnie przesyłana do S3;
-  \item \textbf{Zapis potwierdzenia w bazie danych} -- w tabeli
-        \texttt{landmarks} tworzony jest rekord zawierający klucz S3.
-\end{enumerate}
-
-Dla każdej klatki serwis ekstrakcji punktów charakterystycznych zapisuje
-współrzędne punktów pozy ciała, twarzy, lewej dłoni i prawej dłoni w wierszu
- o stałym rozmiarze. Brakujące detekcje są reprezentowane przez zera, co zapewnia
-jednakowe wymiary tablicy wynikowej dla wszystkich klatek i upraszcza jej
-późniejsze wykorzystanie w uczeniu maszynowym
-(rysunek~\ref{fig:annotation-methodology}).
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/annotation-methodology.png}
-  \caption{Metodyka anotacji nagrań wideo za pomocą glos.}
-  \label{fig:annotation-methodology}
-\end{figure}
-
-Obecny model bazy danych obejmuje następujące główne encje:
-
-\begin{itemize}
-  \item \textbf{Dataset} -- nazwany zbiór powiązanych nagrań;
-  \item \textbf{Video} -- metadane przechowywanego nagrania, w tym ścieżka
-        pliku, opis, liczba klatek na sekundę (FPS), czas trwania i powiązanie
-        ze zbiorem danych;
-  \item \textbf{Landmark} -- metadane wygenerowanych plików punktów
-        charakterystycznych powiązanych z nagraniami;
-  \item \textbf{Clip} -- anotowany zakres klatek w obrębie nagrania;
-  \item \textbf{GestureClass} -- kategoria etykiety przypisywanej klipom;
-  \item \textbf{GestureType} -- dodatkowa klasyfikacja gestów przypisywana klipom;
-  \item \textbf{ImportVideoJob} -- stan przetwarzania importu nagrania
-        i ekstrakcji punktów charakterystycznych;
-  \item \textbf{ExportDatasetJob} -- stan przetwarzania przyszłych zadań
-        eksportu zbiorów danych;
-  \item \textbf{ExportedDataset} -- metadane opisujące wygenerowane,
-        wyeksportowane zbiory danych.
-\end{itemize}
-
-Powiązania między nagraniami, klipami, punktami charakterystycznymi, klasami
- i typami gestów tworzą ustrukturyzowaną warstwę anotacji surowych danych wideo,
-przydatną do późniejszego eksportu zbiorów danych i przygotowania ich do
-trenowania modeli. Kluczowe decyzje architektoniczne dotyczące modelu danych
-obejmują:
-
-\begin{itemize}
-  \item stosowanie \texttt{ON DELETE CASCADE} dla powiązanych rekordów
-        (np.\ klipów, punktów charakterystycznych i zadań eksportu zbiorów danych)
-        po usunięciu encji nadrzędnej, co eliminuje osierocone dane;
-  \item stosowanie \texttt{ON DELETE SET NULL} w relacji zbiorów danych
-        z nagraniami: usunięcie zbioru danych nie usuwa jego nagrań, lecz jedynie
-        ustawia \texttt{dataset\_id} na \texttt{NULL}, zachowując cenne dane wideo;
-  \item typy \texttt{ENUM} dla statusów zadań (\texttt{in\_queue},
-        \texttt{processing}, \texttt{done}, \texttt{error}), wymuszające spójność
-        danych;
-  \item denormalizację w \texttt{exported\_datasets}: nazwa i opis zbioru danych
-        są kopiowane w momencie eksportu, dzięki czemu migawka pozostaje
-        niezmienna, a historyczny stan zbioru można zawsze odtworzyć;
-  \item oddzielenie logiki przetwarzania (\texttt{import\_video\_jobs},
-        \texttt{export\_dataset\_jobs}) od danych biznesowych (nagrań, klipów
-        i punktów charakterystycznych);
-  \item rozdzielenie semantyki gestów na \texttt{gesture\_classes} (ogólne
-        kategorie) i \texttt{gesture\_types} (konkretne typy), co umożliwia
-        bardziej elastyczne modelowanie danych;
-  \item dopuszczenie wartości null w polach zadań (\texttt{video\_id},
-        \texttt{error\_message}, \texttt{dataset\_id},
-        \texttt{exported\_dataset\_id}), umożliwiające stopniowe uzupełnianie
-        rekordów podczas przetwarzania;
-  \item brak mechanizmu usuwania logicznego: usunięcie encji jest operacją
-        fizyczną i nieodwracalną.
-\end{itemize}
-
-Projekt zawiera usługi Docker Compose tworzące kompletne środowisko
-programistyczne: \texttt{postgres} do przechowywania metadanych w relacyjnej
-bazie danych, \texttt{redis} do komunikacji z kolejką Celery,
-\texttt{s3-dev}/\texttt{s3} jako magazyn obiektowy MinIO,
-\texttt{data-collection-api} jako backend FastAPI,
-\texttt{data-collection-worker} do przetwarzania w tle przez Celery,
-\texttt{data-collection-flower} do monitorowania procesów roboczych Celery oraz
-\texttt{data-collection-frontend} do udostępniania zbudowanego frontendu przez
-Nginx. Frontend przechowuje typy API i funkcje wysyłające żądania we wspólnym
-module akcji, podczas gdy strony i komponenty koncentrują się na obsłudze działań
-użytkownika (rysunek~\ref{fig:frontend-structure}). Backend rozdziela routery,
-schematy, operacje CRUD, serwisy, modele i zadania procesów roboczych
-(rysunek~\ref{fig:backend-structure}). Zmiany schematu bazy danych są obsługiwane
-za pomocą migracji Alembic.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.6\textwidth]{figures/annotation-platform/frontend-structure.png}
-  \caption{Struktura projektu frontendu.}
-  \label{fig:frontend-structure}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.5\textwidth]{figures/annotation-platform/backend-structure.png}
-  \caption{Struktura projektu backendu.}
-  \label{fig:backend-structure}
-\end{figure}
-
-\subsection{Format i struktura danych}
-\label{sec:annotation-data-format}
-
-Pliki punktów charakterystycznych są przechowywane w Amazon S3 jako binarne
-macierze NumPy (\texttt{.npy}). Nagrania są identyfikowane przez dowolny klucz S3,
- a odpowiadający im plik punktów charakterystycznych wykorzystuje ten sam klucz
-z przyrostkiem \texttt{\_landmarks.npy}. Każdy plik \texttt{.npy} zawiera
-macierz dwuwymiarową o wymiarach [liczba klatek nagrania] $\times$ [1659],
-zgodnie z zestawieniem w tabeli~\ref{tab:landmark-vector}.
-
-\begin{table}[htbp]
-  \centering
-  \caption{Struktura wektora cech punktów charakterystycznych dla pojedynczej klatki (1659 wartości).}
-  \label{tab:landmark-vector}
-  \begin{tabular}{lccc}
-    \hline
-    \textbf{Komponent} & \textbf{Zakres indeksów} & \textbf{Punkty} & \textbf{Wartości ($x,y,z$)} \\
-    \hline
-    Poza (sylwetka) & 0--98    & 33  & 99   \\
-    Twarz           & 99--1532 & 478 & 1434 \\
-    Lewa dłoń       & 1533--1595 & 21 & 63  \\
-    Prawa dłoń      & 1596--1658 & 21 & 63  \\
-    \hline
-    \textbf{Łącznie} & --       & 553 & 1659 \\
-    \hline
-  \end{tabular}
-\end{table}
-
-Jeśli dany element nie zostanie wykryty w danej klatce (np.\ brak detekcji prawej
-dłoni), wszystkie przypisane mu wartości są ustawiane na $0.0$. Wynikowa
-reprezentacja -- jeden wiersz na klatkę nagrania, 1659 kolumn typu float32
-w każdym wierszu -- jest tą samą reprezentacją punktów charakterystycznych,
-którą wykorzystuje potok przetwarzania wstępnego modelu rozpoznawania izolowanych
-glos, opisany w podrozdziale~\ref{sec:gloss-recognition-preprocessing}.
-
-Całościowy przepływ danych przez platformę przebiega w trzech etapach:
-
-\begin{enumerate}
-  \item \textbf{Import nagrania} -- w \texttt{import\_video\_jobs} tworzony jest
-        rekord ze statusem \texttt{in\_queue}; status jest zmieniany na
-        \texttt{processing}; plik zostaje pobrany i odczytywane są jego metadane
-        (FPS, czas trwania); tworzony jest rekord w \texttt{videos}; na końcu
-        status zadania jest zmieniany na \texttt{done} (z uzupełnionym
-        \texttt{video\_id}) lub \texttt{error} (z uzupełnionym
-        \texttt{error\_message});
-  \item \textbf{Przetwarzanie nagrania (ekstrakcja punktów charakterystycznych)}
-        -- proces roboczy Celery pobiera nagranie z S3, uruchamia MediaPipe
-        Holistic dla każdej klatki, generuje macierz punktów charakterystycznych
-        i zapisuje ją w S3, tworzy rekord w \texttt{landmarks} oraz rekordy
-        w \texttt{clips} z przypisanymi \texttt{gesture\_class\_id}
-        i \texttt{gesture\_type\_id};
-  \item \textbf{Eksport zbioru danych} -- w \texttt{export\_dataset\_jobs}
-        tworzony jest rekord ze statusem \texttt{in\_queue}; proces roboczy
-        generuje pakiet danych (nagrania i punkty charakterystyczne) dla
-        wszystkich nagrań w zbiorze; tworzony jest rekord
-        w \texttt{exported\_datasets} (ze zdenormalizowanymi danymi zbioru);
-        status zadania jest zmieniany na \texttt{done} lub \texttt{error}.
-\end{enumerate}
-
-Na obecnym etapie projekt zapewnia działającą podstawę do zarządzania zbiorami
-nagrań wideo i ich anotacji, obsługując pełną ścieżkę od utworzenia zbioru danych,
-przez przesłanie nagrania, po ekstrakcję punktów charakterystycznych w tle
- i anotację klipów. Najbardziej rozwinięte obszary to struktura operacji CRUD
- i API REST backendu, lokalna orkiestracja usług za pomocą Docker Compose,
-przesyłanie nagrań zgodne z S3, asynchroniczna ekstrakcja punktów
-charakterystycznych przez Celery, zarządzanie zbiorami danych i taksonomią gestów
-w interfejsie użytkownika oraz anotacja klipów na osi czasu w przeglądarce.
-Obsługa eksportu zbiorów danych obejmuje modele bazy danych, schematy, moduły CRUD
- i endpointy API, jednak asynchroniczny potok przetwarzania eksportu nadal wymaga
-ukończenia, a aktualizacje statusu zadań importu powinny być bardziej jednoznacznie
-realizowane w całym cyklu działania procesu roboczego.
-
-Do znanych ograniczeń obecnej platformy należą: metadane nagrań, takie jak FPS
- i czas trwania, są obecnie zapisywane w procesie roboczym jako stałe wartości,
-zamiast być w pełni wyznaczane na podstawie przesłanego pliku; bazowy adres URL
-API we frontendzie jest zapisany na stałe, zamiast podlegać konfiguracji;
-uwierzytelnianie i autoryzacja nie zostały zaimplementowane; walidacja zakresów
-klipów, zduplikowanych etykiet i spójności zbiorów danych może zostać rozszerzona;
-generowanie podglądów punktów charakterystycznych zostało uwzględnione w modelu,
-ale nie jest w pełni zaimplementowane. Zakres automatycznych testów jest również
-ograniczony. Najważniejsze obszary przyszłych testów obejmują zachowanie
-endpointów API, działanie procesów roboczych przy udanych i nieudanych importach,
-walidację migracji bazy danych, zachowanie edytora we frontendzie podczas wyboru
-klatek i zapisywania klipów oraz testy integracyjne pełnej ścieżki przesyłania,
-importu i przetwarzania. Ograniczenia te nie uniemożliwiają lokalnych eksperymentów
-z gromadzeniem danych, ale powinny zostać usunięte przed wykorzystaniem platformy
-jako niezawodnego narzędzia do obsługi danych produkcyjnych lub badawczych.
-
-\todo{DO UZUPEŁNIENIA: Należy wstawić diagram związków encji przedstawiający
-schemat tabel \texttt{datasets} / \texttt{videos} / \texttt{clips} /
-\texttt{landmarks} / \texttt{gesture\_classes} / \texttt{gesture\_types} /
-\texttt{import\_video\_jobs} / \texttt{export\_dataset\_jobs} /
-\texttt{exported\_datasets} oraz powiązania między nimi za pomocą kluczy obcych.}
