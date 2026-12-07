@@ -1,5 +1,6 @@
 import math
 import os
+import re
 import logging
 import asyncio
 import numpy as np
@@ -219,6 +220,15 @@ def process_video(self, job_id: int):
             os.remove(local_npy_path)
 
 
+_UNSAFE_PATH_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def class_folder_name(gesture_class) -> str:
+    """Folder for a class's clips in the export zip: its name, made safe as a path segment."""
+    name = _UNSAFE_PATH_CHARS.sub("_", gesture_class.name).strip().strip(".")
+    return name or f"class_{gesture_class.id}"
+
+
 @celery_app.task(bind=True, max_retries=3)
 def export_dataset_task(self, job_id: int):
     import zipfile
@@ -262,7 +272,7 @@ def export_dataset_task(self, job_id: int):
                     select(Video)
                     .options(
                         selectinload(Video.landmarks),
-                        selectinload(Video.clips)
+                        selectinload(Video.clips).selectinload(Clip.gesture_class)
                     )
                     .where(Video.dataset_id == dataset.id)
                 )
@@ -309,8 +319,9 @@ def export_dataset_task(self, job_id: int):
                         
                         # Force in-memory array copy to release the memmap handle after slicing
                         clip_landmarks = np.array(landmarks_array[start : end + 1])
-                        clip_filename = f"{clip.gesture_class_id}_{video.id}_{clip.id}.npy"
-                        clip_filepath = os.path.join(temp_dir, clip_filename)
+                        class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
+                        os.makedirs(class_dir, exist_ok=True)
+                        clip_filepath = os.path.join(class_dir, f"{video.id}_{clip.id}.npy")
                         np.save(clip_filepath, clip_landmarks)
                         exported_clips_count += 1
                 else:
@@ -341,7 +352,8 @@ def export_dataset_task(self, job_id: int):
                 for file in files:
                     if file.endswith('.npy') and not file.endswith('_raw.npy'):
                         file_path = os.path.join(root, file)
-                        zip_file.write(file_path, arcname=file)
+                        # Keep the class folder: <class name>/<video>_<clip>.npy
+                        zip_file.write(file_path, arcname=os.path.relpath(file_path, temp_dir))
 
         # Upload zip to S3
         s3_zip_key = f"exports/{zip_filename}"

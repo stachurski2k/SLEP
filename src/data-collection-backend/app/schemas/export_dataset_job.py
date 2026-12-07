@@ -15,3 +15,7 @@ class ExportDatasetJobSchema(BaseModel):
     exported_dataset_id: int | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ExportDatasetJobListItemSchema(ExportDatasetJobSchema):
+    dataset_name: str

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import {
+  createExportDatasetJob,
   createImportVideoJob,
   getDownloadUrl,
   getUploadUrl,
@@ -37,6 +38,7 @@ export default function DatasetVideosPage() {
     routeState?.dataset?.id === parsedDatasetId ? routeState.dataset : null
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [selectedVideoState, setSelectedVideoState] = useState<{
     datasetId: number
@@ -124,6 +126,21 @@ export default function DatasetVideosPage() {
       toast.error('Unable to upload and import video')
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleExportDataset = async () => {
+    setIsExporting(true)
+
+    try {
+      await createExportDatasetJob(parsedDatasetId)
+      toast.success('Export started', {
+        action: { label: 'View exports', onClick: () => navigate(routes.exports) },
+      })
+    } catch {
+      toast.error('Unable to start export')
+    } finally {
+      setIsExporting(false)
     }
   }
 
@@ -233,6 +250,14 @@ export default function DatasetVideosPage() {
             onClick={() => handleOpenInEditor()}
           >
             Open Dataset in Editor
+          </button>
+          <button
+            className={`${secondaryButtonClass} max-[720px]:w-full`}
+            type="button"
+            onClick={() => void handleExportDataset()}
+            disabled={isExporting}
+          >
+            {isExporting ? 'Exporting...' : 'Export Dataset'}
           </button>
           <button
             className={`${primaryButtonClass} max-[720px]:w-full`}
