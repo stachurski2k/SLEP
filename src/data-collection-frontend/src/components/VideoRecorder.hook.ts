@@ -76,7 +76,11 @@ export function useVideoRecorder() {
 
     let isCancelled = false
     navigator.mediaDevices
-      .getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+      // Without a frame rate many webcams drop to 7.5 or 15 fps in dim light.
+      .getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        audio: false,
+      })
       .then((stream) => {
         if (isCancelled) {
           stopStream(stream)

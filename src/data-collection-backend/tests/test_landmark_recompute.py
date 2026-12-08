@@ -219,3 +219,59 @@ def test_video_deleted_during_recompute_removes_the_new_file(sync_db, worker):
     assert result.failed()
     assert worker.deleted == ["a_t_landmarks.npy"]
     assert count(sync_db, "landmark_jobs") == 0
+
+
+@pytest.fixture
+def remux(monkeypatch, worker):
+    """A browser recording without a stored duration: the remux gives it one."""
+    worker.timing = (7.5, 0.0)
+    remuxed = []
+
+    def fake_make_seekable(path):
+        remuxed.append(path)
+        worker.timing = (7.5, 2.0)
+        return True
+
+    monkeypatch.setattr(tasks, "make_seekable", fake_make_seekable)
+    return remuxed
+
+
+@db_required
+def test_task_rewrites_a_recording_without_duration_under_the_same_key(sync_db, worker, remux):
+    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
+    insert_job(sync_db, video_id, "in_queue")
+
+    result = tasks.recompute_landmarks.apply(args=(1,))
+
+    assert result.successful()
+    assert len(remux) == 1
+    assert worker.uploaded == ["videos/a.webm", "a_t_landmarks.npy"]
+    assert read_one(sync_db, "SELECT filepath FROM videos") == ("videos/a.webm",)
+    assert read_one(sync_db, "SELECT fps FROM videos") == (7.5,)
+
+
+@db_required
+def test_rewritten_recording_of_a_video_deleted_meanwhile_is_removed(sync_db, worker, remux):
+    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
+    insert_job(sync_db, video_id, "in_queue")
+
+    def delete_video():
+        with sync_db.begin() as conn:
+            conn.execute(text("DELETE FROM videos"))
+
+    worker.on_extract = delete_video
+
+    assert tasks.recompute_landmarks.apply(args=(1,)).failed()
+    assert worker.deleted == ["a_t_landmarks.npy", "videos/a.webm"]
+
+
+@db_required
+def test_task_leaves_a_video_with_a_duration_alone(sync_db, worker, remux):
+    worker.timing = (30.0, 2.0)
+    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
+    insert_job(sync_db, video_id, "in_queue")
+
+    tasks.recompute_landmarks.apply(args=(1,))
+
+    assert remux == []
+    assert worker.uploaded == ["a_t_landmarks.npy"]

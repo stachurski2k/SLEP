@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import re
 import logging
 import asyncio
+import subprocess
+import imageio_ffmpeg
 import numpy as np
 from botocore.exceptions import ClientError
 from sqlalchemy.exc import IntegrityError
@@ -177,6 +179,34 @@ class ComputedLandmarks:
     fps: float
     frame_count: int
     length_seconds: float
+    # The source video was rewritten in S3 (see make_seekable).
+    source_rewritten: bool = False
+
+
+def make_seekable(path: str) -> bool:
+    """Rewrite a webm without a stored duration (browser MediaRecorder output) in place.
+
+    A lossless remux (no re-encoding) writes the duration and the seek index (Cues), so the
+    browser player knows the length and seeks quickly. False when nothing was changed.
+    """
+    if not path.lower().endswith(".webm"):
+        return False
+    remuxed_path = f"{path}.remuxed.webm"
+    try:
+        subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
+             "-i", path, "-map", "0", "-c", "copy", remuxed_path],
+            check=True, capture_output=True, timeout=300,
+        )
+        os.replace(remuxed_path, path)
+        return True
+    except (subprocess.SubprocessError, OSError) as exc:
+        # The landmarks do not need it; the editor copes with an unknown duration.
+        logger.warning(f"Could not remux {path}: {exc}")
+        return False
+    finally:
+        if os.path.exists(remuxed_path):
+            os.remove(remuxed_path)
 
 
 def compute_landmarks(s3_service: S3Service, source_key: str, client_duration: float | None) -> ComputedLandmarks:
@@ -196,12 +226,20 @@ def compute_landmarks(s3_service: S3Service, source_key: str, client_duration: f
     try:
         s3_service.download(source_key, local_path)
 
+        container_fps, container_duration = landmark_service.read_timing(local_path)
+        source_rewritten = False
+        if not container_duration and make_seekable(local_path):
+            # Same frames under the same key, now with a duration and a seek index.
+            s3_service.upload(local_path, source_key)
+            source_rewritten = True
+            container_fps, container_duration = landmark_service.read_timing(local_path)
+            logger.info(f"{source_key}: remuxed, duration {container_duration:.2f} s")
+
         logger.info(f"{source_key}: extracting landmarks...")
         landmarks_array = landmark_service.extract_from_video(local_path)
         frame_count = len(landmarks_array)
         if frame_count == 0:
             raise PermanentTaskError("Video contains no frames")
-        container_fps, container_duration = landmark_service.read_timing(local_path)
         fps = choose_fps(frame_count, container_fps, container_duration, client_duration)
         length_seconds = frame_count / fps if fps > 0 else 0.0
         logger.info(f"{source_key}: {frame_count} frames, {fps:.2f} fps, {length_seconds:.2f} s")
@@ -209,7 +247,7 @@ def compute_landmarks(s3_service: S3Service, source_key: str, client_duration: f
         np.save(local_npy_path, landmarks_array)
         s3_service.upload(local_npy_path, npy_key)
         logger.info(f"{source_key}: uploaded landmarks shape={landmarks_array.shape} as {npy_key}")
-        return ComputedLandmarks(npy_key, fps, frame_count, length_seconds)
+        return ComputedLandmarks(npy_key, fps, frame_count, length_seconds, source_rewritten)
     finally:
         for path in (local_path, local_npy_path):
             if os.path.exists(path):
@@ -392,6 +430,9 @@ def recompute_landmarks(self, job_id: int):
             old_keys = run_async(_swap())
         except Exception:
             remove_unused_upload(s3_service, computed.npy_key)
+            if computed.source_rewritten:
+                # Uploaded again by the remux; removed when the video was deleted meanwhile.
+                remove_unused_upload(s3_service, video.filepath)
             raise
 
         # After the commit; kept when another video imported from the same source still uses it.

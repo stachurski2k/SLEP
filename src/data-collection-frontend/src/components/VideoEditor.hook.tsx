@@ -134,6 +134,7 @@ function readCachedValue(key: string) {
 export function useVideoEditor(video: Video | null) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const timelineRef = useRef<HTMLDivElement | null>(null)
+  const isResolvingDurationRef = useRef(false)
   const [loadedAsset, setLoadedAsset] = useState<VideoAsset | null>(null)
   const [failedVideoPath, setFailedVideoPath] = useState<string | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -173,7 +174,7 @@ export function useVideoEditor(video: Video | null) {
     failedVideoPath !== video?.filepath
 
   const rulerMarks = useMemo<RulerMark[]>(() => {
-    if (!activeDuration) {
+    if (!activeDuration || !Number.isFinite(activeDuration)) {
       return []
     }
 
@@ -391,12 +392,36 @@ export function useVideoEditor(video: Video | null) {
   }
 
   const handleLoadedMetadata = (event: SyntheticEvent<HTMLVideoElement>) => {
-    setDuration(event.currentTarget.duration)
+    const element = event.currentTarget
     setCurrentTime(0)
+    if (Number.isFinite(element.duration)) {
+      isResolvingDurationRef.current = false
+      setDuration(element.duration)
+      return
+    }
+
+    // A browser recording without a stored duration reports Infinity until the browser has
+    // scanned the file once: seek past the end, then back once durationchange gives the length.
+    isResolvingDurationRef.current = true
+    setDuration(0)
+    element.currentTime = Number.MAX_SAFE_INTEGER
+  }
+
+  const handleDurationChange = (event: SyntheticEvent<HTMLVideoElement>) => {
+    const element = event.currentTarget
+    if (!isResolvingDurationRef.current || !Number.isFinite(element.duration)) {
+      return
+    }
+
+    isResolvingDurationRef.current = false
+    setDuration(element.duration)
+    element.currentTime = 0
   }
 
   const handleTimeUpdate = (event: SyntheticEvent<HTMLVideoElement>) => {
-    setCurrentTime(event.currentTarget.currentTime)
+    if (!isResolvingDurationRef.current) {
+      setCurrentTime(event.currentTarget.currentTime)
+    }
   }
 
   useEffect(() => {
@@ -563,6 +588,7 @@ export function useVideoEditor(video: Video | null) {
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,
+    handleDurationChange,
     handleSaveClip,
     handleTimeUpdate,
     handleTimelineSeek,
