@@ -9,4 +9,6 @@ class GestureType(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column()
 
-    clips: Mapped["Clip"] = relationship(back_populates="gesture_type")
+    # The database refuses to delete a gesture type that clips still use (ON DELETE RESTRICT);
+    # passive_deletes="all" keeps the ORM from touching the clips on its own.
+    clips: Mapped[list["Clip"]] = relationship(back_populates="gesture_type", passive_deletes="all")

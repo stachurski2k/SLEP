@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import secrets
 
@@ -13,12 +14,38 @@ from app.services.s3 import S3Service
 from app.services.task_queue import commit_and_enqueue
 from app.workers.tasks import process_video
 
+logger = logging.getLogger(__name__)
+
 
 class VideoService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.import_crud = ImportVideoJobCrud(db)
         self.video_crud = VideoCrud(db)
+
+    async def delete_video(self, video_id: int, s3: S3Service) -> bool:
+        """Delete the video with its clips and landmarks, then its files in S3."""
+        keys = await self.video_crud.delete(video_id)
+        if keys is None:
+            return False
+        await self._commit_and_delete_files(keys, s3)
+        return True
+
+    async def delete_landmark(self, landmark_id: int, s3: S3Service) -> bool:
+        keys = await self.video_crud.delete_landmark(landmark_id)
+        if keys is None:
+            return False
+        await self._commit_and_delete_files(keys, s3)
+        return True
+
+    async def _commit_and_delete_files(self, keys: list[str], s3: S3Service) -> None:
+        # Files go last: if this fails we only leave orphaned files, never a record without a file.
+        await self.db.commit()
+        for key in keys:
+            try:
+                s3.delete(key)
+            except Exception as exc:
+                logger.warning(f"Could not delete file {key}: {exc}")
 
     async def create_video_import_job(
         self,

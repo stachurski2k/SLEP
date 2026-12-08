@@ -19,8 +19,14 @@ class Video(Base):
     fps: Mapped[int] = mapped_column(Integer, default=0,server_default="0")
     total_length_seconds: Mapped[float] = mapped_column(Double, default=0,server_default="0")
 
-    landmarks: Mapped[list["Landmark"]] = relationship(back_populates="video")
-    clips: Mapped[list["Clip"]] = relationship(back_populates="video")
+    # Children go together with the video: the database deletes them (ON DELETE CASCADE), so the ORM
+    # neither loads them nor tries to set their video_id to NULL (which is NOT NULL).
+    landmarks: Mapped[list["Landmark"]] = relationship(
+        back_populates="video", cascade="all, delete-orphan", passive_deletes=True
+    )
+    clips: Mapped[list["Clip"]] = relationship(
+        back_populates="video", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="SET NULL"))
     dataset: Mapped["Dataset | None"] = relationship(back_populates='videos')

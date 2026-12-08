@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  apiErrorMessage,
   createGestureClass,
   deleteGestureClass,
   updateGestureClass,
@@ -82,8 +83,8 @@ export default function GestureClassesPage() {
       await deleteGestureClass(gestureClassPendingDelete.id)
       setGestureClassPendingDelete(null)
       setTableRefreshKey((currentKey) => currentKey + 1)
-    } catch {
-      toast.error('Unable to delete gesture class')
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to delete gesture class'))
     } finally {
       setIsDeleting(false)
     }

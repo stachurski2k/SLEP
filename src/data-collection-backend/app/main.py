@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from app.core.logging import setup_logging
 from app.services.task_queue import TaskQueueError
 from app.api.v1.videos import router as videos_router
@@ -39,6 +40,15 @@ app.add_middleware(
 async def task_queue_error_handler(request: Request, exc: TaskQueueError):
     # The job is saved with status "error"; the queue (Redis) is unavailable.
     return JSONResponse(status_code=503, content={"detail": "Task queue is unavailable, try again later"})
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_handler(request: Request, exc: IntegrityError):
+    # A database constraint was violated (e.g. a record is still referenced); the session was rolled back.
+    return JSONResponse(
+        status_code=409,
+        content={"detail": "The operation conflicts with related records in the database"},
+    )
 
 
 app.include_router(videos_router, prefix="/api/v1")

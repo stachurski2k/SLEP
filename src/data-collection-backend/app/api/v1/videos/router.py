@@ -9,10 +9,12 @@ from app.api.v1.videos.schemas import (
     VideoUpdateRequest,
 )
 from app.crud.video import VideoCrud
-from app.dependencies import get_db
+from app.dependencies import get_db, get_s3
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
+from app.services.s3 import S3Service
+from app.services.video import VideoService
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -47,8 +49,10 @@ async def update_video(video_id: int, body: VideoUpdateRequest, db: AsyncSession
 
 
 @router.delete("/{video_id}", status_code=204)
-async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await VideoCrud(db).delete(video_id)
+async def delete_video(
+    video_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    deleted = await VideoService(db).delete_video(video_id, s3)
     if not deleted:
         raise HTTPException(status_code=404, detail="Video not found")
 
@@ -130,7 +134,9 @@ async def update_landmark(landmark_id: int, body: LandmarkUpdateRequest, db: Asy
 
 
 @router.delete("/landmarks/{landmark_id}", status_code=204)
-async def delete_landmark(landmark_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await VideoCrud(db).delete_landmark(landmark_id)
+async def delete_landmark(
+    landmark_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    deleted = await VideoService(db).delete_landmark(landmark_id, s3)
     if not deleted:
         raise HTTPException(status_code=404, detail="Landmark not found")

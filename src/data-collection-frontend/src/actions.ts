@@ -85,6 +85,27 @@ export type VideoClipPayload = {
   gesture_type_id: number
 }
 
+// Error with the API's own message ("detail"), when the response has one.
+export class ApiError extends Error {
+  readonly detail: string | null
+
+  constructor(status: number, detail: string | null) {
+    super(detail ?? `Request failed with status ${status}`)
+    this.detail = detail
+  }
+}
+
+async function throwApiError(response: Response): Promise<never> {
+  const body = await response.json().catch(() => null)
+  const detail = typeof body?.detail === 'string' ? body.detail : null
+  throw new ApiError(response.status, detail)
+}
+
+// API message for a toast, or the fallback when the API gave none (e.g. a 500).
+export function apiErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ApiError && error.detail ? error.detail : fallback
+}
+
 export async function requestJson<T>(
   path: string,
   options?: RequestInit,
@@ -92,7 +113,7 @@ export async function requestJson<T>(
   const response = await fetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    await throwApiError(response)
   }
 
   return response.json() as Promise<T>
@@ -105,7 +126,7 @@ async function request(
   const response = await fetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    await throwApiError(response)
   }
 }
 

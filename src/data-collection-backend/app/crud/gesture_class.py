@@ -1,5 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
+from app.crud.errors import EntityInUseError
+from app.models.clip import Clip
 from app.models.gesture_class import GestureClass
 from app.schemas.gesture_class import GestureClassSchema
 
@@ -42,6 +44,12 @@ class GestureClassCrud:
         gesture_class = await self.db.get(GestureClass, gesture_class_id)
         if not gesture_class:
             return False
+        # Deleting would leave clips without a gesture class; the database also refuses it (RESTRICT).
+        clips_count = await self.db.scalar(
+            select(func.count()).select_from(Clip).where(Clip.gesture_class_id == gesture_class_id)
+        )
+        if clips_count:
+            raise EntityInUseError(clips_count)
         await self.db.delete(gesture_class)
         await self.db.flush()
         return True
