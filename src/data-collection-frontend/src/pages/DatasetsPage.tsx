@@ -10,10 +10,13 @@ import DatasetEditorDialog from '../components/DatasetEditorDialog'
 import TrashIcon from '../components/icons/TrashIcon'
 import { getDatasetVideosPath } from '../routes'
 import type { DatasetRouteState } from '../routes'
+import { useAuth } from '../auth'
 import { panelClass, primaryButtonClass, summaryPillClass } from '../ui/classes'
 
 export default function DatasetsPage() {
   const navigate = useNavigate()
+  // Only administrators delete datasets.
+  const { isAdmin } = useAuth()
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -83,7 +86,7 @@ export default function DatasetsPage() {
     <>
       <section className={panelClass}>
         <DatasetTable
-          actions={actions}
+          actions={isAdmin ? actions : undefined}
           refreshKey={tableRefreshKey}
           onDatasetClick={handleOpenDataset}
         />

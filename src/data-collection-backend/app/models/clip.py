@@ -2,6 +2,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Column, String, Integer, Boolean, ForeignKey
 from app.db.database import Base
+from app.models.user import User
 
 
 class Clip(Base):
@@ -20,5 +21,9 @@ class Clip(Base):
 
     gesture_type_id: Mapped[int] = mapped_column(ForeignKey("gesture_types.id",ondelete="CASCADE"))
     gesture_type: Mapped["GestureType"] = relationship(back_populates="clips")
+
+    # Who created or last edited the clip; NULL when unknown (the account was deleted).
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("dc_users.id", ondelete="SET NULL"), index=True)
+    owner: Mapped["User | None"] = relationship(lazy="selectin")
 
 

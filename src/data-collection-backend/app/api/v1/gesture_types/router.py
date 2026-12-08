@@ -3,13 +3,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.gesture_types.schemas import GestureTypeRequest
 from app.crud.gesture_type import GestureTypeCrud
-from app.dependencies import get_db
+from app.dependencies import get_db, require_admin
 from app.schemas.gesture_type import GestureTypeSchema
 
 router = APIRouter(prefix="/gesture-types", tags=["gesture-types"])
 
 
-@router.post("/", response_model=GestureTypeSchema)
+@router.post("/", response_model=GestureTypeSchema, dependencies=[Depends(require_admin)])
 async def create_gesture_type(body: GestureTypeRequest, db: AsyncSession = Depends(get_db)):
     return await GestureTypeCrud(db).create(body.name)
 
@@ -27,7 +27,7 @@ async def get_gesture_type(gesture_type_id: int, db: AsyncSession = Depends(get_
     return result
 
 
-@router.patch("/{gesture_type_id}", response_model=GestureTypeSchema)
+@router.patch("/{gesture_type_id}", response_model=GestureTypeSchema, dependencies=[Depends(require_admin)])
 async def update_gesture_type(gesture_type_id: int, body: GestureTypeRequest, db: AsyncSession = Depends(get_db)):
     result = await GestureTypeCrud(db).update(gesture_type_id, body.name)
     if not result:
@@ -35,7 +35,7 @@ async def update_gesture_type(gesture_type_id: int, body: GestureTypeRequest, db
     return result
 
 
-@router.delete("/{gesture_type_id}", status_code=204)
+@router.delete("/{gesture_type_id}", status_code=204, dependencies=[Depends(require_admin)])
 async def delete_gesture_type(gesture_type_id: int, db: AsyncSession = Depends(get_db)):
     deleted = await GestureTypeCrud(db).delete(gesture_type_id)
     if not deleted:

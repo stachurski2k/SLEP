@@ -296,7 +296,8 @@ def process_video(self, job_id: int):
                         video_job.video_description,
                         fps,
                         computed.length_seconds,
-                        video_job.dataset_id
+                        video_job.dataset_id,
+                        created_by_id=video_job.created_by_id,
                     )
                     await crud.add_landmark(video.id, s3_key)
                     if video_job.gesture_class_id is not None and video_job.gesture_type_id is not None:
@@ -312,6 +313,7 @@ def process_video(self, job_id: int):
                             end_frame,
                             video_job.gesture_class_id,
                             video_job.gesture_type_id,
+                            owner_id=video_job.created_by_id,
                         )
                         logger.info(f"Video {job_id}: Created clip frames {start_frame}-{end_frame}")
                     await ImportVideoJobCrud(session).update_status(
@@ -599,7 +601,8 @@ def export_dataset_task(self, job_id: int):
                     videos_count=video_count,
                     original_dataset_id=dataset.id,
                     original_dataset_name=dataset.name,
-                    original_dataset_description=dataset.description
+                    original_dataset_description=dataset.description,
+                    created_by_id=job.created_by.id if job.created_by else None,
                 )
                 
                 job_crud = ExportDatasetJobCrud(session)

@@ -236,6 +236,7 @@ export default function DatasetVideosPage() {
         id: parsedDatasetId,
         name: tableHeading,
         description: '',
+        created_by: null,
       },
       video,
       videoPage: videoPagination.page,

@@ -13,13 +13,16 @@ class ExportDatasetJobCrud:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create(self, original_dataset_id: int) -> ExportDatasetJobSchema:
+    async def create(
+        self, original_dataset_id: int, created_by_id: int | None = None
+    ) -> ExportDatasetJobSchema:
         now = datetime.now(timezone.utc)
         job = ExportDatasetJob(
             original_dataset_id=original_dataset_id,
             status=ExportDatasetJobStatusEnum.in_queue,
             created_at=now,
             updated_at=now,
+            created_by_id=created_by_id,
         )
         self.db.add(job)
         await self.db.flush()

@@ -1,9 +1,13 @@
+import { authFetch } from './auth'
+import type { AuthUser, UserRef, UserRole } from './auth'
+
 const API_BASE_URL = ''
 
 export type Dataset = {
   id: number
   name: string
   description: string
+  created_by: UserRef | null
 }
 
 export type DatasetPayload = {
@@ -21,6 +25,7 @@ export type Video = {
   total_length_seconds: number
   // Latest landmark recomputation; null when the landmarks were never recomputed.
   landmarks_job: LandmarkJob | null
+  created_by: UserRef | null
 }
 
 export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
@@ -102,6 +107,8 @@ export type VideoClip = {
   end_frame_index: number
   gesture_class: GestureClass
   gesture_type: GestureType
+  // Who created or last edited the clip.
+  owner: UserRef | null
 }
 
 export type VideoClipPayload = {
@@ -136,7 +143,7 @@ export async function requestJson<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, options)
+  const response = await authFetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
     await throwApiError(response)
@@ -149,7 +156,7 @@ export async function requestJson<T>(
 export async function requestPage<T>(
   path: string,
 ): Promise<{ rows: T[]; total: number | null }> {
-  const response = await fetch(`${API_BASE_URL}${path}`)
+  const response = await authFetch(`${API_BASE_URL}${path}`)
 
   if (!response.ok) {
     await throwApiError(response)
@@ -166,7 +173,7 @@ async function request(
   path: string,
   options?: RequestInit,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${path}`, options)
+  const response = await authFetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
     await throwApiError(response)
@@ -483,6 +490,7 @@ export type ExportDatasetJob = {
   updated_at: string
   error_message: string | null
   exported_dataset_id: number | null
+  created_by: UserRef | null
 }
 
 export function createExportDatasetJob(datasetId: number) {
@@ -507,5 +515,15 @@ export function deleteExportDatasetJob(jobId: number) {
     headers: {
       Accept: '*/*',
     },
+  })
+}
+
+export function setUserRole(userId: number, role: UserRole) {
+  return requestJson<AuthUser>(`/api/v1/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ role }),
   })
 }

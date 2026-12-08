@@ -2,6 +2,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, DateTime, Double
 from app.db.database import Base
+from app.models.user import User
 import enum
 from sqlalchemy import Column, Enum
 from datetime import datetime, date
@@ -40,6 +41,9 @@ class ImportVideoJob(Base):
     # they will be set after the video is imported to the system
     error_message: Mapped[str | None] = mapped_column()
     video_id: Mapped[int | None] = mapped_column()
+
+    # Who started the import; becomes the author of the video; NULL when unknown (the account was deleted).
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("dc_users.id", ondelete="SET NULL"), index=True)
 
 
 

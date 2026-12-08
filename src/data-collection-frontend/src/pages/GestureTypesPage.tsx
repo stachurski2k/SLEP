@@ -16,9 +16,12 @@ import type {
 import GestureTypesEditorDialog from '../components/GestureTypesEditorDialog'
 import EditIcon from '../components/icons/EditIcon'
 import TrashIcon from '../components/icons/TrashIcon'
+import { useAuth } from '../auth'
 import { panelClass, primaryButtonClass } from '../ui/classes'
 
 export default function GestureTypesPage() {
+  // Only administrators manage gesture classes and types.
+  const { isAdmin } = useAuth()
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -132,25 +135,27 @@ export default function GestureTypesPage() {
         <CustomTable<GestureType>
           label="gesture types"
           columns={columns}
-          actions={actions}
+          actions={isAdmin ? actions : undefined}
           url="/api/v1/gesture-types/"
           getRowKey={(gestureType) => gestureType.id}
           refreshKey={tableRefreshKey}
           emptyDescription="Create a gesture type in the backend to see it here."
         />
 
-        <footer className="flex justify-end border-t border-slate-400/10 bg-[#070b12]/35 px-[22px] py-4 max-[720px]:justify-stretch">
-          <button
-            className={`${primaryButtonClass} max-[720px]:w-full`}
-            type="button"
-            onClick={() => {
-              setGestureTypePendingEdit(null)
-              setIsDialogOpen(true)
-            }}
-          >
-            Add Gesture Type
-          </button>
-        </footer>
+        {isAdmin ? (
+          <footer className="flex justify-end border-t border-slate-400/10 bg-[#070b12]/35 px-[22px] py-4 max-[720px]:justify-stretch">
+            <button
+              className={`${primaryButtonClass} max-[720px]:w-full`}
+              type="button"
+              onClick={() => {
+                setGestureTypePendingEdit(null)
+                setIsDialogOpen(true)
+              }}
+            >
+              Add Gesture Type
+            </button>
+          </footer>
+        ) : null}
       </section>
 
       {isDialogOpen ? (

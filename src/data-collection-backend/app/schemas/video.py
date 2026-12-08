@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
 from app.schemas.landmark_job import LandmarkJobSchema
+from app.schemas.user import UserRefSchema
 
 
 class VideoSummarySchema(BaseModel):
@@ -14,6 +15,7 @@ class VideoSummarySchema(BaseModel):
     total_length_seconds: float
     # Latest landmark recomputation, None when the landmarks were never recomputed.
     landmarks_job: LandmarkJobSchema | None = None
+    created_by: UserRefSchema | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -27,6 +29,7 @@ class VideoSchema(BaseModel):
     landmarks_job: LandmarkJobSchema | None = None
     total_length_seconds: float
     dataset_id: int | None
+    created_by: UserRefSchema | None = None
     landmarks: list[LandmarkSchema] = []
     clips: list[ClipSchema] = []
 

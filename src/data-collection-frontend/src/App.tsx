@@ -1,4 +1,3 @@
-import { Toaster } from 'sonner'
 import AppRoutes from './AppRoutes'
 import Navbar from './ui/Navbar'
 import Topbar from './ui/Topbar'
@@ -13,7 +12,6 @@ function App() {
           <AppRoutes />
         </main>
       </div>
-      <Toaster richColors theme="dark" position="top-right" />
     </div>
   )
 }

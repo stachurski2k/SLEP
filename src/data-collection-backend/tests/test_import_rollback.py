@@ -46,7 +46,7 @@ def worker(monkeypatch, tmp_path):
     """Runs process_video with fakes; `dataset_exists` answers the dataset checks in order."""
     state = SimpleNamespace(
         s3=FakeS3(), statuses=[], dataset_exists=[], used_keys=set(), keys_of_other_jobs=set(),
-        videos_created=0, extraction_errors=[],
+        videos_created=0, extraction_errors=[], video_authors=[],
     )
 
     class FakeLandmarks:
@@ -66,6 +66,7 @@ def worker(monkeypatch, tmp_path):
             return SimpleNamespace(
                 video_filepath=SOURCE_KEY, dataset_id=7, duration_seconds=None,
                 video_name="a", video_description="", gesture_class_id=None, gesture_type_id=None,
+                created_by_id=5,
             )
 
         async def update_status(self, *args, **kwargs):
@@ -85,8 +86,9 @@ def worker(monkeypatch, tmp_path):
         def __init__(self, session):
             pass
 
-        async def create(self, *args):
+        async def create(self, *args, **kwargs):
             state.videos_created += 1
+            state.video_authors.append(kwargs.get("created_by_id"))
             return SimpleNamespace(id=1)
 
         async def add_landmark(self, *args):
@@ -182,3 +184,5 @@ def test_successful_import_keeps_upload(worker):
     assert result.successful()
     assert worker.s3.deleted == []
     assert worker.videos_created == 1
+    # The author of the import becomes the author of the video.
+    assert worker.video_authors == [5]
