@@ -332,6 +332,16 @@ export function updateVideoClip(clipId: number, payload: VideoClipPayload) {
   })
 }
 
+// Deletes the video with its clips and motion data, and its files in storage.
+export function deleteVideo(videoId: number) {
+  return request(`/api/v1/videos/${videoId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: '*/*',
+    },
+  })
+}
+
 export function deleteVideoClip(clipId: number) {
   return request(`/api/v1/videos/clips/${clipId}`, {
     method: 'DELETE',

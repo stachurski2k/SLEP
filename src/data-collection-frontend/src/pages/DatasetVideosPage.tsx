@@ -1,14 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import {
+  apiErrorMessage,
   createExportDatasetJob,
   createImportVideoJob,
+  deleteVideo,
   getDownloadUrl,
   getUploadUrl,
   uploadFileToSignedUrl,
 } from '../actions'
 import type { ImportVideoUploadPayload, Video } from '../actions'
+import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import type { CustomTableAction } from '../components/CustomTable'
+import TrashIcon from '../components/icons/TrashIcon'
 import ImportVideoDialog from '../components/ImportVideoDialog'
 import VideoTable from '../components/VideoTable'
 import { getDatasetRecordPath, routes } from '../routes'
@@ -47,12 +52,29 @@ export default function DatasetVideosPage() {
     datasetId: parsedDatasetId,
     video: null,
   })
+  const [videoPendingDelete, setVideoPendingDelete] = useState<Video | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
   const selectedVideo =
     selectedVideoState.datasetId === parsedDatasetId
       ? selectedVideoState.video
       : null
+
+  const videoActions = useMemo<CustomTableAction<Video>[]>(
+    () => [
+      {
+        id: 'delete',
+        label: 'Delete video',
+        ariaLabel: (video) => `Delete video ${video.name}`,
+        onClick: (video) => setVideoPendingDelete(video),
+        icon: <TrashIcon />,
+        className:
+          'hover:border-rose-400/40 hover:bg-rose-400/10 hover:text-rose-200 focus-visible:outline-rose-300',
+      },
+    ],
+    [],
+  )
 
   useEffect(() => {
     if (!selectedVideo) {
@@ -144,6 +166,27 @@ export default function DatasetVideosPage() {
     }
   }
 
+  const handleDeleteVideo = async () => {
+    if (!videoPendingDelete) {
+      return
+    }
+
+    setIsDeleting(true)
+
+    try {
+      await deleteVideo(videoPendingDelete.id)
+      if (selectedVideo?.id === videoPendingDelete.id) {
+        setSelectedVideoState({ datasetId: parsedDatasetId, video: null })
+      }
+      setVideoPendingDelete(null)
+      setTableRefreshKey((currentValue) => currentValue + 1)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to delete video'))
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   const handleCloseDialog = () => {
     if (isSubmitting) {
       return
@@ -178,6 +221,7 @@ export default function DatasetVideosPage() {
               datasetId={parsedDatasetId}
               heading={tableHeading}
               refreshKey={tableRefreshKey}
+              actions={videoActions}
               onVideoClick={(video) =>
                 setSelectedVideoState({ datasetId: parsedDatasetId, video })
               }
@@ -287,6 +331,34 @@ export default function DatasetVideosPage() {
           isSubmitting={isSubmitting}
           onCancel={handleCloseDialog}
           onSubmit={handleImportVideo}
+        />
+      ) : null}
+
+      {videoPendingDelete ? (
+        <ConfirmDeleteDialog
+          sectionLabel="Deleting Video"
+          description={
+            <div className="grid gap-2">
+              <p className="m-0">
+                Delete{' '}
+                <span className="font-semibold text-[#f5f7fb]">
+                  {videoPendingDelete.name}
+                </span>
+                ?
+              </p>
+              <p className="m-0 text-rose-300">
+                Its clips, motion data and video file will be deleted too. This cannot be
+                undone.
+              </p>
+            </div>
+          }
+          isDeleting={isDeleting}
+          onCancel={() => {
+            if (!isDeleting) {
+              setVideoPendingDelete(null)
+            }
+          }}
+          onDelete={handleDeleteVideo}
         />
       ) : null}
     </>

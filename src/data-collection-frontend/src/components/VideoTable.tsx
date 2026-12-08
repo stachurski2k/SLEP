@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { Key } from 'react'
 import type { Video } from '../actions'
 import CustomTable from './CustomTable'
-import type { CustomTableColumn } from './CustomTable'
+import type { CustomTableAction, CustomTableColumn } from './CustomTable'
 
 const VIDEO_TABLE_PAGE = 0
 const VIDEO_TABLE_LIMIT = 50
@@ -17,6 +17,7 @@ type VideoTableProps = {
   onVideoClick?: (video: Video) => void
   onRowsChange?: (videos: Video[]) => void
   emptyDescription?: string
+  actions?: CustomTableAction<Video>[]
 }
 
 function getDatasetVideosUrl(datasetId: number) {
@@ -31,6 +32,7 @@ export default function VideoTable({
   onVideoClick,
   onRowsChange,
   emptyDescription = 'This dataset does not contain videos on page 0.',
+  actions,
 }: VideoTableProps) {
   const columns = useMemo<CustomTableColumn<Video>[]>(
     () => [
@@ -70,6 +72,7 @@ export default function VideoTable({
       selectedRowKey={selectedVideoId}
       onRowsChange={onRowsChange}
       emptyDescription={emptyDescription}
+      actions={actions}
     />
   )
 }
