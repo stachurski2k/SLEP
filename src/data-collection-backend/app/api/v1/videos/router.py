@@ -107,11 +107,20 @@ async def delete_video(
 @router.get("/{video_id}/clips", response_model=list[ClipSchema])
 async def list_clips(
     video_id: int,
+    response: Response,
     gesture_class_id: int | None = None,
     gesture_type_id: int | None = None,
+    page: int = Query(0, ge=0),
+    limit: int | None = Query(None, ge=1, le=MAX_PAGE_SIZE),
     db: AsyncSession = Depends(get_db),
 ):
-    return await VideoCrud(db).read_clips(video_id, gesture_class_id, gesture_type_id)
+    """The video's clips in timeline order; with limit one page of them. X-Total-Count holds the
+    number of all matching clips."""
+    clips, total = await VideoCrud(db).read_clips(
+        video_id, gesture_class_id, gesture_type_id, page, limit
+    )
+    response.headers[TOTAL_COUNT_HEADER] = str(total)
+    return clips
 
 
 @router.post("/{video_id}/clips", response_model=ClipSchema)

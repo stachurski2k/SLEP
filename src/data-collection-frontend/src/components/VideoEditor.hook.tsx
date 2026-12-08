@@ -278,6 +278,20 @@ export function useVideoEditor(video: Video | null) {
     [duration, secondsPerFrame],
   )
 
+  // Shows the frame: the middle of its time span, so float error cannot land on the previous one.
+  const seekToFrame = useCallback(
+    (frameIndex: number) => {
+      if (!videoRef.current || !duration) {
+        return
+      }
+
+      const nextTime = clamp((frameIndex + 0.5) / fps, 0, duration)
+      videoRef.current.currentTime = nextTime
+      setCurrentTime(nextTime)
+    },
+    [duration, fps],
+  )
+
   const getCurrentFrameIndex = useCallback(() => {
     const time = videoRef.current?.currentTime ?? activeCurrentTime
 
@@ -558,6 +572,7 @@ export function useVideoEditor(video: Video | null) {
     landmarkLayers,
     markerOffset,
     rulerMarks,
+    seekToFrame,
     selectedGestureClassId,
     selectedGestureTypeId,
     setClipPoint,

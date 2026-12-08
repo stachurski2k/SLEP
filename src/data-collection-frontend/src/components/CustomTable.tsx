@@ -7,14 +7,15 @@ import { PAGE_SIZE_OPTIONS } from './usePagination'
 import type { Pagination } from './usePagination'
 
 const tableHeaderCellClass =
-  'border-b border-slate-400/10 bg-[#070b12]/50 px-[18px] py-4 text-left align-top text-xs font-semibold tracking-[0.12em] text-[#738099] uppercase'
+  'border-b border-slate-400/10 bg-[#070b12]/50 px-[18px] py-2 text-left align-middle text-xs font-semibold tracking-[0.12em] text-[#738099] uppercase'
 const tableActionHeaderCellClass = `${tableHeaderCellClass} w-16 text-right`
 const tableCheckHeaderCellClass = `${tableHeaderCellClass} w-12 pr-0`
 const checkboxClass = 'h-4 w-4 cursor-pointer accent-emerald-400'
+// Compact rows: one line of small text, actions and badges sized to fit it.
 const tableBodyCellClass =
-  'border-b border-slate-400/10 px-[18px] py-4 align-top'
+  'border-b border-slate-400/10 px-[18px] py-[5px] align-middle text-sm leading-5'
 const actionButtonClass =
-  'inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[12px] border border-slate-400/15 bg-slate-400/5 text-[#738099] transition duration-150 hover:-translate-y-px hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-[#f5f7fb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] [&_svg]:h-3.5 [&_svg]:w-3.5 border border-slate-400/15 bg-slate-400/5 text-[#738099] transition duration-150 hover:-translate-y-px hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-[#f5f7fb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50'
 const selectedRowClass =
   'bg-emerald-300/10 [&>td:first-child]:shadow-[inset_3px_0_0_#3dd9b3]'
 const clickableRowClass =
@@ -287,7 +288,7 @@ export default function CustomTable<Row>({
                 ))}
                 {actions.length > 0 ? (
                   <td className={`${tableBodyCellClass} text-right`}>
-                    <div className="inline-flex items-center justify-end gap-2">
+                    <div className="inline-flex items-center justify-end gap-1">
                       {actions.map((action) => {
                         const actionIcon =
                           typeof action.icon === 'function'

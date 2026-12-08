@@ -154,22 +154,30 @@ class VideoCrud:
         video_id: int,
         gesture_class_id: int | None = None,
         gesture_type_id: int | None = None,
-    ) -> list[ClipSchema]:
+        page: int = 0,
+        limit: int | None = None,
+    ) -> tuple[list[ClipSchema], int]:
+        """One page of the video's clips in timeline order (all of them without a limit), and the
+        number of all matching clips."""
+        filters = [Clip.video_id == video_id]
+        if gesture_class_id is not None:
+            filters.append(Clip.gesture_class_id == gesture_class_id)
+        if gesture_type_id is not None:
+            filters.append(Clip.gesture_type_id == gesture_type_id)
+        total = await self.db.scalar(select(func.count(Clip.id)).where(*filters))
         query = (
             select(Clip)
             .options(
                 selectinload(Clip.gesture_class),
                 selectinload(Clip.gesture_type),
             )
-            .where(Clip.video_id == video_id)
+            .where(*filters)
+            .order_by(Clip.start_frame_index.asc(), Clip.id.asc())
         )
-        if gesture_class_id is not None:
-            query = query.where(Clip.gesture_class_id == gesture_class_id)
-        if gesture_type_id is not None:
-            query = query.where(Clip.gesture_type_id == gesture_type_id)
-        query = query.order_by(Clip.start_frame_index.asc())
+        if limit is not None:
+            query = query.offset(page * limit).limit(limit)
         result = await self.db.execute(query)
-        return [ClipSchema.model_validate(row) for row in result.scalars().all()]
+        return [ClipSchema.model_validate(row) for row in result.scalars().all()], total
 
     async def add_clip(
         self,

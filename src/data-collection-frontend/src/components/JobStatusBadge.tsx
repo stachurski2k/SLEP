@@ -23,7 +23,7 @@ type JobStatusBadgeProps = {
 export default function JobStatusBadge({ status, title }: JobStatusBadgeProps) {
   return (
     <span
-      className={`inline-flex rounded-full border px-2.5 py-0.5 text-sm whitespace-nowrap ${statusClasses[status]}`}
+      className={`inline-flex rounded-full border px-2 text-xs leading-[18px] whitespace-nowrap ${statusClasses[status]}`}
       title={title}
     >
       {statusLabels[status]}

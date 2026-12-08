@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 export const PAGE_SIZE_OPTIONS = [12, 24, 48, 96]
 // Shared by the video tables of the dataset page and the editor.
 export const VIDEO_PAGE_SIZE_STORAGE_KEY = 'videoTable.pageSize'
+export const CLIP_PAGE_SIZE_STORAGE_KEY = 'clipTable.pageSize'
 const DEFAULT_PAGE_SIZE = 12
 
 export type Pagination = {

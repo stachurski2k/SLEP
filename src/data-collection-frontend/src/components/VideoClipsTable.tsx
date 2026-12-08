@@ -22,9 +22,12 @@ import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
 import EditIcon from './icons/EditIcon'
 import TrashIcon from './icons/TrashIcon'
+import { CLIP_PAGE_SIZE_STORAGE_KEY, usePagination } from './usePagination'
 
 type VideoClipsTableProps = {
   videoId: number
+  // Frame rate of the video, to show when each clip starts and ends.
+  fps: number
   gestureClasses: GestureClass[]
   gestureTypes: GestureType[]
   selectedClipIds: number[]
@@ -34,8 +37,18 @@ type VideoClipsTableProps = {
   onToggleClip: (clip: VideoClip) => void
 }
 
+function FrameWithTime({ frameIndex, fps }: { frameIndex: number; fps: number }) {
+  return (
+    <span className="whitespace-nowrap">
+      {frameIndex}
+      <span className="ml-1.5 text-xs text-[#738099]">{(frameIndex / fps).toFixed(2)} s</span>
+    </span>
+  )
+}
+
 export default function VideoClipsTable({
   videoId,
+  fps,
   gestureClasses,
   gestureTypes,
   selectedClipIds,
@@ -50,20 +63,21 @@ export default function VideoClipsTable({
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const pagination = usePagination(CLIP_PAGE_SIZE_STORAGE_KEY, videoId)
 
   const columns = useMemo<CustomTableColumn<VideoClip>[]>(
     () => [
       {
         id: 'start',
         header: 'start',
-        className: 'w-16 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
-        render: (clip) => clip.start_frame_index,
+        className: 'w-28 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
+        render: (clip) => <FrameWithTime frameIndex={clip.start_frame_index} fps={fps} />,
       },
       {
         id: 'end',
         header: 'end',
-        className: 'w-16 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
-        render: (clip) => clip.end_frame_index,
+        className: 'w-28 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
+        render: (clip) => <FrameWithTime frameIndex={clip.end_frame_index} fps={fps} />,
       },
       {
         id: 'class',
@@ -78,7 +92,7 @@ export default function VideoClipsTable({
         render: (clip) => clip.gesture_type.name,
       },
     ],
-    [],
+    [fps],
   )
 
   const actions = useMemo<CustomTableAction<VideoClip>[]>(
@@ -142,13 +156,14 @@ export default function VideoClipsTable({
         heading="Clips"
         columns={columns}
         actions={actions}
-        url={`/api/v1/videos/${videoId}/clips`}
+        url={`/api/v1/videos/${videoId}/clips?page=${pagination.page}&limit=${pagination.pageSize}`}
         getRowKey={(clip) => clip.id}
         onRowClick={onToggleClip}
         onRowsChange={onRowsChange}
-        rowAriaLabel={(clip) => `Toggle clip ${clip.id}`}
+        rowAriaLabel={(clip) => `Toggle clip ${clip.id} and go to its start`}
         selectedRowKeys={selectedClipIds}
         refreshKey={refreshKey}
+        pagination={pagination}
         tableClassName="min-w-[350px] text-sm"
         emptyDescription="Create clips on the timeline to see them here."
       />

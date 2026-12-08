@@ -82,6 +82,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     landmarkLayers,
     markerOffset,
     rulerMarks,
+    seekToFrame,
     selectedGestureClassId,
     selectedGestureTypeId,
     setClipPoint,
@@ -131,6 +132,11 @@ export default function VideoEditor({ video }: VideoEditorProps) {
 
   const handleToggleClip = useCallback(
     (clip: VideoClip) => {
+      // Selecting a clip also shows its first frame.
+      if (!activeSelectedClipIds.includes(clip.id)) {
+        seekToFrame(clip.start_frame_index)
+      }
+
       setClipState((currentState) => {
         const currentSelectedClipIds =
           currentState.videoId === videoId ? currentState.selectedClipIds : []
@@ -144,7 +150,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
         }
       })
     },
-    [videoId],
+    [activeSelectedClipIds, seekToFrame, videoId],
   )
 
   const selectedTimelineClips = useMemo(
@@ -183,6 +189,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
             {video ? (
               <VideoClipsTable
                 videoId={video.id}
+                fps={fps}
                 gestureClasses={gestureClasses}
                 gestureTypes={gestureTypes}
                 selectedClipIds={activeSelectedClipIds}

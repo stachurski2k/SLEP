@@ -34,7 +34,7 @@ function LandmarkStatusBadge({ video }: { video: Video }) {
 
   return (
     <span
-      className={`inline-flex rounded-full border px-2.5 py-0.5 text-sm whitespace-nowrap ${landmarkStatusClasses[job.status]}`}
+      className={`inline-flex rounded-full border px-2 text-xs leading-[18px] whitespace-nowrap ${landmarkStatusClasses[job.status]}`}
       title={job.error_message ?? undefined}
     >
       {landmarkStatusLabels[job.status]}
@@ -116,14 +116,22 @@ export default function VideoTable({
       {
         id: 'name',
         header: 'Name',
-        className: 'w-[260px] font-semibold text-[#f5f7fb]',
-        render: (video) => <span className={truncatedTextClass}>{video.name}</span>,
+        className: 'max-w-[260px] font-semibold text-[#f5f7fb]',
+        render: (video) => (
+          <span className={`block ${truncatedTextClass}`} title={video.name}>
+            {video.name}
+          </span>
+        ),
       },
       {
         id: 'filepath',
         header: 'Path',
-        className: 'text-[#738099]',
-        render: (video) => video.filepath,
+        className: 'max-w-[420px] text-[#738099]',
+        render: (video) => (
+          <span className={`block ${truncatedTextClass}`} title={video.filepath}>
+            {video.filepath}
+          </span>
+        ),
       },
       {
         id: 'landmarks',

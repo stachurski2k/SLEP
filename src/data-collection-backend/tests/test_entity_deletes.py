@@ -406,6 +406,26 @@ def test_list_videos_pages_with_total_count(sync_db, client):
 
 
 @db_required
+def test_list_clips_in_timeline_order_and_pages(sync_db, client):
+    http, _ = client
+    video_id = seed(sync_db, clips=0)
+    with sync_db.begin() as conn:
+        for start in (30, 10, 20):
+            conn.execute(
+                text("INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, "
+                     "gesture_type_id) VALUES (:s, :e, :v, 1, 1)"),
+                {"s": start, "e": start + 5, "v": video_id},
+            )
+
+    every_clip = http.get(f"/api/v1/videos/{video_id}/clips")
+    second_page = http.get(f"/api/v1/videos/{video_id}/clips?page=1&limit=2")
+
+    assert [clip["start_frame_index"] for clip in every_clip.json()] == [10, 20, 30]
+    assert [clip["start_frame_index"] for clip in second_page.json()] == [30]
+    assert second_page.headers["X-Total-Count"] == "3"
+
+
+@db_required
 @pytest.mark.parametrize("query", ["page=-1", "limit=0", "limit=201"])
 def test_list_videos_rejects_invalid_paging(sync_db, client, query):
     http, _ = client
