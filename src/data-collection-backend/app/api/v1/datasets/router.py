@@ -3,7 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.datasets.schemas import AssignVideosRequest, DatasetRequest
 from app.crud.dataset import DatasetCrud
-from app.dependencies import get_db, get_s3
+from app.dependencies import get_current_user, get_db, get_s3, require_admin
+from app.models.user import User
 from app.schemas.dataset import DatasetSchema
 from app.services.dataset import (
     DatasetConflictError,
@@ -17,8 +18,10 @@ router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
 @router.post("/", response_model=DatasetSchema)
-async def create_dataset(body: DatasetRequest, db: AsyncSession = Depends(get_db)):
-    return await DatasetCrud(db).create(body.name, body.description)
+async def create_dataset(
+    body: DatasetRequest, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+):
+    return await DatasetCrud(db).create(body.name, body.description, created_by_id=user.id)
 
 
 @router.get("/", response_model=list[DatasetSchema])
@@ -42,7 +45,7 @@ async def update_dataset(dataset_id: int, body: DatasetRequest, db: AsyncSession
     return result
 
 
-@router.delete("/{dataset_id}", status_code=204)
+@router.delete("/{dataset_id}", status_code=204, dependencies=[Depends(require_admin)])
 async def delete_dataset(
     dataset_id: int,
     delete_videos: bool = False,

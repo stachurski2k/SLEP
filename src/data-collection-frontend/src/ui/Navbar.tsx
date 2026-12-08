@@ -1,14 +1,17 @@
 import { NavLink } from 'react-router'
+import { useAuth } from '../auth'
 import { navRoutes } from '../routes'
 
 export default function Navbar() {
+  const { isAdmin } = useAuth()
+
   return (
     <aside
       className="border-r border-slate-400/15 bg-[#080c12]/85 px-[18px] py-6 max-[900px]:border-r-0 max-[900px]:border-b max-[900px]:px-5 max-[900px]:pt-4 max-[900px]:pb-0"
       aria-label="Primary"
     >
       <nav className="grid gap-2.5">
-        {navRoutes.map((item) => (
+        {navRoutes.filter((item) => isAdmin || !item.adminOnly).map((item) => (
           <NavLink
             key={item.page}
             className={({ isActive }) =>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Key } from 'react'
 import type { Dataset } from '../actions'
+import { authorColumn } from './authorColumn'
 import CustomTable from './CustomTable'
 import type {
   CustomTableAction,
@@ -41,6 +42,7 @@ export default function DatasetTable({
         className: 'text-[#a8b0c3]',
         render: (dataset) => dataset.description || 'No description',
       },
+      authorColumn<Dataset>('Created by', (dataset) => dataset.created_by),
     ],
     [],
   )

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Key } from 'react'
 import { isLandmarkJobActive } from '../actions'
 import type { LandmarkJobStatus, Video } from '../actions'
+import { authorColumn } from './authorColumn'
 import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
 import type { Pagination } from './usePagination'
@@ -139,6 +140,7 @@ export default function VideoTable({
         className: 'w-36',
         render: (video) => <LandmarkStatusBadge video={video} />,
       },
+      authorColumn<Video>('Added by', (video) => video.created_by),
     ],
     [],
   )

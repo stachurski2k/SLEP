@@ -11,7 +11,8 @@ from app.api.v1.import_video_jobs.schemas import (
     ImportVideoUploadForm,
 )
 from app.crud.import_video_job import ImportVideoJobCrud
-from app.dependencies import get_db, get_s3
+from app.dependencies import get_current_user, get_db, get_s3
+from app.models.user import User
 from app.schemas.import_video_job import ImportVideoJobSchema
 from app.services.s3 import S3Service
 from app.services.video import VideoService
@@ -22,10 +23,19 @@ MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 
 
 @router.post("/", response_model=ImportVideoJobSchema)
-async def create_import_video_job(body: ImportVideoJobCreateRequest, db: AsyncSession = Depends(get_db)):
+async def create_import_video_job(
+    body: ImportVideoJobCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     clip_fields = body.model_dump(include=set(ImportVideoJobClipFields.model_fields))
     return await VideoService(db).create_video_import_job(
-        body.video_name, body.video_filepath, body.video_description, body.dataset_id, **clip_fields
+        body.video_name,
+        body.video_filepath,
+        body.video_description,
+        body.dataset_id,
+        created_by_id=user.id,
+        **clip_fields,
     )
 
 
@@ -61,6 +71,7 @@ async def upload_import_video_job(
     form: ImportVideoUploadForm = Depends(get_upload_form),
     db: AsyncSession = Depends(get_db),
     s3: S3Service = Depends(get_s3),
+    user: User = Depends(get_current_user),
 ):
     """Upload a video through the API (no presigned URL) and queue its import."""
     content_type = (video.content_type or "").split(";")[0]
@@ -82,6 +93,7 @@ async def upload_import_video_job(
         form.video_name,
         form.video_description,
         form.dataset_id,
+        created_by_id=user.id,
         **clip_fields,
     )
 

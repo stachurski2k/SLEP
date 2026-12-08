@@ -11,6 +11,8 @@ import type {
 import DownloadIcon from '../components/icons/DownloadIcon'
 import JobStatusBadge from '../components/JobStatusBadge'
 import TrashIcon from '../components/icons/TrashIcon'
+import { useAuth } from '../auth'
+import { authorColumn } from '../components/authorColumn'
 import { panelClass } from '../ui/classes'
 
 const POLL_INTERVAL_MS = 3000
@@ -24,6 +26,8 @@ function formatDate(value: string) {
 }
 
 export default function ExportsPage() {
+  // Only administrators delete exports.
+  const { isAdmin } = useAuth()
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [hasPendingJobs, setHasPendingJobs] = useState(false)
   const [jobPendingDelete, setJobPendingDelete] =
@@ -67,6 +71,7 @@ export default function ExportsPage() {
         header: 'Status',
         render: (job) => <JobStatusBadge status={job.status} />,
       },
+      authorColumn<ExportDatasetJob>('Exported by', (job) => job.created_by),
       {
         id: 'created',
         header: 'Created',
@@ -84,7 +89,7 @@ export default function ExportsPage() {
   )
 
   const actions = useMemo<CustomTableAction<ExportDatasetJob>[]>(
-    () => [
+    () => ([
       {
         id: 'download',
         label: 'Download export',
@@ -111,8 +116,10 @@ export default function ExportsPage() {
         className:
           'hover:border-rose-400/40 hover:bg-rose-400/10 hover:text-rose-200 focus-visible:outline-rose-300',
       },
-    ],
-    [],
+    ] satisfies CustomTableAction<ExportDatasetJob>[]).filter(
+      (action) => isAdmin || action.id !== 'delete',
+    ),
+    [isAdmin],
   )
 
   const handleDeleteJob = async () => {

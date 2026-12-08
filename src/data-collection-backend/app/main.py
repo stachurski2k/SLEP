@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +16,9 @@ from app.api.v1.export_dataset_jobs import router as export_dataset_jobs_router
 from app.api.v1.import_video_jobs import router as import_video_jobs_router
 from app.api.v1.gesture_classes import router as gesture_classes_router
 from app.api.v1.gesture_types import router as gesture_types_router
+from app.api.v1.auth import router as auth_router
+from app.api.v1.users import router as users_router
+from app.dependencies import get_current_user
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -65,14 +68,23 @@ async def integrity_error_handler(request: Request, exc: IntegrityError):
     )
 
 
-app.include_router(videos_router, prefix="/api/v1")
-app.include_router(s3_router, prefix="/api/v1")
-app.include_router(datasets_router, prefix="/api/v1")
-app.include_router(exported_datasets_router, prefix="/api/v1")
-app.include_router(export_dataset_jobs_router, prefix="/api/v1")
-app.include_router(import_video_jobs_router, prefix="/api/v1")
-app.include_router(gesture_classes_router, prefix="/api/v1")
-app.include_router(gesture_types_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
+
+# Everything else needs a logged-in user (a new router added here is protected too); endpoints
+# limited to administrators add require_admin themselves.
+logged_in = [Depends(get_current_user)]
+for router in (
+    videos_router,
+    s3_router,
+    datasets_router,
+    exported_datasets_router,
+    export_dataset_jobs_router,
+    import_video_jobs_router,
+    gesture_classes_router,
+    gesture_types_router,
+    users_router,
+):
+    app.include_router(router, prefix="/api/v1", dependencies=logged_in)
 
 if __name__ == "__main__":
     import uvicorn

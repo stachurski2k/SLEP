@@ -27,8 +27,10 @@ class ExportDatasetService:
         self.crud = ExportDatasetJobCrud(db)
         self.exported_crud = ExportedDatasetCrud(db)
 
-    async def create_export_job(self, original_dataset_id: int) -> ExportDatasetJobSchema:
-        job = await self.crud.create(original_dataset_id)
+    async def create_export_job(
+        self, original_dataset_id: int, created_by_id: int | None = None
+    ) -> ExportDatasetJobSchema:
+        job = await self.crud.create(original_dataset_id, created_by_id=created_by_id)
         await commit_and_enqueue(
             self.db,
             export_dataset_task,

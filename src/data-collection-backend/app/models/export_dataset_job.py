@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, DateTime, Enum
 from app.db.database import Base
+from app.models.user import User
 
 
 class ExportDatasetJobStatusEnum(enum.Enum):
@@ -32,6 +33,10 @@ class ExportDatasetJob(Base):
     # post-processing properties
     error_message: Mapped[str | None] = mapped_column()
     exported_dataset_id: Mapped[int | None] = mapped_column()
+
+    # Who started the export; NULL when unknown (the account was deleted).
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("dc_users.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped["User | None"] = relationship(lazy="selectin")
 
 
 

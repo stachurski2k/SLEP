@@ -18,6 +18,7 @@ class ExportedDatasetCrud:
         original_dataset_id: int,
         original_dataset_name: str,
         original_dataset_description: str,
+        created_by_id: int | None = None,
     ) -> ExportedDatasetSchema:
         exported_dataset = ExportedDataset(
             filepath=filepath,
@@ -26,6 +27,7 @@ class ExportedDatasetCrud:
             original_dataset_id=original_dataset_id,
             original_dataset_name=original_dataset_name,
             original_dataset_description=original_dataset_description,
+            created_by_id=created_by_id,
         )
         self.db.add(exported_dataset)
         await self.db.flush()

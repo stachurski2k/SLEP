@@ -29,6 +29,7 @@ class VideoCrud:
         fps: float = 0,
         total_length_seconds: float = 0,
         dataset_id: int | None = None,
+        created_by_id: int | None = None,
     ) -> VideoSummarySchema:
         video = Video(
             name=name,
@@ -37,6 +38,7 @@ class VideoCrud:
             fps=fps,
             total_length_seconds=total_length_seconds,
             dataset_id=dataset_id,
+            created_by_id=created_by_id,
         )
         self.db.add(video)
         await self.db.flush()
@@ -186,6 +188,7 @@ class VideoCrud:
         end_frame_index: int,
         gesture_class_id: int,
         gesture_type_id: int,
+        owner_id: int | None = None,
     ) -> ClipSchema | None:
         # Locked so a clip cannot be added while a landmark recomputation rescales the clips.
         video = await self.lock(video_id)
@@ -197,6 +200,7 @@ class VideoCrud:
             end_frame_index=end_frame_index,
             gesture_class_id=gesture_class_id,
             gesture_type_id=gesture_type_id,
+            owner_id=owner_id,
         )
         self.db.add(clip)
         await self.db.flush()
@@ -217,7 +221,9 @@ class VideoCrud:
         end_frame_index: int,
         gesture_class_id: int,
         gesture_type_id: int,
+        owner_id: int | None = None,
     ) -> ClipSchema | None:
+        """Editing a clip makes the editor its owner."""
         clip = await self.db.get(Clip, clip_id)
         if not clip:
             return None
@@ -226,6 +232,7 @@ class VideoCrud:
         clip.end_frame_index = end_frame_index
         clip.gesture_class_id = gesture_class_id
         clip.gesture_type_id = gesture_type_id
+        clip.owner_id = owner_id
         await self.db.flush()
         result = await self.db.execute(
             select(Clip)
@@ -234,6 +241,8 @@ class VideoCrud:
                 selectinload(Clip.gesture_type),
             )
             .where(Clip.id == clip_id)
+            # The clip is already in the session; reload its relations (the owner) after the change.
+            .execution_options(populate_existing=True)
         )
         return ClipSchema.model_validate(result.scalar_one())
 

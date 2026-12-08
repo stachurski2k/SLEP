@@ -20,6 +20,10 @@ class Config(BaseSettings):
     s3_password: str = "minioadmin"
     s3_bucket: str = "slep-bucket"
     tmp_dir: str = "/tmp-dir"
+    # Signs the access tokens; the default is for development only, set JWT_SECRET elsewhere.
+    jwt_secret: str = "slep-data-collection-dev-secret-change-me-32+chars"
+    access_token_minutes: int = 60
+    refresh_token_days: int = 7
 
     @property
     def db_url(self) -> str:

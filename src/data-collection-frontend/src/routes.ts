@@ -8,6 +8,7 @@ export type Page =
   | 'exports'
   | 'unassigned-videos'
   | 'video-explorer'
+  | 'users'
 
 export type DatasetRouteState = {
   dataset?: Dataset
@@ -29,6 +30,7 @@ export const routes = {
   unassignedVideos: '/videos/unassigned',
   datasetVideos: '/datasets/:datasetId/videos',
   datasetRecord: '/datasets/:datasetId/record',
+  users: '/users',
 } as const
 
 export const navRoutes: Array<{
@@ -36,6 +38,8 @@ export const navRoutes: Array<{
   label: string
   path: string
   end?: boolean
+  // Shown only to administrators.
+  adminOnly?: boolean
 }> = [
   { page: 'editor', label: 'Video editor', path: routes.editor, end: true },
   { page: 'dataset-manager', label: 'Dataset Manager', path: routes.datasets },
@@ -43,6 +47,7 @@ export const navRoutes: Array<{
   { page: 'gesture-class', label: 'Gesture Class', path: routes.gestureClasses },
   { page: 'gesture-type', label: 'Gesture Types', path: routes.gestureTypes },
   { page: 'exports', label: 'Exports', path: routes.exports },
+  { page: 'users', label: 'Users', path: routes.users, adminOnly: true },
 ]
 
 export function getDatasetVideosPath(datasetId: number) {

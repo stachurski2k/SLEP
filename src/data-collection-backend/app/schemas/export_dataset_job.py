@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.models.export_dataset_job import ExportDatasetJobStatusEnum
+from app.schemas.user import UserRefSchema
 
 
 class ExportDatasetJobSchema(BaseModel):
@@ -13,6 +14,7 @@ class ExportDatasetJobSchema(BaseModel):
     updated_at: datetime
     error_message: str | None
     exported_dataset_id: int | None
+    created_by: UserRefSchema | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

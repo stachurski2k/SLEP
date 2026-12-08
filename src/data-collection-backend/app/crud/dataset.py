@@ -9,8 +9,8 @@ class DatasetCrud:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create(self, name: str, description: str) -> DatasetSchema:
-        dataset = Dataset(name=name, description=description)
+    async def create(self, name: str, description: str, created_by_id: int | None = None) -> DatasetSchema:
+        dataset = Dataset(name=name, description=description, created_by_id=created_by_id)
         self.db.add(dataset)
         await self.db.flush()
         await self.db.refresh(dataset)

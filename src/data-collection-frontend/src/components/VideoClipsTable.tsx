@@ -18,6 +18,7 @@ import {
   secondaryButtonClass,
 } from '../ui/classes'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog'
+import { authorColumn } from './authorColumn'
 import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
 import EditIcon from './icons/EditIcon'
@@ -91,6 +92,11 @@ export default function VideoClipsTable({
         className: 'max-w-24 truncate text-[#a8b0c3]',
         render: (clip) => clip.gesture_type.name,
       },
+      authorColumn<VideoClip>(
+        'owner',
+        (clip) => clip.owner,
+        'max-w-32 text-[#a8b0c3]',
+      ),
     ],
     [fps],
   )

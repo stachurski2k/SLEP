@@ -11,7 +11,8 @@ from app.api.v1.videos.schemas import (
     VideoUpdateRequest,
 )
 from app.crud.video import VideoCrud
-from app.dependencies import get_db, get_s3
+from app.dependencies import get_current_user, get_db, get_s3
+from app.models.user import User
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
 from app.schemas.landmark_job import LandmarkJobSchema
@@ -124,13 +125,19 @@ async def list_clips(
 
 
 @router.post("/{video_id}/clips", response_model=ClipSchema)
-async def add_clip(video_id: int, body: ClipRequest, db: AsyncSession = Depends(get_db)):
+async def add_clip(
+    video_id: int,
+    body: ClipRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     result = await VideoCrud(db).add_clip(
         video_id,
         body.start_frame_index,
         body.end_frame_index,
         body.gesture_class_id,
         body.gesture_type_id,
+        owner_id=user.id,
     )
     if not result:
         raise HTTPException(status_code=404, detail="Video not found")
@@ -138,13 +145,19 @@ async def add_clip(video_id: int, body: ClipRequest, db: AsyncSession = Depends(
 
 
 @router.patch("/clips/{clip_id}", response_model=ClipSchema)
-async def update_clip(clip_id: int, body: ClipRequest, db: AsyncSession = Depends(get_db)):
+async def update_clip(
+    clip_id: int,
+    body: ClipRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     result = await VideoCrud(db).update_clip(
         clip_id,
         body.start_frame_index,
         body.end_frame_index,
         body.gesture_class_id,
         body.gesture_type_id,
+        owner_id=user.id,
     )
     if not result:
         raise HTTPException(status_code=404, detail="Clip not found")

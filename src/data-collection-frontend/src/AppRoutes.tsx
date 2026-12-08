@@ -8,8 +8,12 @@ import GestureTypesPage from './pages/GestureTypesPage'
 import RecordVideoPage from './pages/RecordVideoPage'
 import { routes } from './routes'
 import EditorPage from './pages/EditorPage'
+import UsersPage from './pages/UsersPage'
+import { useAuth } from './auth'
 
 export default function AppRoutes() {
+  const { isAdmin } = useAuth()
+
   return (
     <Routes>
       <Route index element={<EditorPage />} />
@@ -35,6 +39,7 @@ export default function AppRoutes() {
         path={routes.datasetRecord.slice(1)}
         element={<RecordVideoPage />}
       />
+      {isAdmin ? <Route path={routes.users.slice(1)} element={<UsersPage />} /> : null}
       <Route path="*" element={<Navigate replace to={routes.editor} />} />
     </Routes>
   )

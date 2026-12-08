@@ -97,14 +97,16 @@ class VideoService:
         filepath: str,
         description: str,
         dataset_id: int | None,
+        created_by_id: int | None = None,
         **clip_fields,
     ) -> ImportVideoJobSchema:
-
+        """created_by_id: who imports the video; the worker makes them its author."""
         job = await self.import_crud.create(
             name,
             filepath,
             description,
             dataset_id,
+            created_by_id=created_by_id,
             **clip_fields,
         )
         await commit_and_enqueue(
@@ -127,12 +129,15 @@ class VideoService:
         name: str,
         description: str,
         dataset_id: int | None,
+        created_by_id: int | None = None,
         **clip_fields,
     ) -> ImportVideoJobSchema:
         """Store an uploaded video (e.g. a browser recording) in S3 and queue its import."""
         s3_key = build_upload_key(dataset_id, filename)
         await asyncio.to_thread(s3.upload_bytes, data, s3_key, content_type)
-        return await self.create_video_import_job(name, s3_key, description, dataset_id, **clip_fields)
+        return await self.create_video_import_job(
+            name, s3_key, description, dataset_id, created_by_id=created_by_id, **clip_fields
+        )
 
 
 async def commit_and_delete_files(db: AsyncSession, keys: list[str], s3: S3Service) -> None:

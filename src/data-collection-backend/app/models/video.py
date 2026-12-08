@@ -2,6 +2,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, Double
 from app.db.database import Base
+from app.models.user import User
 from app.models.dataset import Dataset
 
 
@@ -31,6 +32,10 @@ class Video(Base):
 
     dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="SET NULL"))
     dataset: Mapped["Dataset | None"] = relationship(back_populates='videos')
+
+    # Who added the video (the author of its import); NULL when unknown (the account was deleted).
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("dc_users.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped["User | None"] = relationship(lazy="selectin")
 
 
 

@@ -21,5 +21,7 @@ class ImportVideoJobSchema(BaseModel):
     duration_seconds: float | None
     error_message: str | None
     video_id: int | None
+    # Becomes the author of the imported video.
+    created_by_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
