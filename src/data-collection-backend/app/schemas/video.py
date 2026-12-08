@@ -10,6 +10,8 @@ class VideoSummarySchema(BaseModel):
     name: str
     filepath: str
     fps: float
+    # Frames / fps; the editor's length for browser recordings whose file stores none.
+    total_length_seconds: float
     # Latest landmark recomputation, None when the landmarks were never recomputed.
     landmarks_job: LandmarkJobSchema | None = None
 

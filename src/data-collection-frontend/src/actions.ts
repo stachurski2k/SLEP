@@ -17,6 +17,8 @@ export type Video = {
   filepath: string
   // Real frame rate: landmark row i belongs to i / fps seconds of the video; 0 when unknown.
   fps: number
+  // Length of the landmarks (frames / fps); 0 when unknown.
+  total_length_seconds: number
   // Latest landmark recomputation; null when the landmarks were never recomputed.
   landmarks_job: LandmarkJob | null
 }

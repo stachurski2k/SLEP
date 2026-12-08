@@ -56,6 +56,8 @@ def test_recompute_queues_a_job_per_video_and_lists_its_status(sync_db, client, 
     assert queued == [job["id"] for job in jobs]
     videos = http.get("/api/v1/videos/").json()
     assert [video["landmarks_job"]["status"] for video in videos] == ["in_queue", "in_queue"]
+    # The editor falls back to the stored length for recordings whose file stores none.
+    assert [video["total_length_seconds"] for video in videos] == [0, 0]
     assert http.get("/api/v1/videos/1").json()["landmarks_job"]["status"] == "in_queue"
 
 
