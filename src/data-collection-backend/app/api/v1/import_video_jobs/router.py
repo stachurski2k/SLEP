@@ -91,10 +91,12 @@ async def list_import_video_jobs(
     page: int = 0,
     limit: int = 100,
     dataset_id: int | None = None,
+    unfinished: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """Newest first; with dataset_id only the imports into that dataset."""
-    return await ImportVideoJobCrud(db).read_list(page, limit, dataset_id)
+    """Newest first; with dataset_id only the imports into that dataset, with unfinished=true
+    only those not done (queued, processing or failed)."""
+    return await ImportVideoJobCrud(db).read_list(page, limit, dataset_id, unfinished)
 
 
 @router.get("/{job_id}", response_model=ImportVideoJobSchema)

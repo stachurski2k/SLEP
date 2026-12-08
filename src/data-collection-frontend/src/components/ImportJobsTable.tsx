@@ -24,7 +24,8 @@ function formatDate(value: string) {
   return new Date(value).toLocaleString()
 }
 
-// Imports into one dataset, newest first; refreshes itself while some import is still running.
+// Unfinished imports into one dataset (queued, processing or failed), newest first. Refreshes
+// itself while some import is still running; a finished import drops out of the list.
 export default function ImportJobsTable({
   datasetId,
   refreshKey = 0,
@@ -118,13 +119,13 @@ export default function ImportJobsTable({
   return (
     <CustomTable<ImportVideoJob>
       label="imports"
-      heading="Imported Videos"
+      heading="Unfinished Imports"
       columns={columns}
-      url={`/api/v1/import-video-jobs/?page=0&limit=${IMPORT_JOBS_LIMIT}&dataset_id=${datasetId}`}
+      url={`/api/v1/import-video-jobs/?page=0&limit=${IMPORT_JOBS_LIMIT}&dataset_id=${datasetId}&unfinished=true`}
       getRowKey={(job) => job.id}
       refreshKey={refreshKey + pollKey}
       onRowsChange={handleRowsChange}
-      emptyDescription="No videos were imported into this dataset yet."
+      emptyDescription="Every import into this dataset has finished."
     />
   )
 }

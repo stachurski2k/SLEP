@@ -387,18 +387,22 @@ def test_bulk_delete_with_a_missing_video_deletes_nothing(sync_db, client):
 def test_list_imports_of_a_dataset_newest_first(sync_db, client):
     http, _ = client
     with sync_db.begin() as conn:
-        for name, dataset_id in [("a", 1), ("b", 2), ("c", 1)]:
+        for name, dataset_id, status in [("a", 1, "done"), ("b", 2, "in_queue"), ("c", 1, "error"),
+                                         ("d", 1, "processing"), ("e", 1, "in_queue")]:
             conn.execute(
                 text("INSERT INTO import_video_jobs (status, created_at, updated_at, video_name, "
                      "video_filepath, video_description, dataset_id) "
-                     "VALUES ('done', now(), now(), :n, 'videos/x.mp4', '', :d)"),
-                {"n": name, "d": dataset_id},
+                     "VALUES (:s, now(), now(), :n, 'videos/x.mp4', '', :d)"),
+                {"n": name, "d": dataset_id, "s": status},
             )
 
-    jobs = http.get("/api/v1/import-video-jobs/?dataset_id=1").json()
+    def names(query):
+        return [job["video_name"] for job in http.get(f"/api/v1/import-video-jobs/?{query}").json()]
 
-    assert [job["video_name"] for job in jobs] == ["c", "a"]
-    assert len(http.get("/api/v1/import-video-jobs/").json()) == 3
+    assert names("dataset_id=1") == ["e", "d", "c", "a"]
+    # Unfinished: queued, processing or failed.
+    assert names("dataset_id=1&unfinished=true") == ["e", "d", "c"]
+    assert len(names("")) == 5
 
 
 @db_required
