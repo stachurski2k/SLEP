@@ -73,6 +73,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,
+    handleDurationChange,
     handleSaveClip,
     handleTimeUpdate,
     handleTimelineSeek,
@@ -170,6 +171,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
                 src={asset.url}
                 controls={false}
                 onLoadedMetadata={handleLoadedMetadata}
+                onDurationChange={handleDurationChange}
                 onTimeUpdate={handleTimeUpdate}
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
