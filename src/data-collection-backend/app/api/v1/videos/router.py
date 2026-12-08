@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.videos.schemas import (
@@ -21,22 +21,31 @@ from app.services.video import LandmarksBusyError, VideoService, VideosNotFoundE
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
+MAX_PAGE_SIZE = 200
+TOTAL_COUNT_HEADER = "X-Total-Count"
+
 
 # ------------------------------------------------------------------
 # Video
 # ------------------------------------------------------------------
 @router.get("/", response_model=list[VideoSummarySchema])
 async def list_videos(
-    page: int = 0,
-    limit: int = 100,
+    response: Response,
+    page: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE),
     dataset_id: int | None = None,
     unassigned: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """With unassigned=true only videos without a dataset (e.g. left by a deleted dataset)."""
+    """One page of videos, oldest first; X-Total-Count holds the number of all matching videos.
+
+    With unassigned=true only videos without a dataset (e.g. left by a deleted dataset).
+    """
     if unassigned and dataset_id is not None:
         raise HTTPException(status_code=400, detail="Use either dataset_id or unassigned")
-    return await VideoCrud(db).read_list(page, limit, dataset_id, unassigned)
+    crud = VideoCrud(db)
+    response.headers[TOTAL_COUNT_HEADER] = str(await crud.count(dataset_id, unassigned))
+    return await crud.read_list(page, limit, dataset_id, unassigned)
 
 
 @router.get("/{video_id}", response_model=VideoSchema)

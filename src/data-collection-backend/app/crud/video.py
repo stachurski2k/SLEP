@@ -61,6 +61,18 @@ class VideoCrud:
         jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id])
         return VideoSchema.model_validate(video).model_copy(update={"landmarks_job": jobs.get(video.id)})
 
+    @staticmethod
+    def _filter(query, dataset_id: int | None, unassigned: bool):
+        if unassigned:
+            return query.where(Video.dataset_id.is_(None))
+        if dataset_id is not None:
+            return query.where(Video.dataset_id == dataset_id)
+        return query
+
+    async def count(self, dataset_id: int | None = None, unassigned: bool = False) -> int:
+        """Number of videos read_list pages through with the same filter."""
+        return await self.db.scalar(self._filter(select(func.count(Video.id)), dataset_id, unassigned))
+
     async def read_list(
         self,
         page: int = 0,
@@ -68,12 +80,7 @@ class VideoCrud:
         dataset_id: int | None = None,
         unassigned: bool = False,
     ) -> list[VideoSummarySchema]:
-        query = select(Video)
-        if unassigned:
-            query = query.where(Video.dataset_id.is_(None))
-        elif dataset_id is not None:
-            query = query.where(Video.dataset_id == dataset_id)
-        query = query.order_by(Video.id.asc())
+        query = self._filter(select(Video), dataset_id, unassigned).order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
         videos = result.scalars().all()
         jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video in videos])

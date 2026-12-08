@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import type { Dataset, Video } from '../actions'
 import DatasetTable from '../components/DatasetTable'
 import VideoEditor from '../components/VideoEditor'
+import { VIDEO_PAGE_SIZE_STORAGE_KEY, usePagination } from '../components/usePagination'
 import VideoTable from '../components/VideoTable'
 import type { EditorRouteState } from '../routes'
 import { panelClass, secondaryButtonClass } from '../ui/classes'
@@ -30,6 +31,14 @@ export default function EditorPage() {
     routeState?.video ?? null,
   )
   const [videos, setVideos] = useState<Video[]>([])
+  const [videoTotal, setVideoTotal] = useState(0)
+  const videoPagination = usePagination(
+    VIDEO_PAGE_SIZE_STORAGE_KEY,
+    selectedDataset?.id ?? null,
+    routeState?.videoPage ?? 0,
+  )
+  // Set when W/S crosses a page boundary: which video of the next loaded page to select.
+  const pendingSelection = useRef<'first' | 'last' | null>(null)
   const tableHeading = selectedDataset?.name ?? 'Datasets'
 
   const selectedVideoIndex = useMemo(() => {
@@ -47,10 +56,20 @@ export default function EditorPage() {
   }
 
   const handleVideosChange = useCallback((nextVideos: Video[]) => {
+    const pending = pendingSelection.current
+    pendingSelection.current = null
     setVideos(nextVideos)
     setSelectedVideo((currentVideo) => {
       if (nextVideos.length === 0) {
-        return null
+        return currentVideo
+      }
+
+      if (pending === 'first') {
+        return nextVideos[0]
+      }
+
+      if (pending === 'last') {
+        return nextVideos[nextVideos.length - 1]
       }
 
       // The fresh row: its frame rate and landmark status change with a recomputation.
@@ -59,7 +78,8 @@ export default function EditorPage() {
         return currentRow
       }
 
-      return nextVideos[0]
+      // Browsing other pages keeps the video open in the editor.
+      return currentVideo ?? nextVideos[0]
     })
   }, [])
 
@@ -69,14 +89,34 @@ export default function EditorPage() {
         return
       }
 
-      const currentIndex = selectedVideoIndex >= 0 ? selectedVideoIndex : 0
-      const nextIndex = Math.min(
-        Math.max(currentIndex + offset, 0),
-        videos.length - 1,
-      )
+      // The open video is on another page: start from this page.
+      if (selectedVideoIndex < 0) {
+        setSelectedVideo(offset === 1 ? videos[0] : videos[videos.length - 1])
+        return
+      }
+
+      const nextIndex = selectedVideoIndex + offset
+      const { page, pageSize, onPageChange } = videoPagination
+
+      if (nextIndex >= videos.length) {
+        if ((page + 1) * pageSize < videoTotal) {
+          pendingSelection.current = 'first'
+          onPageChange(page + 1)
+        }
+        return
+      }
+
+      if (nextIndex < 0) {
+        if (page > 0) {
+          pendingSelection.current = 'last'
+          onPageChange(page - 1)
+        }
+        return
+      }
+
       setSelectedVideo(videos[nextIndex])
     },
-    [selectedVideoIndex, videos],
+    [selectedVideoIndex, videoPagination, videoTotal, videos],
   )
 
   useEffect(() => {
@@ -119,6 +159,8 @@ export default function EditorPage() {
             selectedVideoId={selectedVideo?.id ?? null}
             onVideoClick={setSelectedVideo}
             onRowsChange={handleVideosChange}
+            pagination={videoPagination}
+            onTotalChange={setVideoTotal}
           />
           <footer className="flex justify-end border-t border-slate-400/10 bg-[#070b12]/35 px-[22px] py-4 max-[720px]:justify-stretch">
             <button

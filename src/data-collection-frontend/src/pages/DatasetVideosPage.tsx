@@ -18,6 +18,7 @@ import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
 import TrashIcon from '../components/icons/TrashIcon'
 import ImportVideoDialog from '../components/ImportVideoDialog'
+import { VIDEO_PAGE_SIZE_STORAGE_KEY, usePagination } from '../components/usePagination'
 import VideoTable from '../components/VideoTable'
 import { getDatasetRecordPath, routes } from '../routes'
 import type { DatasetRouteState, EditorRouteState } from '../routes'
@@ -60,6 +61,7 @@ export default function DatasetVideosPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
   const [checkedVideoIds, setCheckedVideoIds] = useState<Key[]>([])
+  const videoPagination = usePagination(VIDEO_PAGE_SIZE_STORAGE_KEY, parsedDatasetId)
   const [isRecomputing, setIsRecomputing] = useState(false)
   const selectedVideo =
     selectedVideoState.datasetId === parsedDatasetId
@@ -236,6 +238,7 @@ export default function DatasetVideosPage() {
         description: '',
       },
       video,
+      videoPage: videoPagination.page,
     }
 
     navigate(routes.editor, {
@@ -262,6 +265,7 @@ export default function DatasetVideosPage() {
               checkedVideoIds={checkedVideoIds}
               onCheckedVideoIdsChange={setCheckedVideoIds}
               onRowsChange={handleVideosChange}
+              pagination={videoPagination}
             />
           </div>
 

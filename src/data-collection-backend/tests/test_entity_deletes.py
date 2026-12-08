@@ -384,6 +384,35 @@ def test_bulk_delete_with_a_missing_video_deletes_nothing(sync_db, client):
 
 
 @db_required
+def test_list_videos_pages_with_total_count(sync_db, client):
+    http, _ = client
+    with sync_db.begin() as conn:
+        conn.execute(text("INSERT INTO datasets (name, description) VALUES ('d', '')"))
+        for index in range(5):
+            conn.execute(
+                text("INSERT INTO videos (name, filepath, dataset_id) VALUES (:n, 'videos/x.mp4', 1)"),
+                {"n": f"v{index}"},
+            )
+        conn.execute(text("INSERT INTO videos (name, filepath) VALUES ('loose', 'videos/y.mp4')"))
+
+    response = http.get("/api/v1/videos/?dataset_id=1&page=1&limit=2")
+
+    assert [video["name"] for video in response.json()] == ["v2", "v3"]
+    assert response.headers["X-Total-Count"] == "5"
+    assert http.get("/api/v1/videos/?unassigned=true").headers["X-Total-Count"] == "1"
+    # Past the last page: no rows, the total still tells where the pages end.
+    past_end = http.get("/api/v1/videos/?dataset_id=1&page=3&limit=2")
+    assert (past_end.json(), past_end.headers["X-Total-Count"]) == ([], "5")
+
+
+@db_required
+@pytest.mark.parametrize("query", ["page=-1", "limit=0", "limit=201"])
+def test_list_videos_rejects_invalid_paging(sync_db, client, query):
+    http, _ = client
+    assert http.get(f"/api/v1/videos/?{query}").status_code == 422
+
+
+@db_required
 def test_list_imports_of_a_dataset_newest_first(sync_db, client):
     http, _ = client
     with sync_db.begin() as conn:

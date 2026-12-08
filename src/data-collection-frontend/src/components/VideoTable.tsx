@@ -4,9 +4,10 @@ import { isLandmarkJobActive } from '../actions'
 import type { LandmarkJobStatus, Video } from '../actions'
 import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
+import type { Pagination } from './usePagination'
 
-const VIDEO_TABLE_PAGE = 0
-const VIDEO_TABLE_LIMIT = 50
+// Without pagination the table shows the first videos only.
+const UNPAGED_LIMIT = 50
 
 const POLL_INTERVAL_MS = 3000
 
@@ -53,11 +54,15 @@ type VideoTableProps = {
   actions?: CustomTableAction<Video>[]
   checkedVideoIds?: Key[]
   onCheckedVideoIdsChange?: (videoIds: Key[]) => void
+  pagination?: Pagination
+  onTotalChange?: (total: number) => void
 }
 
-function getVideosUrl(datasetId: number | null) {
+function getVideosUrl(datasetId: number | null, pagination?: Pagination) {
   const filter = datasetId === null ? 'unassigned=true' : `dataset_id=${datasetId}`
-  return `/api/v1/videos/?page=${VIDEO_TABLE_PAGE}&limit=${VIDEO_TABLE_LIMIT}&${filter}`
+  const page = pagination?.page ?? 0
+  const limit = pagination?.pageSize ?? UNPAGED_LIMIT
+  return `/api/v1/videos/?page=${page}&limit=${limit}&${filter}`
 }
 
 export default function VideoTable({
@@ -67,10 +72,12 @@ export default function VideoTable({
   selectedVideoId = null,
   onVideoClick,
   onRowsChange,
-  emptyDescription = 'This dataset does not contain videos on page 0.',
+  emptyDescription = 'This dataset has no videos yet.',
   actions,
   checkedVideoIds,
   onCheckedVideoIdsChange,
+  pagination,
+  onTotalChange,
 }: VideoTableProps) {
   const [pollKey, setPollKey] = useState(0)
   const [hasActiveJobs, setHasActiveJobs] = useState(false)
@@ -133,7 +140,7 @@ export default function VideoTable({
       label="videos"
       heading={heading}
       columns={columns}
-      url={getVideosUrl(datasetId)}
+      url={getVideosUrl(datasetId, pagination)}
       getRowKey={(video) => video.id}
       refreshKey={(refreshKey ?? 0) + pollKey}
       onRowClick={onVideoClick}
@@ -144,6 +151,8 @@ export default function VideoTable({
       actions={actions}
       checkedRowKeys={checkedVideoIds}
       onCheckedRowKeysChange={onCheckedVideoIdsChange}
+      pagination={pagination}
+      onTotalChange={onTotalChange}
     />
   )
 }

@@ -143,6 +143,23 @@ export async function requestJson<T>(
   return response.json() as Promise<T>
 }
 
+// For paged lists: the rows of one page and the number of all rows (X-Total-Count header).
+export async function requestPage<T>(
+  path: string,
+): Promise<{ rows: T[]; total: number | null }> {
+  const response = await fetch(`${API_BASE_URL}${path}`)
+
+  if (!response.ok) {
+    await throwApiError(response)
+  }
+
+  const total = response.headers.get('X-Total-Count')
+  return {
+    rows: (await response.json()) as T[],
+    total: total === null ? null : Number(total),
+  }
+}
+
 async function request(
   path: string,
   options?: RequestInit,

@@ -46,6 +46,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Paged lists report the number of all rows here (e.g. GET /videos/).
+    expose_headers=["X-Total-Count"],
 )
 
 @app.exception_handler(TaskQueueError)
