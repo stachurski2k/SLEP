@@ -61,6 +61,12 @@ services:
       - slep-network
     volumes:
       - postgres-data:/var/lib/postgressql/data
+    # data-collection-api czeka na gotową bazę, bo przy starcie aplikuje migracje Alembica
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d slep"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   language-learning-api:
     build:
@@ -127,7 +133,10 @@ services:
     networks:
       - slep-network
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 5000 
 
   data-collection-worker:

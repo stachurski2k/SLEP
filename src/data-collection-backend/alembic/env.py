@@ -14,7 +14,8 @@ alembic_config = context.config
 alembic_config.set_main_option("sqlalchemy.url", app_config.db_url_sync)
 
 
-if alembic_config.config_file_name is not None:
+# Skipped when the API runs the migrations on startup (app/db/migrations.py), which has its own logging.
+if alembic_config.config_file_name is not None and not alembic_config.attributes.get("skip_logging_config"):
     fileConfig(alembic_config.config_file_name)
 
 # import data models

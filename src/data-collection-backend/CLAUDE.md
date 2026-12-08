@@ -57,7 +57,7 @@ app/
 
 ### Async Database
 
-Uses SQLAlchemy 2.0 async with `asyncpg` driver for the application. Alembic migrations use a **sync** `psycopg2` connection (`config.db_url_sync`). The session lifecycle is managed in `dependencies.py`: auto-commit on success, rollback on error.
+Uses SQLAlchemy 2.0 async with `asyncpg` driver for the application. Alembic migrations use a **sync** `psycopg2` connection (`config.db_url_sync`). The API applies missing migrations on startup (`app/db/migrations.py`, called from the FastAPI lifespan in `app/main.py`); a failing migration stops the startup. Worker and Flower do not migrate. The session lifecycle is managed in `dependencies.py`: auto-commit on success, rollback on error.
 
 ### Celery Task Flow
 

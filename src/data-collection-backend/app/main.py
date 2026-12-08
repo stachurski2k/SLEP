@@ -1,8 +1,12 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from app.core.logging import setup_logging
+from app.db.migrations import upgrade_database
 from app.services.task_queue import TaskQueueError
 from app.api.v1.videos import router as videos_router
 from app.api.v1.s3 import router as s3_router
@@ -13,7 +17,15 @@ from app.api.v1.import_video_jobs import router as import_video_jobs_router
 from app.api.v1.gesture_classes import router as gesture_classes_router
 from app.api.v1.gesture_types import router as gesture_types_router
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Missing migrations are applied before the API accepts requests; an error stops the startup.
+    await asyncio.to_thread(upgrade_database)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Backend API",
     description="API for fullstack template",
     version="1.0.0",
