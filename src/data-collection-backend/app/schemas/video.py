@@ -2,12 +2,16 @@
 from pydantic import BaseModel, ConfigDict
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
+from app.schemas.landmark_job import LandmarkJobSchema
 
 
 class VideoSummarySchema(BaseModel):
     id: int
     name: str
     filepath: str
+    fps: float
+    # Latest landmark recomputation, None when the landmarks were never recomputed.
+    landmarks_job: LandmarkJobSchema | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -17,7 +21,8 @@ class VideoSchema(BaseModel):
     name: str
     filepath: str
     description: str
-    fps: int
+    fps: float
+    landmarks_job: LandmarkJobSchema | None = None
     total_length_seconds: float
     dataset_id: int | None
     landmarks: list[LandmarkSchema] = []

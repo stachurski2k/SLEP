@@ -8,7 +8,10 @@ import {
   getGestureTypes,
 } from '../actions'
 import type { GestureClass, GestureType, Video } from '../actions'
+import { LANDMARK_LAYER_IDS, frameIndexAt } from '../landmarks'
+import type { LandmarkLayerId } from '../landmarks'
 
+// Only for videos whose frame rate the import could not determine.
 const DEFAULT_FPS = 30
 export const MIN_ZOOM = 80
 export const MAX_ZOOM = 320
@@ -16,6 +19,8 @@ export const TIMELINE_PADDING = 24
 
 const SELECTED_GESTURE_CLASS_CACHE_KEY = 'videoEditor.selectedGestureClassId'
 const SELECTED_GESTURE_TYPE_CACHE_KEY = 'videoEditor.selectedGestureTypeId'
+const LANDMARK_LAYERS_CACHE_KEY = 'videoEditor.landmarkLayers'
+const DEFAULT_LANDMARK_LAYERS: LandmarkLayerId[] = ['pose', 'hands']
 
 type VideoAsset = {
   url: string
@@ -93,6 +98,27 @@ function shouldIgnoreHotkey(event: KeyboardEvent) {
   )
 }
 
+function formatFps(fps: number) {
+  return Number(fps.toFixed(2)).toString()
+}
+
+function readCachedLandmarkLayers(): LandmarkLayerId[] {
+  // null: never saved; '' means the user turned every layer off.
+  const cached =
+    typeof window === 'undefined'
+      ? null
+      : window.localStorage.getItem(LANDMARK_LAYERS_CACHE_KEY)
+  if (cached === null) {
+    return DEFAULT_LANDMARK_LAYERS
+  }
+
+  return cached
+    .split(',')
+    .filter((layer): layer is LandmarkLayerId =>
+      LANDMARK_LAYER_IDS.includes(layer as LandmarkLayerId),
+    )
+}
+
 function formatFrameIndex(frameIndex: number | null) {
   return frameIndex === null ? 'Not set' : frameIndex.toString()
 }
@@ -126,10 +152,11 @@ export function useVideoEditor(video: Video | null) {
   )
   const [isSavingClip, setIsSavingClip] = useState(false)
   const [clipsRefreshKey, setClipsRefreshKey] = useState(0)
+  const [landmarkLayers, setLandmarkLayers] = useState(readCachedLandmarkLayers)
 
   const asset =
     video && loadedAsset?.filepath === video.filepath ? loadedAsset : null
-  const fps = DEFAULT_FPS
+  const fps = video && video.fps > 0 ? video.fps : DEFAULT_FPS
   const secondsPerFrame = 1 / fps
   const activeDuration = asset ? duration : 0
   const activeCurrentTime = asset ? currentTime : 0
@@ -251,10 +278,24 @@ export function useVideoEditor(video: Video | null) {
     [duration, secondsPerFrame],
   )
 
+  // Shows the frame: the middle of its time span, so float error cannot land on the previous one.
+  const seekToFrame = useCallback(
+    (frameIndex: number) => {
+      if (!videoRef.current || !duration) {
+        return
+      }
+
+      const nextTime = clamp((frameIndex + 0.5) / fps, 0, duration)
+      videoRef.current.currentTime = nextTime
+      setCurrentTime(nextTime)
+    },
+    [duration, fps],
+  )
+
   const getCurrentFrameIndex = useCallback(() => {
     const time = videoRef.current?.currentTime ?? activeCurrentTime
 
-    return clamp(Math.round(time * fps), 0, maxFrameIndex)
+    return clamp(frameIndexAt(time, fps), 0, maxFrameIndex)
   }, [activeCurrentTime, fps, maxFrameIndex])
 
   const setClipPoint = useCallback(
@@ -336,6 +377,14 @@ export function useVideoEditor(video: Video | null) {
     video,
   ])
 
+  const toggleLandmarkLayer = useCallback((layer: LandmarkLayerId) => {
+    setLandmarkLayers((currentLayers) =>
+      currentLayers.includes(layer)
+        ? currentLayers.filter((currentLayer) => currentLayer !== layer)
+        : [...currentLayers, layer],
+    )
+  }, [])
+
   const handleSaveClip = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     void saveClip()
@@ -391,6 +440,10 @@ export function useVideoEditor(video: Video | null) {
       selectedGestureTypeId,
     )
   }, [selectedGestureTypeId])
+
+  useEffect(() => {
+    window.localStorage.setItem(LANDMARK_LAYERS_CACHE_KEY, landmarkLayers.join(','))
+  }, [landmarkLayers])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -506,6 +559,7 @@ export function useVideoEditor(video: Video | null) {
     currentFrameTimeLabel: formatFrameTime(activeCurrentTime, fps),
     endFrameLabel: formatFrameIndex(endFrameIndex),
     fps,
+    fpsLabel: formatFps(fps),
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,
@@ -515,8 +569,10 @@ export function useVideoEditor(video: Video | null) {
     isPlaying,
     isSavingClip,
     isVideoLoading,
+    landmarkLayers,
     markerOffset,
     rulerMarks,
+    seekToFrame,
     selectedGestureClassId,
     selectedGestureTypeId,
     setClipPoint,
@@ -528,6 +584,7 @@ export function useVideoEditor(video: Video | null) {
     stepFrame,
     timelineRef,
     timelineWidth,
+    toggleLandmarkLayer,
     togglePlayback,
     videoRef,
     zoom,

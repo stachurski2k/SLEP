@@ -1,5 +1,7 @@
 import math
 import os
+import secrets
+from dataclasses import dataclass
 import re
 import logging
 import asyncio
@@ -10,11 +12,13 @@ from sqlalchemy.exc import IntegrityError
 from app.crud.dataset import DatasetCrud
 from app.crud.export_dataset_job import ExportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
+from app.crud.landmark_job import LandmarkJobCrud
 from app.models.export_dataset_job import ExportDatasetJobStatusEnum
 from app.models.import_video_job import ImportVideoJobStatusEnum
+from app.models.landmark_job import LandmarkJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service
-from app.services.landmark_extraction import LandmarkExtractionService
+from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout
 from app.db.database import AsyncSessionLocal
 from app.crud.video import VideoCrud
 from app.core.config import config
@@ -145,19 +149,82 @@ def seconds_to_frame_range(
     return start_frame, end_frame
 
 
+# Containers of browser recordings (webm) report their 1 ms timebase (1000) or 0 as the frame rate.
+MAX_PLAUSIBLE_FPS = 240
+
+
+def choose_fps(
+    frame_count: int,
+    container_fps: float,
+    container_duration: float,
+    client_duration: float | None,
+) -> float:
+    """Frame rate that maps frame i of the landmarks to i / fps seconds of the video.
+
+    The container frame rate when it is plausible; otherwise (browser recordings) the decoded
+    frames spread over the container duration, which the browser player also uses, or else over
+    the duration the client measured. 0 when unknown.
+    """
+    if 0 < container_fps <= MAX_PLAUSIBLE_FPS:
+        return container_fps
+    duration = container_duration or client_duration
+    return frame_count / duration if duration else 0.0
+
+
+@dataclass
+class ComputedLandmarks:
+    npy_key: str
+    fps: float
+    frame_count: int
+    length_seconds: float
+
+
+def compute_landmarks(s3_service: S3Service, source_key: str, client_duration: float | None) -> ComputedLandmarks:
+    """Download the video, extract its landmarks and upload them as a new .npy file.
+
+    Shared by the import and the recomputation of an existing video. The .npy gets a new key
+    every time, so a recomputation never overwrites the file the video still uses; the caller
+    removes the upload when saving its record fails.
+    """
+    base_name = os.path.splitext(os.path.basename(source_key))[0]
+    token = secrets.token_hex(4)
+    local_path = os.path.join(config.tmp_dir, f"{token}_{os.path.basename(source_key)}")
+    npy_key = f"{base_name}_{token}_landmarks.npy"
+    local_npy_path = os.path.join(config.tmp_dir, npy_key)
+    landmark_service = LandmarkExtractionService()
+
+    try:
+        s3_service.download(source_key, local_path)
+
+        logger.info(f"{source_key}: extracting landmarks...")
+        landmarks_array = landmark_service.extract_from_video(local_path)
+        frame_count = len(landmarks_array)
+        if frame_count == 0:
+            raise PermanentTaskError("Video contains no frames")
+        container_fps, container_duration = landmark_service.read_timing(local_path)
+        fps = choose_fps(frame_count, container_fps, container_duration, client_duration)
+        length_seconds = frame_count / fps if fps > 0 else 0.0
+        logger.info(f"{source_key}: {frame_count} frames, {fps:.2f} fps, {length_seconds:.2f} s")
+
+        np.save(local_npy_path, landmarks_array)
+        s3_service.upload(local_npy_path, npy_key)
+        logger.info(f"{source_key}: uploaded landmarks shape={landmarks_array.shape} as {npy_key}")
+        return ComputedLandmarks(npy_key, fps, frame_count, length_seconds)
+    finally:
+        for path in (local_path, local_npy_path):
+            if os.path.exists(path):
+                os.remove(path)
+
+
 @celery_app.task(bind=True, max_retries=3)
 def process_video(self, job_id: int):
-    local_path = None
-    local_npy_path = None
     s3_service = None
     video_job = None
 
     try:
         logger.info(f"Starting task for video {job_id}")
         s3_service = S3Service()
-        landmark_service = LandmarkExtractionService()
 
-        # 1. Fetch video metadata from the database and download the file from S3
         async def _get_video_job():
             async with AsyncSessionLocal() as session:
                 crud = ImportVideoJobCrud(session)
@@ -175,40 +242,10 @@ def process_video(self, job_id: int):
         # still removes its uploaded file).
         run_async(_check_dataset())
         set_import_job_status(job_id, ImportVideoJobStatusEnum.processing)
-        local_path = f"{config.tmp_dir}/{os.path.basename(video_job.video_filepath)}"
-        s3_service.download(video_job.video_filepath, local_path)
+        computed = compute_landmarks(s3_service, video_job.video_filepath, video_job.duration_seconds)
+        s3_key = computed.npy_key
+        fps = computed.fps
 
-        # 2. Extract landmarks using the dedicated service
-        logger.info(f"Video {job_id}: Extracting landmarks...")
-        landmarks_array = landmark_service.extract_from_video(local_path)
-        frame_count = len(landmarks_array)
-        if frame_count == 0:
-            raise PermanentTaskError("Video contains no frames")
-        if video_job.duration_seconds:
-            # Browser recordings (webm) often carry no reliable fps/duration metadata,
-            # so trust the duration measured by the client.
-            total_length_seconds = video_job.duration_seconds
-            fps = frame_count / total_length_seconds
-        else:
-            fps = landmark_service.read_fps(local_path)
-            total_length_seconds = frame_count / fps if fps > 0 else 0.0
-        logger.info(f"Video {job_id}: {frame_count} frames, {fps:.2f} fps, {total_length_seconds:.2f} s")
-
-        # 3. Save as .npy
-        npy_filename = f"{os.path.splitext(os.path.basename(video_job.video_filepath))[0]}_landmarks.npy"
-        local_npy_path = f"{config.tmp_dir}/{npy_filename}"
-        np.save(local_npy_path, landmarks_array)
-
-        logger.info(
-            f"Video {job_id}: Saved landmarks array "
-            f"shape={landmarks_array.shape} to {local_npy_path}"
-        )
-
-        # 4. Upload the .npy file to S3
-        s3_key = npy_filename
-        s3_service.upload(local_npy_path, s3_key)
-
-        # 5. Save landmark data in the database
         async def _save_video():
             async with AsyncSessionLocal() as session:
                 try:
@@ -219,16 +256,17 @@ def process_video(self, job_id: int):
                         video_job.video_name,
                         video_job.video_filepath,
                         video_job.video_description,
-                        round(fps),
-                        total_length_seconds,
+                        fps,
+                        computed.length_seconds,
                         video_job.dataset_id
                     )
-                    await crud.add_landmark(video.id,s3_key)
+                    await crud.add_landmark(video.id, s3_key)
                     if video_job.gesture_class_id is not None and video_job.gesture_type_id is not None:
                         if fps <= 0:
                             raise PermanentTaskError("Cannot place clip: video fps is unknown")
                         start_frame, end_frame = seconds_to_frame_range(
-                            video_job.clip_start_seconds, video_job.clip_end_seconds, fps, frame_count
+                            video_job.clip_start_seconds, video_job.clip_end_seconds, fps,
+                            computed.frame_count,
                         )
                         await crud.add_clip(
                             video.id,
@@ -245,7 +283,7 @@ def process_video(self, job_id: int):
                 except Exception as e:
                     await session.rollback()
                     raise e
-                    
+
         try:
             run_async(_save_video())
         except Exception:
@@ -269,11 +307,107 @@ def process_video(self, job_id: int):
             ImportVideoJobStatusEnum.error,
         )
 
-    finally:
-        if local_path and os.path.exists(local_path):
-            os.remove(local_path)
-        if local_npy_path and os.path.exists(local_npy_path):
-            os.remove(local_npy_path)
+
+def rescale_frame_range(
+    start_frame: int, end_frame: int, old_fps: float, new_fps: float, frame_count: int
+) -> tuple[int, int]:
+    """The frames covering the same moments of the video at a new frame rate.
+
+    Frame i spans [i / fps, (i + 1) / fps); the small tolerance absorbs float error so an
+    unchanged rate maps every frame onto itself. Without a known old rate only clamps.
+    """
+    last_frame = frame_count - 1
+    if old_fps > 0 and new_fps > 0:
+        ratio = new_fps / old_fps
+        start_frame = math.floor(start_frame * ratio + 1e-6)
+        end_frame = math.ceil((end_frame + 1) * ratio - 1e-6) - 1
+    start_frame = min(max(start_frame, 0), last_frame)
+    end_frame = min(max(end_frame, start_frame), last_frame)
+    return start_frame, end_frame
+
+
+def set_landmark_job_status(job_id: int, status: LandmarkJobStatusEnum, error_message: str | None = None):
+    async def _update():
+        async with AsyncSessionLocal() as session:
+            await LandmarkJobCrud(session).update_status(job_id, status, error_message=error_message)
+            await session.commit()
+
+    run_async(_update())
+
+
+@celery_app.task(bind=True, max_retries=3)
+def recompute_landmarks(self, job_id: int):
+    """Compute the landmarks of an existing video again and swap them in.
+
+    The new .npy, frame rate and length replace the old ones in one transaction, with the clips
+    moved to the same moments at the new frame rate; the old file is removed after the commit.
+    """
+    s3_service = None
+
+    try:
+        logger.info(f"Starting landmark recomputation {job_id}")
+        s3_service = S3Service()
+
+        async def _read_video():
+            async with AsyncSessionLocal() as session:
+                job = await LandmarkJobCrud(session).read(job_id)
+                if not job:
+                    raise PermanentTaskError(f"Landmark job {job_id} not found")
+                video = await VideoCrud(session).read(job.video_id)
+                if not video:
+                    raise PermanentTaskError(f"Video {job.video_id} was deleted")
+                return video
+
+        video = run_async(_read_video())
+        set_landmark_job_status(job_id, LandmarkJobStatusEnum.processing)
+        # The stored length is the client-measured one for browser recordings without metadata.
+        computed = compute_landmarks(s3_service, video.filepath, video.total_length_seconds or None)
+
+        async def _swap():
+            async with AsyncSessionLocal() as session:
+                try:
+                    crud = VideoCrud(session)
+                    # Locked so clip edits and deletes wait for the swap (and see the new rate).
+                    locked = await crud.lock(video.id)
+                    if not locked:
+                        raise PermanentTaskError(f"Video {video.id} was deleted")
+                    old_fps = locked.fps
+                    old_keys = await crud.replace_landmark_file(video.id, computed.npy_key)
+                    await crud.rescale_clips(
+                        video.id,
+                        lambda start, end: rescale_frame_range(
+                            start, end, old_fps, computed.fps, computed.frame_count
+                        ),
+                    )
+                    locked.fps = computed.fps
+                    locked.total_length_seconds = computed.length_seconds
+                    await LandmarkJobCrud(session).update_status(job_id, LandmarkJobStatusEnum.done)
+                    await session.commit()
+                    return old_keys
+                except Exception:
+                    await session.rollback()
+                    raise
+
+        try:
+            old_keys = run_async(_swap())
+        except Exception:
+            remove_unused_upload(s3_service, computed.npy_key)
+            raise
+
+        # After the commit; kept when another video imported from the same source still uses it.
+        for key in old_keys:
+            remove_unused_upload(s3_service, key)
+        return computed.npy_key
+
+    except Exception as exc:
+        logger.error(f"Error recomputing landmarks {job_id}: {exc}")
+        retry_or_fail(
+            self,
+            exc,
+            lambda status, message: set_landmark_job_status(job_id, status, error_message=message),
+            LandmarkJobStatusEnum.in_queue,
+            LandmarkJobStatusEnum.error,
+        )
 
 
 _UNSAFE_PATH_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -372,8 +506,9 @@ def export_dataset_task(self, job_id: int):
                         if end >= len(landmarks_array):
                             end = len(landmarks_array) - 1
                         
-                        # Force in-memory array copy to release the memmap handle after slicing
-                        clip_landmarks = np.array(landmarks_array[start : end + 1])
+                        # Force in-memory array copy to release the memmap handle after slicing;
+                        # files from before the face mesh was dropped get the same columns.
+                        clip_landmarks = np.array(to_current_layout(landmarks_array[start : end + 1]))
                         class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
                         os.makedirs(class_dir, exist_ok=True)
                         clip_filepath = os.path.join(class_dir, f"{video.id}_{clip.id}.npy")

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
@@ -5,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from app.models.video import Video
 from app.models.clip import Clip
 from app.models.landmarks import Landmark
+from app.crud.landmark_job import LandmarkJobCrud
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
@@ -23,7 +26,7 @@ class VideoCrud:
         name: str,
         filepath: str,
         description: str = "",
-        fps: int = 0,
+        fps: float = 0,
         total_length_seconds: float = 0,
         dataset_id: int | None = None,
     ) -> VideoSummarySchema:
@@ -55,7 +58,20 @@ class VideoCrud:
         video = result.scalar_one_or_none()
         if not video:
             return None
-        return VideoSchema.model_validate(video)
+        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id])
+        return VideoSchema.model_validate(video).model_copy(update={"landmarks_job": jobs.get(video.id)})
+
+    @staticmethod
+    def _filter(query, dataset_id: int | None, unassigned: bool):
+        if unassigned:
+            return query.where(Video.dataset_id.is_(None))
+        if dataset_id is not None:
+            return query.where(Video.dataset_id == dataset_id)
+        return query
+
+    async def count(self, dataset_id: int | None = None, unassigned: bool = False) -> int:
+        """Number of videos read_list pages through with the same filter."""
+        return await self.db.scalar(self._filter(select(func.count(Video.id)), dataset_id, unassigned))
 
     async def read_list(
         self,
@@ -64,21 +80,21 @@ class VideoCrud:
         dataset_id: int | None = None,
         unassigned: bool = False,
     ) -> list[VideoSummarySchema]:
-        query = select(Video)
-        if unassigned:
-            query = query.where(Video.dataset_id.is_(None))
-        elif dataset_id is not None:
-            query = query.where(Video.dataset_id == dataset_id)
-        query = query.order_by(Video.id.asc())
+        query = self._filter(select(Video), dataset_id, unassigned).order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
-        return [VideoSummarySchema.model_validate(row) for row in result.scalars().all()]
+        videos = result.scalars().all()
+        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video in videos])
+        return [
+            VideoSummarySchema.model_validate(video).model_copy(update={"landmarks_job": jobs.get(video.id)})
+            for video in videos
+        ]
 
     async def update(
         self,
         video_id: int,
         name: str,
         description: str,
-        fps: int,
+        fps: float,
         total_length_seconds: float,
         dataset_id: int | None = None,
     ) -> VideoSummarySchema | None:
@@ -114,6 +130,10 @@ class VideoCrud:
         await self.db.flush()
         return [key for key in dict.fromkeys(keys) if key]
 
+    async def lock(self, video_id: int) -> Video | None:
+        """Read the video and lock its row until commit (e.g. against a landmark swap)."""
+        return await self.db.get(Video, video_id, with_for_update=True)
+
     async def lock_many(self, video_ids: list[int]) -> list[Video]:
         """Read the videos and lock their rows until commit."""
         result = await self.db.execute(
@@ -134,22 +154,30 @@ class VideoCrud:
         video_id: int,
         gesture_class_id: int | None = None,
         gesture_type_id: int | None = None,
-    ) -> list[ClipSchema]:
+        page: int = 0,
+        limit: int | None = None,
+    ) -> tuple[list[ClipSchema], int]:
+        """One page of the video's clips in timeline order (all of them without a limit), and the
+        number of all matching clips."""
+        filters = [Clip.video_id == video_id]
+        if gesture_class_id is not None:
+            filters.append(Clip.gesture_class_id == gesture_class_id)
+        if gesture_type_id is not None:
+            filters.append(Clip.gesture_type_id == gesture_type_id)
+        total = await self.db.scalar(select(func.count(Clip.id)).where(*filters))
         query = (
             select(Clip)
             .options(
                 selectinload(Clip.gesture_class),
                 selectinload(Clip.gesture_type),
             )
-            .where(Clip.video_id == video_id)
+            .where(*filters)
+            .order_by(Clip.start_frame_index.asc(), Clip.id.asc())
         )
-        if gesture_class_id is not None:
-            query = query.where(Clip.gesture_class_id == gesture_class_id)
-        if gesture_type_id is not None:
-            query = query.where(Clip.gesture_type_id == gesture_type_id)
-        query = query.order_by(Clip.start_frame_index.asc())
+        if limit is not None:
+            query = query.offset(page * limit).limit(limit)
         result = await self.db.execute(query)
-        return [ClipSchema.model_validate(row) for row in result.scalars().all()]
+        return [ClipSchema.model_validate(row) for row in result.scalars().all()], total
 
     async def add_clip(
         self,
@@ -159,7 +187,8 @@ class VideoCrud:
         gesture_class_id: int,
         gesture_type_id: int,
     ) -> ClipSchema | None:
-        video = await self.db.get(Video, video_id)
+        # Locked so a clip cannot be added while a landmark recomputation rescales the clips.
+        video = await self.lock(video_id)
         if not video:
             return None
         clip = Clip(
@@ -192,6 +221,7 @@ class VideoCrud:
         clip = await self.db.get(Clip, clip_id)
         if not clip:
             return None
+        await self.lock(clip.video_id)
         clip.start_frame_index = start_frame_index
         clip.end_frame_index = end_frame_index
         clip.gesture_class_id = gesture_class_id
@@ -215,9 +245,33 @@ class VideoCrud:
         await self.db.flush()
         return True
 
+    async def rescale_clips(
+        self, video_id: int, rescale: Callable[[int, int], tuple[int, int]]
+    ) -> None:
+        """Map every clip's (start, end) frames through `rescale`, e.g. to a new frame rate."""
+        clips = (await self.db.execute(select(Clip).where(Clip.video_id == video_id))).scalars().all()
+        for clip in clips:
+            clip.start_frame_index, clip.end_frame_index = rescale(
+                clip.start_frame_index, clip.end_frame_index
+            )
+        await self.db.flush()
+
     # ------------------------------------------------------------------
     # Landmarks (managed through video as aggregate root)
     # ------------------------------------------------------------------
+
+    async def replace_landmark_file(self, video_id: int, filepath: str) -> list[str]:
+        """Point the video's landmarks at a new file; returns the S3 keys of the replaced files."""
+        landmarks = (
+            await self.db.execute(select(Landmark).where(Landmark.video_id == video_id))
+        ).scalars().all()
+        old_keys: list[str] = []
+        for landmark in landmarks:
+            old_keys += [landmark.filepath, landmark.landmark_on_video_preview_path]
+            await self.db.delete(landmark)
+        self.db.add(Landmark(video_id=video_id, filepath=filepath))
+        await self.db.flush()
+        return [key for key in dict.fromkeys(old_keys) if key and key != filepath]
 
     async def read_landmarks(self, video_id: int) -> list[LandmarkSchema]:
         result = await self.db.execute(

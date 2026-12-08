@@ -1,13 +1,46 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Key } from 'react'
-import type { Video } from '../actions'
+import { isLandmarkJobActive } from '../actions'
+import type { LandmarkJobStatus, Video } from '../actions'
 import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
+import type { Pagination } from './usePagination'
 
-const VIDEO_TABLE_PAGE = 0
-const VIDEO_TABLE_LIMIT = 50
+// Without pagination the table shows the first videos only.
+const UNPAGED_LIMIT = 50
+
+const POLL_INTERVAL_MS = 3000
 
 const truncatedTextClass = 'overflow-hidden text-ellipsis whitespace-nowrap'
+
+// A finished recomputation needs no badge: the landmarks are simply current.
+const landmarkStatusLabels: Record<Exclude<LandmarkJobStatus, 'done'>, string> = {
+  in_queue: 'Queued',
+  processing: 'Recomputing',
+  error: 'Failed',
+}
+
+const landmarkStatusClasses: Record<Exclude<LandmarkJobStatus, 'done'>, string> = {
+  in_queue: 'border-slate-400/20 bg-slate-400/10 text-[#a8b0c3]',
+  processing: 'border-sky-300/30 bg-sky-300/10 text-sky-200',
+  error: 'border-rose-400/30 bg-rose-400/10 text-rose-200',
+}
+
+function LandmarkStatusBadge({ video }: { video: Video }) {
+  const job = video.landmarks_job
+  if (!job || job.status === 'done') {
+    return null
+  }
+
+  return (
+    <span
+      className={`inline-flex rounded-full border px-2 text-xs leading-[18px] whitespace-nowrap ${landmarkStatusClasses[job.status]}`}
+      title={job.error_message ?? undefined}
+    >
+      {landmarkStatusLabels[job.status]}
+    </span>
+  )
+}
 
 type VideoTableProps = {
   // null lists the videos without a dataset
@@ -21,11 +54,15 @@ type VideoTableProps = {
   actions?: CustomTableAction<Video>[]
   checkedVideoIds?: Key[]
   onCheckedVideoIdsChange?: (videoIds: Key[]) => void
+  pagination?: Pagination
+  onTotalChange?: (total: number) => void
 }
 
-function getVideosUrl(datasetId: number | null) {
+function getVideosUrl(datasetId: number | null, pagination?: Pagination) {
   const filter = datasetId === null ? 'unassigned=true' : `dataset_id=${datasetId}`
-  return `/api/v1/videos/?page=${VIDEO_TABLE_PAGE}&limit=${VIDEO_TABLE_LIMIT}&${filter}`
+  const page = pagination?.page ?? 0
+  const limit = pagination?.pageSize ?? UNPAGED_LIMIT
+  return `/api/v1/videos/?page=${page}&limit=${limit}&${filter}`
 }
 
 export default function VideoTable({
@@ -35,11 +72,38 @@ export default function VideoTable({
   selectedVideoId = null,
   onVideoClick,
   onRowsChange,
-  emptyDescription = 'This dataset does not contain videos on page 0.',
+  emptyDescription = 'This dataset has no videos yet.',
   actions,
   checkedVideoIds,
   onCheckedVideoIdsChange,
+  pagination,
+  onTotalChange,
 }: VideoTableProps) {
+  const [pollKey, setPollKey] = useState(0)
+  const [hasActiveJobs, setHasActiveJobs] = useState(false)
+
+  const handleRowsChange = useCallback(
+    (videos: Video[]) => {
+      setHasActiveJobs(videos.some((video) => isLandmarkJobActive(video.landmarks_job)))
+      onRowsChange?.(videos)
+    },
+    [onRowsChange],
+  )
+
+  // Refresh only while some landmarks are queued or being recomputed.
+  useEffect(() => {
+    if (!hasActiveJobs) {
+      return
+    }
+
+    const timeoutId = window.setTimeout(
+      () => setPollKey((currentKey) => currentKey + 1),
+      POLL_INTERVAL_MS,
+    )
+
+    return () => window.clearTimeout(timeoutId)
+  }, [hasActiveJobs, pollKey])
+
   const columns = useMemo<CustomTableColumn<Video>[]>(
     () => [
       {
@@ -52,14 +116,28 @@ export default function VideoTable({
       {
         id: 'name',
         header: 'Name',
-        className: 'w-[260px] font-semibold text-[#f5f7fb]',
-        render: (video) => <span className={truncatedTextClass}>{video.name}</span>,
+        className: 'max-w-[260px] font-semibold text-[#f5f7fb]',
+        render: (video) => (
+          <span className={`block ${truncatedTextClass}`} title={video.name}>
+            {video.name}
+          </span>
+        ),
       },
       {
         id: 'filepath',
         header: 'Path',
-        className: 'text-[#738099]',
-        render: (video) => video.filepath,
+        className: 'max-w-[420px] text-[#738099]',
+        render: (video) => (
+          <span className={`block ${truncatedTextClass}`} title={video.filepath}>
+            {video.filepath}
+          </span>
+        ),
+      },
+      {
+        id: 'landmarks',
+        header: 'Landmarks',
+        className: 'w-36',
+        render: (video) => <LandmarkStatusBadge video={video} />,
       },
     ],
     [],
@@ -70,17 +148,19 @@ export default function VideoTable({
       label="videos"
       heading={heading}
       columns={columns}
-      url={getVideosUrl(datasetId)}
+      url={getVideosUrl(datasetId, pagination)}
       getRowKey={(video) => video.id}
-      refreshKey={refreshKey}
+      refreshKey={(refreshKey ?? 0) + pollKey}
       onRowClick={onVideoClick}
       rowAriaLabel={(video) => `Select video ${video.name}`}
       selectedRowKey={selectedVideoId}
-      onRowsChange={onRowsChange}
+      onRowsChange={handleRowsChange}
       emptyDescription={emptyDescription}
       actions={actions}
       checkedRowKeys={checkedVideoIds}
       onCheckedRowKeysChange={onCheckedVideoIdsChange}
+      pagination={pagination}
+      onTotalChange={onTotalChange}
     />
   )
 }

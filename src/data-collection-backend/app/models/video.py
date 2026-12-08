@@ -16,7 +16,8 @@ class Video(Base):
     description: Mapped[str] = mapped_column(String, default="", server_default="")
 
     # backend processed properties
-    fps: Mapped[int] = mapped_column(Integer, default=0,server_default="0")
+    # Real (not rounded) rate: landmark row i belongs to i / fps seconds of the video.
+    fps: Mapped[float] = mapped_column(Double, default=0, server_default="0")
     total_length_seconds: Mapped[float] = mapped_column(Double, default=0,server_default="0")
 
     # Children go together with the video: the database deletes them (ON DELETE CASCADE), so the ORM

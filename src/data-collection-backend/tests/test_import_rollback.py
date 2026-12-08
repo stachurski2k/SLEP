@@ -7,7 +7,8 @@ import pytest
 from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.workers import tasks
 
-NPY_KEY = "a_landmarks.npy"
+# Uploads get a random token in the key; fixed to "t" by the fixture.
+NPY_KEY = "a_t_landmarks.npy"
 SOURCE_KEY = "videos/a.mp4"
 
 
@@ -54,8 +55,8 @@ def worker(monkeypatch, tmp_path):
                 raise state.extraction_errors.pop(0)
             return np.zeros((10, 3))
 
-        def read_fps(self, path):
-            return 30.0
+        def read_timing(self, path):
+            return 30.0, 0.33
 
     class FakeImportJobCrud:
         def __init__(self, session):
@@ -101,6 +102,7 @@ def worker(monkeypatch, tmp_path):
     monkeypatch.setattr(tasks, "DatasetCrud", FakeDatasetCrud)
     monkeypatch.setattr(tasks, "VideoCrud", FakeVideoCrud)
     monkeypatch.setattr(tasks.config, "tmp_dir", str(tmp_path))
+    monkeypatch.setattr(tasks.secrets, "token_hex", lambda nbytes: "t")
     monkeypatch.setattr(
         tasks, "set_import_job_status",
         lambda job_id, status, error_message=None: state.statuses.append((status, error_message)),

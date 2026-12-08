@@ -384,6 +384,77 @@ def test_bulk_delete_with_a_missing_video_deletes_nothing(sync_db, client):
 
 
 @db_required
+def test_list_videos_pages_with_total_count(sync_db, client):
+    http, _ = client
+    with sync_db.begin() as conn:
+        conn.execute(text("INSERT INTO datasets (name, description) VALUES ('d', '')"))
+        for index in range(5):
+            conn.execute(
+                text("INSERT INTO videos (name, filepath, dataset_id) VALUES (:n, 'videos/x.mp4', 1)"),
+                {"n": f"v{index}"},
+            )
+        conn.execute(text("INSERT INTO videos (name, filepath) VALUES ('loose', 'videos/y.mp4')"))
+
+    response = http.get("/api/v1/videos/?dataset_id=1&page=1&limit=2")
+
+    assert [video["name"] for video in response.json()] == ["v2", "v3"]
+    assert response.headers["X-Total-Count"] == "5"
+    assert http.get("/api/v1/videos/?unassigned=true").headers["X-Total-Count"] == "1"
+    # Past the last page: no rows, the total still tells where the pages end.
+    past_end = http.get("/api/v1/videos/?dataset_id=1&page=3&limit=2")
+    assert (past_end.json(), past_end.headers["X-Total-Count"]) == ([], "5")
+
+
+@db_required
+def test_list_clips_in_timeline_order_and_pages(sync_db, client):
+    http, _ = client
+    video_id = seed(sync_db, clips=0)
+    with sync_db.begin() as conn:
+        for start in (30, 10, 20):
+            conn.execute(
+                text("INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, "
+                     "gesture_type_id) VALUES (:s, :e, :v, 1, 1)"),
+                {"s": start, "e": start + 5, "v": video_id},
+            )
+
+    every_clip = http.get(f"/api/v1/videos/{video_id}/clips")
+    second_page = http.get(f"/api/v1/videos/{video_id}/clips?page=1&limit=2")
+
+    assert [clip["start_frame_index"] for clip in every_clip.json()] == [10, 20, 30]
+    assert [clip["start_frame_index"] for clip in second_page.json()] == [30]
+    assert second_page.headers["X-Total-Count"] == "3"
+
+
+@db_required
+@pytest.mark.parametrize("query", ["page=-1", "limit=0", "limit=201"])
+def test_list_videos_rejects_invalid_paging(sync_db, client, query):
+    http, _ = client
+    assert http.get(f"/api/v1/videos/?{query}").status_code == 422
+
+
+@db_required
+def test_list_imports_of_a_dataset_newest_first(sync_db, client):
+    http, _ = client
+    with sync_db.begin() as conn:
+        for name, dataset_id, status in [("a", 1, "done"), ("b", 2, "in_queue"), ("c", 1, "error"),
+                                         ("d", 1, "processing"), ("e", 1, "in_queue")]:
+            conn.execute(
+                text("INSERT INTO import_video_jobs (status, created_at, updated_at, video_name, "
+                     "video_filepath, video_description, dataset_id) "
+                     "VALUES (:s, now(), now(), :n, 'videos/x.mp4', '', :d)"),
+                {"n": name, "d": dataset_id, "s": status},
+            )
+
+    def names(query):
+        return [job["video_name"] for job in http.get(f"/api/v1/import-video-jobs/?{query}").json()]
+
+    assert names("dataset_id=1") == ["e", "d", "c", "a"]
+    # Unfinished: queued, processing or failed.
+    assert names("dataset_id=1&unfinished=true") == ["e", "d", "c"]
+    assert len(names("")) == 5
+
+
+@db_required
 def test_source_file_is_used_by_other_imports_unless_they_failed(sync_db):
     with sync_db.begin() as conn:
         for status, path in [("in_queue", "videos/own.mp4"), ("error", "videos/shared.mp4"),

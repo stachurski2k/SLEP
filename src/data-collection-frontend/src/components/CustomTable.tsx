@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { toast } from 'sonner'
-import { requestJson } from '../actions'
-import { panelLabelClass, summaryPillClass } from '../ui/classes'
+import { requestJson, requestPage } from '../actions'
+import { fieldControlClass, panelLabelClass, summaryPillClass } from '../ui/classes'
+import { PAGE_SIZE_OPTIONS } from './usePagination'
+import type { Pagination } from './usePagination'
 
 const tableHeaderCellClass =
-  'border-b border-slate-400/10 bg-[#070b12]/50 px-[18px] py-4 text-left align-top text-xs font-semibold tracking-[0.12em] text-[#738099] uppercase'
+  'border-b border-slate-400/10 bg-[#070b12]/50 px-[18px] py-2 text-left align-middle text-xs font-semibold tracking-[0.12em] text-[#738099] uppercase'
 const tableActionHeaderCellClass = `${tableHeaderCellClass} w-16 text-right`
 const tableCheckHeaderCellClass = `${tableHeaderCellClass} w-12 pr-0`
 const checkboxClass = 'h-4 w-4 cursor-pointer accent-emerald-400'
+// Compact rows: one line of small text, actions and badges sized to fit it.
 const tableBodyCellClass =
-  'border-b border-slate-400/10 px-[18px] py-4 align-top'
+  'border-b border-slate-400/10 px-[18px] py-[5px] align-middle text-sm leading-5'
 const actionButtonClass =
-  'inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[12px] border border-slate-400/15 bg-slate-400/5 text-[#738099] transition duration-150 hover:-translate-y-px hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-[#f5f7fb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] [&_svg]:h-3.5 [&_svg]:w-3.5 border border-slate-400/15 bg-slate-400/5 text-[#738099] transition duration-150 hover:-translate-y-px hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-[#f5f7fb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50'
 const selectedRowClass =
   'bg-emerald-300/10 [&>td:first-child]:shadow-[inset_3px_0_0_#3dd9b3]'
 const clickableRowClass =
@@ -58,6 +61,9 @@ type CustomTableProps<Row> = {
   refreshKey?: number
   emptyDescription?: string
   tableClassName?: string
+  // Paged list: `url` requests one page and the API reports all rows in X-Total-Count.
+  pagination?: Pagination
+  onTotalChange?: (total: number) => void
 }
 
 export default function CustomTable<Row>({
@@ -77,14 +83,23 @@ export default function CustomTable<Row>({
   refreshKey = 0,
   emptyDescription,
   tableClassName = 'min-w-[780px]',
+  pagination,
+  onTotalChange,
 }: CustomTableProps<Row>) {
   // Rows remember the URL they came from: a refresh of the same URL keeps showing the current rows
-  // instead of the loading state, so polling tables do not flicker.
-  const [loaded, setLoaded] = useState<{ url: string; rows: Row[] } | null>(
-    null,
-  )
-  const isLoading = loaded?.url !== url
+  // instead of the loading state, so polling tables do not flicker. A paged table also keeps the
+  // previous page on screen (dimmed) while the next one loads.
+  const [loaded, setLoaded] = useState<{
+    url: string
+    rows: Row[]
+    total: number | null
+  } | null>(null)
+  const isStale = loaded?.url !== url
+  const isLoading = loaded === null || (isStale && !pagination)
   const rows = loaded?.rows ?? []
+  const total = loaded?.total ?? null
+  const onTotalChangeRef = useRef(onTotalChange)
+  const isPaged = Boolean(pagination)
   const normalizedLabel = label.trim()
   const tableHeading = heading?.trim() || toTitleCase(normalizedLabel)
   const selectedKeySet = useMemo(
@@ -93,19 +108,28 @@ export default function CustomTable<Row>({
   )
 
   useEffect(() => {
+    onTotalChangeRef.current = onTotalChange
+  }, [onTotalChange])
+
+  useEffect(() => {
     let isCancelled = false
 
     const loadRows = async () => {
       try {
-        const nextRows = await requestJson<Row[]>(url)
+        const { rows: nextRows, total: nextTotal } = isPaged
+          ? await requestPage<Row>(url)
+          : { rows: await requestJson<Row[]>(url), total: null }
 
         if (!isCancelled) {
-          setLoaded({ url, rows: nextRows })
+          setLoaded({ url, rows: nextRows, total: nextTotal })
           onRowsChange?.(nextRows)
+          if (nextTotal !== null) {
+            onTotalChangeRef.current?.(nextTotal)
+          }
         }
       } catch {
         if (!isCancelled) {
-          setLoaded({ url, rows: [] })
+          setLoaded({ url, rows: [], total: null })
           onRowsChange?.([])
           toast.error(`Unable to load ${normalizedLabel}`)
         }
@@ -117,7 +141,17 @@ export default function CustomTable<Row>({
     return () => {
       isCancelled = true
     }
-  }, [normalizedLabel, onRowsChange, refreshKey, url])
+  }, [isPaged, normalizedLabel, onRowsChange, refreshKey, url])
+
+  // A page past the end (e.g. after deleting the last rows of the last page): go to the last page.
+  const lastPage = pagination && total ? Math.ceil(total / pagination.pageSize) - 1 : 0
+  const isPastLastPage =
+    Boolean(pagination) && !isStale && rows.length === 0 && (pagination?.page ?? 0) > lastPage
+  useEffect(() => {
+    if (isPastLastPage) {
+      pagination?.onPageChange(lastPage)
+    }
+  }, [isPastLastPage, lastPage, pagination])
 
   if (isLoading) {
     return (
@@ -128,7 +162,7 @@ export default function CustomTable<Row>({
     )
   }
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && !isPastLastPage) {
     return (
       <>
         <TableHeader heading={tableHeading} statusLabel={`0 ${normalizedLabel}`} />
@@ -158,9 +192,12 @@ export default function CustomTable<Row>({
     <>
       <TableHeader
         heading={tableHeading}
-        statusLabel={`${rows.length} ${normalizedLabel}`}
+        statusLabel={`${total ?? rows.length} ${normalizedLabel}`}
       />
-      <div className="overflow-x-auto">
+      <div
+        className={`overflow-x-auto transition-opacity duration-150 ${isStale ? 'opacity-50' : ''}`}
+        aria-busy={isStale}
+      >
         <table className={`w-full border-collapse ${tableClassName}`}>
           <thead>
             <tr>
@@ -251,7 +288,7 @@ export default function CustomTable<Row>({
                 ))}
                 {actions.length > 0 ? (
                   <td className={`${tableBodyCellClass} text-right`}>
-                    <div className="inline-flex items-center justify-end gap-2">
+                    <div className="inline-flex items-center justify-end gap-1">
                       {actions.map((action) => {
                         const actionIcon =
                           typeof action.icon === 'function'
@@ -287,7 +324,92 @@ export default function CustomTable<Row>({
           </tbody>
         </table>
       </div>
+      {pagination && total !== null ? (
+        <TablePager pagination={pagination} total={total} label={normalizedLabel} />
+      ) : null}
     </>
+  )
+}
+
+const pagerButtonClass =
+  'inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-[12px] border border-slate-400/15 bg-slate-400/5 px-2.5 text-sm text-[#a8b0c3] transition duration-150 hover:border-emerald-300/35 hover:text-[#f5f7fb] disabled:cursor-not-allowed disabled:opacity-40'
+
+type TablePagerProps = {
+  pagination: Pagination
+  total: number
+  label: string
+}
+
+function TablePager({ pagination, total, label }: TablePagerProps) {
+  const { page, pageSize, onPageChange, onPageSizeChange } = pagination
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const firstRow = total === 0 ? 0 : page * pageSize + 1
+  const lastRow = Math.min(total, (page + 1) * pageSize)
+
+  return (
+    <nav
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-400/10 px-[18px] py-3 text-sm text-[#a8b0c3]"
+      aria-label={`Pages of ${label}`}
+    >
+      <label className="flex items-center gap-2">
+        <span>Rows per page</span>
+        <select
+          className={`${fieldControlClass} w-auto py-1.5`}
+          value={pageSize}
+          onChange={(event) => onPageSizeChange(Number(event.target.value))}
+        >
+          {PAGE_SIZE_OPTIONS.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-center gap-2">
+        <span className="[font-variant-numeric:tabular-nums]">
+          {firstRow}–{lastRow} of {total}
+        </span>
+        <button
+          className={pagerButtonClass}
+          type="button"
+          onClick={() => onPageChange(0)}
+          disabled={page === 0}
+          aria-label="First page"
+        >
+          «
+        </button>
+        <button
+          className={pagerButtonClass}
+          type="button"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page === 0}
+          aria-label="Previous page"
+        >
+          ‹
+        </button>
+        <span className="[font-variant-numeric:tabular-nums]">
+          Page {Math.min(page + 1, pageCount)} of {pageCount}
+        </span>
+        <button
+          className={pagerButtonClass}
+          type="button"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page >= pageCount - 1}
+          aria-label="Next page"
+        >
+          ›
+        </button>
+        <button
+          className={pagerButtonClass}
+          type="button"
+          onClick={() => onPageChange(pageCount - 1)}
+          disabled={page >= pageCount - 1}
+          aria-label="Last page"
+        >
+          »
+        </button>
+      </div>
+    </nav>
   )
 }
 

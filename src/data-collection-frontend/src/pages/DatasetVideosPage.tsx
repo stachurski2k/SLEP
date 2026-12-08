@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Key } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import {
@@ -8,13 +9,16 @@ import {
   deleteVideo,
   getDownloadUrl,
   getUploadUrl,
+  recomputeLandmarks,
   uploadFileToSignedUrl,
 } from '../actions'
 import type { ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
 import TrashIcon from '../components/icons/TrashIcon'
 import ImportVideoDialog from '../components/ImportVideoDialog'
+import { VIDEO_PAGE_SIZE_STORAGE_KEY, usePagination } from '../components/usePagination'
 import VideoTable from '../components/VideoTable'
 import { getDatasetRecordPath, routes } from '../routes'
 import type { DatasetRouteState, EditorRouteState } from '../routes'
@@ -56,6 +60,9 @@ export default function DatasetVideosPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
+  const [checkedVideoIds, setCheckedVideoIds] = useState<Key[]>([])
+  const videoPagination = usePagination(VIDEO_PAGE_SIZE_STORAGE_KEY, parsedDatasetId)
+  const [isRecomputing, setIsRecomputing] = useState(false)
   const selectedVideo =
     selectedVideoState.datasetId === parsedDatasetId
       ? selectedVideoState.video
@@ -116,6 +123,17 @@ export default function DatasetVideosPage() {
     }
   }, [selectedVideo])
 
+  // Keep only checked videos that are still listed (after a refresh some may be gone).
+  const handleVideosChange = useCallback((videos: Video[]) => {
+    const listedIds = new Set<Key>(videos.map((video) => video.id))
+    setCheckedVideoIds((currentIds) => currentIds.filter((id) => listedIds.has(id)))
+  }, [])
+
+  const refreshVideos = useCallback(
+    () => setTableRefreshKey((currentValue) => currentValue + 1),
+    [],
+  )
+
   if (!Number.isInteger(parsedDatasetId)) {
     toast.error('Invalid dataset ID')
     navigate(routes.datasets, { replace: true })
@@ -166,6 +184,23 @@ export default function DatasetVideosPage() {
     }
   }
 
+  const handleRecomputeLandmarks = async () => {
+    setIsRecomputing(true)
+
+    try {
+      const jobs = await recomputeLandmarks(checkedVideoIds.map(Number))
+      setCheckedVideoIds([])
+      setTableRefreshKey((currentValue) => currentValue + 1)
+      toast.success(
+        `Queued landmark recomputation of ${jobs.length} ${jobs.length === 1 ? 'video' : 'videos'}`,
+      )
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to recompute landmarks'))
+    } finally {
+      setIsRecomputing(false)
+    }
+  }
+
   const handleDeleteVideo = async () => {
     if (!videoPendingDelete) {
       return
@@ -203,6 +238,7 @@ export default function DatasetVideosPage() {
         description: '',
       },
       video,
+      videoPage: videoPagination.page,
     }
 
     navigate(routes.editor, {
@@ -226,6 +262,10 @@ export default function DatasetVideosPage() {
                 setSelectedVideoState({ datasetId: parsedDatasetId, video })
               }
               selectedVideoId={selectedVideo?.id ?? null}
+              checkedVideoIds={checkedVideoIds}
+              onCheckedVideoIdsChange={setCheckedVideoIds}
+              onRowsChange={handleVideosChange}
+              pagination={videoPagination}
             />
           </div>
 
@@ -298,6 +338,16 @@ export default function DatasetVideosPage() {
           <button
             className={`${secondaryButtonClass} max-[720px]:w-full`}
             type="button"
+            onClick={() => void handleRecomputeLandmarks()}
+            disabled={checkedVideoIds.length === 0 || isRecomputing}
+            title="Compute the motion data of the checked videos again; their clips keep their place in time"
+          >
+            {isRecomputing ? 'Queueing...' : 'Recompute Landmarks'}
+            {checkedVideoIds.length > 0 ? ` (${checkedVideoIds.length})` : ''}
+          </button>
+          <button
+            className={`${secondaryButtonClass} max-[720px]:w-full`}
+            type="button"
             onClick={() => void handleExportDataset()}
             disabled={isExporting}
           >
@@ -321,6 +371,13 @@ export default function DatasetVideosPage() {
           >
             Record Video
           </button>
+        </div>
+        <div className={panelClass}>
+          <ImportJobsTable
+            datasetId={parsedDatasetId}
+            refreshKey={tableRefreshKey}
+            onImportFinished={refreshVideos}
+          />
         </div>
       </section>
 

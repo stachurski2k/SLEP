@@ -50,11 +50,21 @@ class ImportVideoJobCrud:
             return None
         return ImportVideoJobSchema.model_validate(result)
 
-    async def read_list(self, page: int = 0, limit: int = 100) -> list[ImportVideoJobSchema]:
+    async def read_list(
+        self,
+        page: int = 0,
+        limit: int = 100,
+        dataset_id: int | None = None,
+        unfinished: bool = False,
+    ) -> list[ImportVideoJobSchema]:
+        """Newest first, optionally only the imports into one dataset or those not done."""
+        query = select(ImportVideoJob)
+        if dataset_id is not None:
+            query = query.where(ImportVideoJob.dataset_id == dataset_id)
+        if unfinished:
+            query = query.where(ImportVideoJob.status != ImportVideoJobStatusEnum.done)
         result = await self.db.execute(
-            select(ImportVideoJob)
-            .offset(page * limit)
-            .limit(limit)
+            query.order_by(ImportVideoJob.id.desc()).offset(page * limit).limit(limit)
         )
         return [ImportVideoJobSchema.model_validate(row) for row in result.scalars().all()]
 

@@ -15,6 +15,30 @@ export type Video = {
   id: number
   name: string
   filepath: string
+  // Real frame rate: landmark row i belongs to i / fps seconds of the video; 0 when unknown.
+  fps: number
+  // Latest landmark recomputation; null when the landmarks were never recomputed.
+  landmarks_job: LandmarkJob | null
+}
+
+export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
+
+export type LandmarkJob = {
+  id: number
+  video_id: number
+  status: LandmarkJobStatus
+  error_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export function isLandmarkJobActive(job: LandmarkJob | null) {
+  return job?.status === 'in_queue' || job?.status === 'processing'
+}
+
+export type VideoLandmarks = {
+  id: number
+  filepath: string
 }
 
 export type ImportVideoJobPayload = {
@@ -119,6 +143,23 @@ export async function requestJson<T>(
   return response.json() as Promise<T>
 }
 
+// For paged lists: the rows of one page and the number of all rows (X-Total-Count header).
+export async function requestPage<T>(
+  path: string,
+): Promise<{ rows: T[]; total: number | null }> {
+  const response = await fetch(`${API_BASE_URL}${path}`)
+
+  if (!response.ok) {
+    await throwApiError(response)
+  }
+
+  const total = response.headers.get('X-Total-Count')
+  return {
+    rows: (await response.json()) as T[],
+    total: total === null ? null : Number(total),
+  }
+}
+
 async function request(
   path: string,
   options?: RequestInit,
@@ -157,6 +198,20 @@ export function getVideos({
   }
 
   return requestJson<Video[]>(`/api/v1/videos/?${params.toString()}`)
+}
+
+export type ImportVideoJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
+
+export type ImportVideoJob = {
+  id: number
+  status: ImportVideoJobStatus
+  created_at: string
+  updated_at: string
+  video_name: string
+  video_filepath: string
+  dataset_id: number | null
+  error_message: string | null
+  video_id: number | null
 }
 
 export function createImportVideoJob(payload: ImportVideoJobPayload) {
@@ -214,6 +269,33 @@ export function getDownloadUrl(payload: DownloadUrlPayload) {
     },
     body: JSON.stringify(payload),
   })
+}
+
+// All or none: 409 when one of the videos is already being recomputed.
+export function recomputeLandmarks(videoIds: number[]) {
+  return requestJson<LandmarkJob[]>('/api/v1/videos/recompute-landmarks', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
+  })
+}
+
+export function getVideoLandmarks(videoId: number) {
+  return requestJson<VideoLandmarks[]>(`/api/v1/videos/${videoId}/landmarks`)
+}
+
+// Downloads the .npy file of landmarks straight from S3 through a presigned URL.
+export async function downloadLandmarksFile(s3Key: string) {
+  const { url } = await getDownloadUrl({ s3_key: s3Key })
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`Unable to download landmarks (${response.status})`)
+  }
+
+  return response.arrayBuffer()
 }
 
 export async function uploadFileToSignedUrl(

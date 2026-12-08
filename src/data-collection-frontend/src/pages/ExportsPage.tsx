@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { deleteExportDatasetJob, getExportDownloadUrl } from '../actions'
-import type { ExportDatasetJob, ExportDatasetJobStatus } from '../actions'
+import type { ExportDatasetJob } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import CustomTable from '../components/CustomTable'
 import type {
@@ -9,24 +9,11 @@ import type {
   CustomTableColumn,
 } from '../components/CustomTable'
 import DownloadIcon from '../components/icons/DownloadIcon'
+import JobStatusBadge from '../components/JobStatusBadge'
 import TrashIcon from '../components/icons/TrashIcon'
 import { panelClass } from '../ui/classes'
 
 const POLL_INTERVAL_MS = 3000
-
-const statusLabels: Record<ExportDatasetJobStatus, string> = {
-  in_queue: 'In queue',
-  processing: 'Processing',
-  done: 'Done',
-  error: 'Error',
-}
-
-const statusClasses: Record<ExportDatasetJobStatus, string> = {
-  in_queue: 'border-slate-400/20 bg-slate-400/10 text-[#a8b0c3]',
-  processing: 'border-sky-300/30 bg-sky-300/10 text-sky-200',
-  done: 'border-emerald-300/30 bg-emerald-300/10 text-emerald-200',
-  error: 'border-rose-400/30 bg-rose-400/10 text-rose-200',
-}
 
 function isPending(job: ExportDatasetJob) {
   return job.status === 'in_queue' || job.status === 'processing'
@@ -78,13 +65,7 @@ export default function ExportsPage() {
       {
         id: 'status',
         header: 'Status',
-        render: (job) => (
-          <span
-            className={`inline-flex rounded-full border px-2.5 py-0.5 text-sm ${statusClasses[job.status]}`}
-          >
-            {statusLabels[job.status]}
-          </span>
-        ),
+        render: (job) => <JobStatusBadge status={job.status} />,
       },
       {
         id: 'created',

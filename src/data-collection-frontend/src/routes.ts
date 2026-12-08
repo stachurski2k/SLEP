@@ -16,6 +16,8 @@ export type DatasetRouteState = {
 export type EditorRouteState = {
   dataset?: Dataset
   video?: Video
+  // Page of the dataset's video table that holds `video` (0-based).
+  videoPage?: number
 }
 
 export const routes = {

@@ -29,6 +29,7 @@ from app.models.clip import Clip
 from app.models.gesture_type import GestureType
 from app.models.gesture_class import GestureClass
 from app.models.landmarks import Landmark
+from app.models.landmark_job import LandmarkJob
 
 
 target_metadata = Base.metadata

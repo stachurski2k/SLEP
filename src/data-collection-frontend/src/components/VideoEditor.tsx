@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
+import type { LandmarkLayerId } from '../landmarks'
+import { isLandmarkJobActive } from '../actions'
 import type { Video } from '../actions'
 import type { VideoClip } from '../actions'
 import {
@@ -17,6 +19,8 @@ import {
   TIMELINE_PADDING,
   useVideoEditor,
 } from './VideoEditor.hook'
+import LandmarkOverlay from './LandmarkOverlay'
+import type { LandmarkStatus } from './LandmarkOverlay'
 import VideoClipsTable from './VideoClipsTable'
 import NextFrameIcon from './icons/NextFrameIcon'
 import PauseIcon from './icons/PauseIcon'
@@ -25,6 +29,18 @@ import PreviousFrameIcon from './icons/PreviousFrameIcon'
 
 const readoutPillClass =
   'inline-flex min-h-[34px] items-center rounded-full border border-slate-400/15 bg-slate-400/5 px-3 text-sm text-[#a8b0c3]'
+
+const LANDMARK_LAYER_TOGGLES: { id: LandmarkLayerId; label: string }[] = [
+  { id: 'pose', label: 'Pose' },
+  { id: 'hands', label: 'Hands' },
+]
+
+const LANDMARK_STATUS_LABELS: Record<LandmarkStatus, string> = {
+  loading: 'Loading landmarks',
+  ready: 'Landmarks',
+  missing: 'No landmarks',
+  error: 'Landmarks unavailable',
+}
 
 type VideoEditorProps = {
   video: Video | null
@@ -43,6 +59,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     selectedClipIds: [],
   })
   const [clipsTableRefreshKey, setClipsTableRefreshKey] = useState(0)
+  const [landmarkStatus, setLandmarkStatus] = useState<LandmarkStatus>('loading')
   const {
     asset,
     clipPointMarkers,
@@ -52,6 +69,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     currentFrameTimeLabel,
     endFrameLabel,
     fps,
+    fpsLabel,
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,
@@ -61,8 +79,10 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     isPlaying,
     isSavingClip,
     isVideoLoading,
+    landmarkLayers,
     markerOffset,
     rulerMarks,
+    seekToFrame,
     selectedGestureClassId,
     selectedGestureTypeId,
     setClipPoint,
@@ -74,11 +94,16 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     stepFrame,
     timelineRef,
     timelineWidth,
+    toggleLandmarkLayer,
     togglePlayback,
     videoRef,
     zoom,
   } = useVideoEditor(video)
   const videoId = video?.id ?? null
+  const landmarksJob = video?.landmarks_job ?? null
+  const isRecomputingLandmarks = isLandmarkJobActive(landmarksJob)
+  // The id of the last finished recomputation: a new one means a new landmarks file.
+  const landmarksVersion = landmarksJob?.status === 'done' ? landmarksJob.id : 0
   const activeClips = useMemo(
     () => (clipState.videoId === videoId ? clipState.clips : []),
     [clipState.clips, clipState.videoId, videoId],
@@ -107,6 +132,11 @@ export default function VideoEditor({ video }: VideoEditorProps) {
 
   const handleToggleClip = useCallback(
     (clip: VideoClip) => {
+      // Selecting a clip also shows its first frame.
+      if (!activeSelectedClipIds.includes(clip.id)) {
+        seekToFrame(clip.start_frame_index)
+      }
+
       setClipState((currentState) => {
         const currentSelectedClipIds =
           currentState.videoId === videoId ? currentState.selectedClipIds : []
@@ -120,7 +150,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
         }
       })
     },
-    [videoId],
+    [activeSelectedClipIds, seekToFrame, videoId],
   )
 
   const selectedTimelineClips = useMemo(
@@ -133,21 +163,33 @@ export default function VideoEditor({ video }: VideoEditorProps) {
       <div className={`${panelClass} min-h-0 overflow-hidden`}>
         {asset ? (
           <div className="grid grid-cols-[minmax(0,1fr)_550px] gap-4 p-[18px] max-[1180px]:grid-cols-1 max-[720px]:p-3.5">
-            <video
-              key={asset.filepath}
-              ref={videoRef}
-              className="block aspect-video max-h-[58vh] w-full rounded-[18px] border border-slate-400/10 bg-[radial-gradient(circle_at_top,rgba(61,217,179,0.14),transparent_22%),#05070b] object-contain max-[720px]:max-h-none"
-              src={asset.url}
-              controls={false}
-              onLoadedMetadata={handleLoadedMetadata}
-              onTimeUpdate={handleTimeUpdate}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-              onEnded={() => setIsPlaying(false)}
-            />
+            <div key={asset.filepath} className="relative min-w-0 self-start">
+              <video
+                ref={videoRef}
+                className="block aspect-video max-h-[58vh] w-full rounded-[18px] border border-slate-400/10 bg-[radial-gradient(circle_at_top,rgba(61,217,179,0.14),transparent_22%),#05070b] object-contain max-[720px]:max-h-none"
+                src={asset.url}
+                controls={false}
+                onLoadedMetadata={handleLoadedMetadata}
+                onTimeUpdate={handleTimeUpdate}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
+                onEnded={() => setIsPlaying(false)}
+              />
+              {video ? (
+                <LandmarkOverlay
+                  videoId={video.id}
+                  landmarksVersion={landmarksVersion}
+                  fps={fps}
+                  layers={landmarkLayers}
+                  videoRef={videoRef}
+                  onStatusChange={setLandmarkStatus}
+                />
+              ) : null}
+            </div>
             {video ? (
               <VideoClipsTable
                 videoId={video.id}
+                fps={fps}
                 gestureClasses={gestureClasses}
                 gestureTypes={gestureTypes}
                 selectedClipIds={activeSelectedClipIds}
@@ -241,11 +283,47 @@ export default function VideoEditor({ video }: VideoEditorProps) {
                 Set End
               </button>
             </div>
+
+            <div className="h-8 w-px bg-slate-400/15 max-[720px]:hidden" />
+
+            <div
+              className="flex items-center gap-2"
+              role="group"
+              aria-label="Landmark layers"
+            >
+              <span className="text-xs tracking-[0.12em] text-[#738099] uppercase">
+                {!asset
+                  ? 'Landmarks'
+                  : isRecomputingLandmarks
+                    ? 'Recomputing landmarks'
+                    : LANDMARK_STATUS_LABELS[landmarkStatus]}
+              </span>
+              {LANDMARK_LAYER_TOGGLES.map((layer) => {
+                const isActive = landmarkLayers.includes(layer.id)
+
+                return (
+                  <button
+                    key={layer.id}
+                    className={`${readoutPillClass} cursor-pointer transition duration-150 hover:border-emerald-300/40 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      isActive
+                        ? 'border-emerald-300/40 bg-emerald-300/10 text-[#f5f7fb]'
+                        : ''
+                    }`}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => toggleLandmarkLayer(layer.id)}
+                    disabled={!asset || landmarkStatus !== 'ready'}
+                  >
+                    {layer.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <span className={readoutPillClass}>{currentFrameTimeLabel}</span>
-            <span className={readoutPillClass}>{fps} fps step</span>
+            <span className={readoutPillClass}>{fpsLabel} fps step</span>
             <span className={readoutPillClass}>Start {startFrameLabel}</span>
             <span className={readoutPillClass}>End {endFrameLabel}</span>
           </div>

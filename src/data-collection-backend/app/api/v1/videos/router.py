@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.videos.schemas import (
     ClipRequest,
     LandmarkCreateRequest,
     LandmarkUpdateRequest,
+    RecomputeLandmarksRequest,
     VideoBulkDeleteRequest,
     VideoCreateRequest,
     VideoUpdateRequest,
@@ -13,11 +14,15 @@ from app.crud.video import VideoCrud
 from app.dependencies import get_db, get_s3
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
+from app.schemas.landmark_job import LandmarkJobSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.services.s3 import S3Service
-from app.services.video import VideoService, VideosNotFoundError
+from app.services.video import LandmarksBusyError, VideoService, VideosNotFoundError
 
 router = APIRouter(prefix="/videos", tags=["videos"])
+
+MAX_PAGE_SIZE = 200
+TOTAL_COUNT_HEADER = "X-Total-Count"
 
 
 # ------------------------------------------------------------------
@@ -25,16 +30,22 @@ router = APIRouter(prefix="/videos", tags=["videos"])
 # ------------------------------------------------------------------
 @router.get("/", response_model=list[VideoSummarySchema])
 async def list_videos(
-    page: int = 0,
-    limit: int = 100,
+    response: Response,
+    page: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE),
     dataset_id: int | None = None,
     unassigned: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """With unassigned=true only videos without a dataset (e.g. left by a deleted dataset)."""
+    """One page of videos, oldest first; X-Total-Count holds the number of all matching videos.
+
+    With unassigned=true only videos without a dataset (e.g. left by a deleted dataset).
+    """
     if unassigned and dataset_id is not None:
         raise HTTPException(status_code=400, detail="Use either dataset_id or unassigned")
-    return await VideoCrud(db).read_list(page, limit, dataset_id, unassigned)
+    crud = VideoCrud(db)
+    response.headers[TOTAL_COUNT_HEADER] = str(await crud.count(dataset_id, unassigned))
+    return await crud.read_list(page, limit, dataset_id, unassigned)
 
 
 @router.get("/{video_id}", response_model=VideoSchema)
@@ -66,6 +77,20 @@ async def delete_videos(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+@router.post("/recompute-landmarks", response_model=list[LandmarkJobSchema], status_code=202)
+async def recompute_landmarks(body: RecomputeLandmarksRequest, db: AsyncSession = Depends(get_db)):
+    """Queue the landmarks of the videos to be computed again; all or none.
+
+    404 when a video does not exist, 409 when one is already queued or being recomputed.
+    """
+    try:
+        return await VideoService(db).recompute_landmarks(body.video_ids)
+    except VideosNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except LandmarksBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @router.delete("/{video_id}", status_code=204)
 async def delete_video(
     video_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
@@ -82,11 +107,20 @@ async def delete_video(
 @router.get("/{video_id}/clips", response_model=list[ClipSchema])
 async def list_clips(
     video_id: int,
+    response: Response,
     gesture_class_id: int | None = None,
     gesture_type_id: int | None = None,
+    page: int = Query(0, ge=0),
+    limit: int | None = Query(None, ge=1, le=MAX_PAGE_SIZE),
     db: AsyncSession = Depends(get_db),
 ):
-    return await VideoCrud(db).read_clips(video_id, gesture_class_id, gesture_type_id)
+    """The video's clips in timeline order; with limit one page of them. X-Total-Count holds the
+    number of all matching clips."""
+    clips, total = await VideoCrud(db).read_clips(
+        video_id, gesture_class_id, gesture_type_id, page, limit
+    )
+    response.headers[TOTAL_COUNT_HEADER] = str(total)
+    return clips
 
 
 @router.post("/{video_id}/clips", response_model=ClipSchema)
