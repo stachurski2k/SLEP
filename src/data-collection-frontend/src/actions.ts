@@ -85,6 +85,27 @@ export type VideoClipPayload = {
   gesture_type_id: number
 }
 
+// Error with the API's own message ("detail"), when the response has one.
+export class ApiError extends Error {
+  readonly detail: string | null
+
+  constructor(status: number, detail: string | null) {
+    super(detail ?? `Request failed with status ${status}`)
+    this.detail = detail
+  }
+}
+
+async function throwApiError(response: Response): Promise<never> {
+  const body = await response.json().catch(() => null)
+  const detail = typeof body?.detail === 'string' ? body.detail : null
+  throw new ApiError(response.status, detail)
+}
+
+// API message for a toast, or the fallback when the API gave none (e.g. a 500).
+export function apiErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ApiError && error.detail ? error.detail : fallback
+}
+
 export async function requestJson<T>(
   path: string,
   options?: RequestInit,
@@ -92,7 +113,7 @@ export async function requestJson<T>(
   const response = await fetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    await throwApiError(response)
   }
 
   return response.json() as Promise<T>
@@ -105,7 +126,7 @@ async function request(
   const response = await fetch(`${API_BASE_URL}${path}`, options)
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    await throwApiError(response)
   }
 }
 
@@ -223,8 +244,20 @@ export function createDataset(payload: DatasetPayload) {
   })
 }
 
-export function deleteDataset(datasetId: number) {
-  return request(`/api/v1/datasets/${datasetId}`, {
+// Adds videos without a dataset to the dataset (moving videos between datasets is refused).
+export function assignVideosToDataset(datasetId: number, videoIds: number[]) {
+  return request(`/api/v1/datasets/${datasetId}/videos`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
+  })
+}
+
+// Without deleteVideos the dataset's videos stay, without a dataset.
+export function deleteDataset(datasetId: number, deleteVideos = false) {
+  return request(`/api/v1/datasets/${datasetId}?delete_videos=${deleteVideos}`, {
     method: 'DELETE',
     headers: {
       Accept: '*/*',
@@ -311,6 +344,27 @@ export function updateVideoClip(clipId: number, payload: VideoClipPayload) {
   })
 }
 
+// Deletes the video with its clips and motion data, and its files in storage.
+export function deleteVideo(videoId: number) {
+  return request(`/api/v1/videos/${videoId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: '*/*',
+    },
+  })
+}
+
+// Deletes several videos like deleteVideo; all or none.
+export function deleteVideos(videoIds: number[]) {
+  return request('/api/v1/videos/bulk-delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
+  })
+}
+
 export function deleteVideoClip(clipId: number) {
   return request(`/api/v1/videos/clips/${clipId}`, {
     method: 'DELETE',
@@ -337,7 +391,8 @@ export type ExportDatasetJobStatus = 'in_queue' | 'processing' | 'done' | 'error
 
 export type ExportDatasetJob = {
   id: number
-  original_dataset_id: number
+  // null once the dataset was deleted; finished exports stay
+  original_dataset_id: number | null
   dataset_name: string
   status: ExportDatasetJobStatus
   created_at: string

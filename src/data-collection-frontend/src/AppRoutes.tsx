@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import DatasetVideosPage from './pages/DatasetVideosPage'
 import DatasetsPage from './pages/DatasetsPage'
 import ExportsPage from './pages/ExportsPage'
+import UnassignedVideosPage from './pages/UnassignedVideosPage'
 import GestureClassesPage from './pages/GestureClassesPage'
 import GestureTypesPage from './pages/GestureTypesPage'
 import RecordVideoPage from './pages/RecordVideoPage'
@@ -22,6 +23,10 @@ export default function AppRoutes() {
         element={<GestureTypesPage />}
       />
       <Route path={routes.exports.slice(1)} element={<ExportsPage />} />
+      <Route
+        path={routes.unassignedVideos.slice(1)}
+        element={<UnassignedVideosPage />}
+      />
       <Route
         path={routes.datasetVideos.slice(1)}
         element={<DatasetVideosPage />}

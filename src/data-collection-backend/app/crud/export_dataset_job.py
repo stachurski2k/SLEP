@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from app.models.dataset import Dataset
+from app.models.exported_dataset import ExportedDataset
 from app.models.export_dataset_job import ExportDatasetJob, ExportDatasetJobStatusEnum
 from app.schemas.export_dataset_job import ExportDatasetJobListItemSchema, ExportDatasetJobSchema
 
@@ -31,11 +32,37 @@ class ExportDatasetJobCrud:
             return None
         return ExportDatasetJobSchema.model_validate(result)
 
+    async def count_unfinished_for_dataset(self, dataset_id: int) -> int:
+        """Exports of the dataset that are queued or being processed."""
+        return await self.db.scalar(
+            select(func.count())
+            .select_from(ExportDatasetJob)
+            .where(
+                ExportDatasetJob.original_dataset_id == dataset_id,
+                ExportDatasetJob.status.in_(
+                    [ExportDatasetJobStatusEnum.in_queue, ExportDatasetJobStatusEnum.processing]
+                ),
+            )
+        )
+
+    async def delete_failed_for_dataset(self, dataset_id: int) -> None:
+        await self.db.execute(
+            delete(ExportDatasetJob).where(
+                ExportDatasetJob.original_dataset_id == dataset_id,
+                ExportDatasetJob.status == ExportDatasetJobStatusEnum.error,
+            )
+        )
+
     async def read_list(self, page: int = 0, limit: int = 100) -> list[ExportDatasetJobListItemSchema]:
         """Newest first, with the name of the exported dataset."""
+        # A finished export outlives its dataset; its name then comes from the exported dataset's copy.
+        dataset_name = func.coalesce(
+            Dataset.name, ExportedDataset.original_dataset_name, "Deleted dataset"
+        )
         result = await self.db.execute(
-            select(ExportDatasetJob, Dataset.name)
-            .join(Dataset, Dataset.id == ExportDatasetJob.original_dataset_id)
+            select(ExportDatasetJob, dataset_name)
+            .outerjoin(Dataset, Dataset.id == ExportDatasetJob.original_dataset_id)
+            .outerjoin(ExportedDataset, ExportedDataset.id == ExportDatasetJob.exported_dataset_id)
             .order_by(ExportDatasetJob.created_at.desc(), ExportDatasetJob.id.desc())
             .offset(page * limit)
             .limit(limit)

@@ -7,6 +7,9 @@ from app.schemas.exported_dataset import ExportedDatasetSchema
 
 router = APIRouter(prefix="/exported-datasets", tags=["exported-datasets"])
 
+# Read-only: an export is deleted through its job (DELETE /export-dataset-jobs/{id}), which also
+# removes the zip and keeps the job list consistent.
+
 
 @router.get("/", response_model=list[ExportedDatasetSchema])
 async def list_exported_datasets(page: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
@@ -19,10 +22,3 @@ async def get_exported_dataset(exported_dataset_id: int, db: AsyncSession = Depe
     if not result:
         raise HTTPException(status_code=404, detail="Exported dataset not found")
     return result
-
-
-@router.delete("/{exported_dataset_id}", status_code=204)
-async def delete_exported_dataset(exported_dataset_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await ExportedDatasetCrud(db).delete(exported_dataset_id)
-    if not deleted:
-        raise HTTPException(status_code=404, detail="Exported dataset not found")

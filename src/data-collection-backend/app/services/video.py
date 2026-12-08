@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import secrets
 
@@ -13,12 +14,46 @@ from app.services.s3 import S3Service
 from app.services.task_queue import commit_and_enqueue
 from app.workers.tasks import process_video
 
+logger = logging.getLogger(__name__)
+
+
+class VideosNotFoundError(Exception):
+    pass
+
 
 class VideoService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.import_crud = ImportVideoJobCrud(db)
         self.video_crud = VideoCrud(db)
+
+    async def delete_video(self, video_id: int, s3: S3Service) -> bool:
+        """Delete the video with its clips and landmarks, then its files in S3."""
+        keys = await self.video_crud.delete(video_id)
+        if keys is None:
+            return False
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
+        return True
+
+    async def delete_videos(self, video_ids: list[int], s3: S3Service) -> None:
+        """Delete several videos at once, all or none (any missing id deletes nothing)."""
+        video_ids = list(dict.fromkeys(video_ids))
+        videos = await self.video_crud.lock_many(video_ids)
+        missing = sorted(set(video_ids) - {video.id for video in videos})
+        if missing:
+            raise VideosNotFoundError(f"Videos not found: {missing}")
+        keys: list[str] = []
+        for video_id in video_ids:
+            keys += await self.video_crud.delete(video_id) or []
+        # Checked once all records are gone, so a file shared by two deleted videos is removed too.
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
+
+    async def delete_landmark(self, landmark_id: int, s3: S3Service) -> bool:
+        keys = await self.video_crud.delete_landmark(landmark_id)
+        if keys is None:
+            return False
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
+        return True
 
     async def create_video_import_job(
         self,
@@ -62,6 +97,19 @@ class VideoService:
         s3_key = build_upload_key(dataset_id, filename)
         await asyncio.to_thread(s3.upload_bytes, data, s3_key, content_type)
         return await self.create_video_import_job(name, s3_key, description, dataset_id, **clip_fields)
+
+
+async def commit_and_delete_files(db: AsyncSession, keys: list[str], s3: S3Service) -> None:
+    """Commit, then remove the files from S3.
+
+    Files go last: if this fails we only leave orphaned files, never a record without a file.
+    """
+    await db.commit()
+    for key in keys:
+        try:
+            s3.delete(key)
+        except Exception as exc:
+            logger.warning(f"Could not delete file {key}: {exc}")
 
 
 def build_upload_key(dataset_id: int | None, filename: str) -> str:

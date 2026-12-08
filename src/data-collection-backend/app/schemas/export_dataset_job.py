@@ -7,7 +7,7 @@ from app.models.export_dataset_job import ExportDatasetJobStatusEnum
 
 class ExportDatasetJobSchema(BaseModel):
     id: int
-    original_dataset_id: int
+    original_dataset_id: int | None
     status: ExportDatasetJobStatusEnum
     created_at: datetime
     updated_at: datetime

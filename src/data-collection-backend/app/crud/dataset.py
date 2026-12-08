@@ -40,6 +40,17 @@ class DatasetCrud:
         await self.db.refresh(dataset)
         return DatasetSchema.model_validate(dataset)
 
+    async def lock(self, dataset_id: int) -> Dataset | None:
+        """Read the dataset and lock its row until commit.
+
+        Creating an export of this dataset waits for the lock (its foreign key needs the row), so
+        nobody can start an export while the dataset is being deleted.
+        """
+        result = await self.db.execute(
+            select(Dataset).where(Dataset.id == dataset_id).with_for_update()
+        )
+        return result.scalar_one_or_none()
+
     async def delete(self, dataset_id: int) -> bool:
         dataset = await self.db.get(Dataset, dataset_id)
         if not dataset:

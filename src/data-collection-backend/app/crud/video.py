@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.models.video import Video
@@ -62,9 +62,12 @@ class VideoCrud:
         page: int = 0,
         limit: int = 100,
         dataset_id: int | None = None,
+        unassigned: bool = False,
     ) -> list[VideoSummarySchema]:
         query = select(Video)
-        if dataset_id is not None:
+        if unassigned:
+            query = query.where(Video.dataset_id.is_(None))
+        elif dataset_id is not None:
             query = query.where(Video.dataset_id == dataset_id)
         query = query.order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
@@ -91,13 +94,36 @@ class VideoCrud:
         await self.db.refresh(video)
         return VideoSummarySchema.model_validate(video)
 
-    async def delete(self, video_id: int) -> bool:
+    async def delete(self, video_id: int) -> list[str] | None:
+        """Delete the video with its clips and landmarks.
+
+        Returns the S3 keys of its files (for the caller to remove after commit, see unused_files),
+        or None when there is no such video.
+        """
         video = await self.db.get(Video, video_id)
         if not video:
-            return False
+            return None
+        landmarks = (
+            await self.db.execute(select(Landmark).where(Landmark.video_id == video_id))
+        ).scalars().all()
+        keys = [video.filepath]
+        for landmark in landmarks:
+            keys += [landmark.filepath, landmark.landmark_on_video_preview_path]
+
         await self.db.delete(video)
         await self.db.flush()
-        return True
+        return [key for key in dict.fromkeys(keys) if key]
+
+    async def lock_many(self, video_ids: list[int]) -> list[Video]:
+        """Read the videos and lock their rows until commit."""
+        result = await self.db.execute(
+            select(Video).where(Video.id.in_(video_ids)).order_by(Video.id).with_for_update()
+        )
+        return list(result.scalars().all())
+
+    async def read_ids_in_dataset(self, dataset_id: int) -> list[int]:
+        result = await self.db.execute(select(Video.id).where(Video.dataset_id == dataset_id))
+        return list(result.scalars().all())
 
     # ------------------------------------------------------------------
     # Clips (managed through video as aggregate root)
@@ -231,10 +257,28 @@ class VideoCrud:
         await self.db.refresh(landmark)
         return LandmarkSchema.model_validate(landmark)
 
-    async def delete_landmark(self, landmark_id: int) -> bool:
+    async def delete_landmark(self, landmark_id: int) -> list[str] | None:
+        """Delete the landmark; returns its S3 keys like delete(), or None when not found."""
         landmark = await self.db.get(Landmark, landmark_id)
         if not landmark:
-            return False
+            return None
+        keys = [landmark.filepath, landmark.landmark_on_video_preview_path]
         await self.db.delete(landmark)
         await self.db.flush()
-        return True
+        return [key for key in dict.fromkeys(keys) if key]
+
+    async def unused_files(self, keys: list[str]) -> list[str]:
+        """The keys no remaining record uses; call after deleting, before removing files from S3."""
+        return [key for key in dict.fromkeys(keys) if not await self._is_file_used(key)]
+
+    async def _is_file_used(self, key: str) -> bool:
+        """An S3 file can be shared (e.g. two videos imported from the same key), so keep it while referenced."""
+        count = await self.db.scalar(
+            select(func.count()).select_from(Video).where(Video.filepath == key)
+        )
+        count += await self.db.scalar(
+            select(func.count())
+            .select_from(Landmark)
+            .where((Landmark.filepath == key) | (Landmark.landmark_on_video_preview_path == key))
+        )
+        return count > 0

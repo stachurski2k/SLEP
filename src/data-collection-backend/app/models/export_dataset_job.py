@@ -20,7 +20,9 @@ class ExportDatasetJob(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # properties
-    original_dataset_id: Mapped[int] = mapped_column(ForeignKey("datasets.id", ondelete="CASCADE"))
+    # NULL once the dataset is deleted: finished exports outlive their dataset
+    # (the exported dataset keeps a copy of its name and description).
+    original_dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="SET NULL"))
 
     # processing properties
     status: Mapped[ExportDatasetJobStatusEnum] = mapped_column(Enum(ExportDatasetJobStatusEnum))

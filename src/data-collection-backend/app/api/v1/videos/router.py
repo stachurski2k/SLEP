@@ -5,14 +5,17 @@ from app.api.v1.videos.schemas import (
     ClipRequest,
     LandmarkCreateRequest,
     LandmarkUpdateRequest,
+    VideoBulkDeleteRequest,
     VideoCreateRequest,
     VideoUpdateRequest,
 )
 from app.crud.video import VideoCrud
-from app.dependencies import get_db
+from app.dependencies import get_db, get_s3
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
+from app.services.s3 import S3Service
+from app.services.video import VideoService, VideosNotFoundError
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -25,9 +28,13 @@ async def list_videos(
     page: int = 0,
     limit: int = 100,
     dataset_id: int | None = None,
+    unassigned: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    return await VideoCrud(db).read_list(page, limit, dataset_id)
+    """With unassigned=true only videos without a dataset (e.g. left by a deleted dataset)."""
+    if unassigned and dataset_id is not None:
+        raise HTTPException(status_code=400, detail="Use either dataset_id or unassigned")
+    return await VideoCrud(db).read_list(page, limit, dataset_id, unassigned)
 
 
 @router.get("/{video_id}", response_model=VideoSchema)
@@ -46,9 +53,24 @@ async def update_video(video_id: int, body: VideoUpdateRequest, db: AsyncSession
     return result
 
 
+@router.post("/bulk-delete", status_code=204)
+async def delete_videos(
+    body: VideoBulkDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+    s3: S3Service = Depends(get_s3),
+):
+    """Delete several videos with their clips, landmarks and files; all or none."""
+    try:
+        await VideoService(db).delete_videos(body.video_ids, s3)
+    except VideosNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @router.delete("/{video_id}", status_code=204)
-async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await VideoCrud(db).delete(video_id)
+async def delete_video(
+    video_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    deleted = await VideoService(db).delete_video(video_id, s3)
     if not deleted:
         raise HTTPException(status_code=404, detail="Video not found")
 
@@ -130,7 +152,9 @@ async def update_landmark(landmark_id: int, body: LandmarkUpdateRequest, db: Asy
 
 
 @router.delete("/landmarks/{landmark_id}", status_code=204)
-async def delete_landmark(landmark_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await VideoCrud(db).delete_landmark(landmark_id)
+async def delete_landmark(
+    landmark_id: int, db: AsyncSession = Depends(get_db), s3: S3Service = Depends(get_s3)
+):
+    deleted = await VideoService(db).delete_landmark(landmark_id, s3)
     if not deleted:
         raise HTTPException(status_code=404, detail="Landmark not found")

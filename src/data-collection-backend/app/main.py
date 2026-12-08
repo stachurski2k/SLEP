@@ -1,7 +1,12 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from app.core.logging import setup_logging
+from app.db.migrations import upgrade_database
 from app.services.task_queue import TaskQueueError
 from app.api.v1.videos import router as videos_router
 from app.api.v1.s3 import router as s3_router
@@ -12,7 +17,15 @@ from app.api.v1.import_video_jobs import router as import_video_jobs_router
 from app.api.v1.gesture_classes import router as gesture_classes_router
 from app.api.v1.gesture_types import router as gesture_types_router
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Missing migrations are applied before the API accepts requests; an error stops the startup.
+    await asyncio.to_thread(upgrade_database)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Backend API",
     description="API for fullstack template",
     version="1.0.0",
@@ -39,6 +52,15 @@ app.add_middleware(
 async def task_queue_error_handler(request: Request, exc: TaskQueueError):
     # The job is saved with status "error"; the queue (Redis) is unavailable.
     return JSONResponse(status_code=503, content={"detail": "Task queue is unavailable, try again later"})
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_handler(request: Request, exc: IntegrityError):
+    # A database constraint was violated (e.g. a record is still referenced); the session was rolled back.
+    return JSONResponse(
+        status_code=409,
+        content={"detail": "The operation conflicts with related records in the database"},
+    )
 
 
 app.include_router(videos_router, prefix="/api/v1")
