@@ -183,6 +183,20 @@ export function getVideos({
   return requestJson<Video[]>(`/api/v1/videos/?${params.toString()}`)
 }
 
+export type ImportVideoJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
+
+export type ImportVideoJob = {
+  id: number
+  status: ImportVideoJobStatus
+  created_at: string
+  updated_at: string
+  video_name: string
+  video_filepath: string
+  dataset_id: number | null
+  error_message: string | null
+  video_id: number | null
+}
+
 export function createImportVideoJob(payload: ImportVideoJobPayload) {
   return requestJson<unknown>('/api/v1/import-video-jobs/', {
     method: 'POST',

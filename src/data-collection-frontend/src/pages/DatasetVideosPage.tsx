@@ -14,6 +14,7 @@ import {
 } from '../actions'
 import type { ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
 import TrashIcon from '../components/icons/TrashIcon'
 import ImportVideoDialog from '../components/ImportVideoDialog'
@@ -125,6 +126,11 @@ export default function DatasetVideosPage() {
     const listedIds = new Set<Key>(videos.map((video) => video.id))
     setCheckedVideoIds((currentIds) => currentIds.filter((id) => listedIds.has(id)))
   }, [])
+
+  const refreshVideos = useCallback(
+    () => setTableRefreshKey((currentValue) => currentValue + 1),
+    [],
+  )
 
   if (!Number.isInteger(parsedDatasetId)) {
     toast.error('Invalid dataset ID')
@@ -361,6 +367,13 @@ export default function DatasetVideosPage() {
           >
             Record Video
           </button>
+        </div>
+        <div className={panelClass}>
+          <ImportJobsTable
+            datasetId={parsedDatasetId}
+            refreshKey={tableRefreshKey}
+            onImportFinished={refreshVideos}
+          />
         </div>
       </section>
 

@@ -87,8 +87,14 @@ async def upload_import_video_job(
 
 
 @router.get("/", response_model=list[ImportVideoJobSchema])
-async def list_import_video_jobs(page: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
-    return await ImportVideoJobCrud(db).read_list(page, limit)
+async def list_import_video_jobs(
+    page: int = 0,
+    limit: int = 100,
+    dataset_id: int | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Newest first; with dataset_id only the imports into that dataset."""
+    return await ImportVideoJobCrud(db).read_list(page, limit, dataset_id)
 
 
 @router.get("/{job_id}", response_model=ImportVideoJobSchema)
