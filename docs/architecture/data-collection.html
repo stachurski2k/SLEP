@@ -264,7 +264,7 @@ const DATA = {
       ] }
   ],
   "fixed": [
-    { "pr": "fix/entity-deletes", "text": "Usunięcie wideo z klipami albo klasy lub typu użytego w klipach kończyło się błędem 500. Teraz wideo usuwa się razem z klipami i plikami, a klasa lub typ razem ze swoimi klipami.", "src": "app/models/video.py:22-29; app/models/gesture_class.py:12-17" }
+    { "pr": "#66", "text": "Usunięcie wideo z klipami albo klasy lub typu użytego w klipach kończyło się błędem 500. Teraz wideo usuwa się razem z klipami i plikami, a klasa lub typ razem ze swoimi klipami.", "src": "app/models/video.py:22-29; app/models/gesture_class.py:12-17" }
   ],
   "risks": [
     { "sev": "wysoka", "text": "Edytor liczy klatki przy stałych 30 fps, a dane o ruchu mają rzeczywiste klatki wideo. Klipy w wideo o innej liczbie klatek na sekundę są w eksporcie przesunięte i źle przycięte.", "conf": "wniosek", "src": "components/VideoEditor.hook.tsx:12,132; app/workers/tasks.py:298-315" },
