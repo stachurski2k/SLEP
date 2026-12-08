@@ -54,8 +54,8 @@ def worker(monkeypatch, tmp_path):
                 raise state.extraction_errors.pop(0)
             return np.zeros((10, 3))
 
-        def read_fps(self, path):
-            return 30.0
+        def read_timing(self, path):
+            return 30.0, 0.33
 
     class FakeImportJobCrud:
         def __init__(self, session):

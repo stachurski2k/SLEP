@@ -15,6 +15,13 @@ export type Video = {
   id: number
   name: string
   filepath: string
+  // Real frame rate: landmark row i belongs to i / fps seconds of the video; 0 when unknown.
+  fps: number
+}
+
+export type VideoLandmarks = {
+  id: number
+  filepath: string
 }
 
 export type ImportVideoJobPayload = {
@@ -214,6 +221,22 @@ export function getDownloadUrl(payload: DownloadUrlPayload) {
     },
     body: JSON.stringify(payload),
   })
+}
+
+export function getVideoLandmarks(videoId: number) {
+  return requestJson<VideoLandmarks[]>(`/api/v1/videos/${videoId}/landmarks`)
+}
+
+// Downloads the .npy file of landmarks straight from S3 through a presigned URL.
+export async function downloadLandmarksFile(s3Key: string) {
+  const { url } = await getDownloadUrl({ s3_key: s3Key })
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`Unable to download landmarks (${response.status})`)
+  }
+
+  return response.arrayBuffer()
 }
 
 export async function uploadFileToSignedUrl(

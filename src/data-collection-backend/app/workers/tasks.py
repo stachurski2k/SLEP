@@ -145,6 +145,28 @@ def seconds_to_frame_range(
     return start_frame, end_frame
 
 
+# Containers of browser recordings (webm) report their 1 ms timebase (1000) or 0 as the frame rate.
+MAX_PLAUSIBLE_FPS = 240
+
+
+def choose_fps(
+    frame_count: int,
+    container_fps: float,
+    container_duration: float,
+    client_duration: float | None,
+) -> float:
+    """Frame rate that maps frame i of the landmarks to i / fps seconds of the video.
+
+    The container frame rate when it is plausible; otherwise (browser recordings) the decoded
+    frames spread over the container duration, which the browser player also uses, or else over
+    the duration the client measured. 0 when unknown.
+    """
+    if 0 < container_fps <= MAX_PLAUSIBLE_FPS:
+        return container_fps
+    duration = container_duration or client_duration
+    return frame_count / duration if duration else 0.0
+
+
 @celery_app.task(bind=True, max_retries=3)
 def process_video(self, job_id: int):
     local_path = None
@@ -184,14 +206,9 @@ def process_video(self, job_id: int):
         frame_count = len(landmarks_array)
         if frame_count == 0:
             raise PermanentTaskError("Video contains no frames")
-        if video_job.duration_seconds:
-            # Browser recordings (webm) often carry no reliable fps/duration metadata,
-            # so trust the duration measured by the client.
-            total_length_seconds = video_job.duration_seconds
-            fps = frame_count / total_length_seconds
-        else:
-            fps = landmark_service.read_fps(local_path)
-            total_length_seconds = frame_count / fps if fps > 0 else 0.0
+        container_fps, container_duration = landmark_service.read_timing(local_path)
+        fps = choose_fps(frame_count, container_fps, container_duration, video_job.duration_seconds)
+        total_length_seconds = frame_count / fps if fps > 0 else 0.0
         logger.info(f"Video {job_id}: {frame_count} frames, {fps:.2f} fps, {total_length_seconds:.2f} s")
 
         # 3. Save as .npy
@@ -219,7 +236,7 @@ def process_video(self, job_id: int):
                         video_job.video_name,
                         video_job.video_filepath,
                         video_job.video_description,
-                        round(fps),
+                        fps,
                         total_length_seconds,
                         video_job.dataset_id
                     )

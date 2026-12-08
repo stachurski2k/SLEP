@@ -23,7 +23,7 @@ class VideoCrud:
         name: str,
         filepath: str,
         description: str = "",
-        fps: int = 0,
+        fps: float = 0,
         total_length_seconds: float = 0,
         dataset_id: int | None = None,
     ) -> VideoSummarySchema:
@@ -78,7 +78,7 @@ class VideoCrud:
         video_id: int,
         name: str,
         description: str,
-        fps: int,
+        fps: float,
         total_length_seconds: float,
         dataset_id: int | None = None,
     ) -> VideoSummarySchema | None:
