@@ -5,6 +5,7 @@ from app.api.v1.videos.schemas import (
     ClipRequest,
     LandmarkCreateRequest,
     LandmarkUpdateRequest,
+    RecomputeLandmarksRequest,
     VideoBulkDeleteRequest,
     VideoCreateRequest,
     VideoUpdateRequest,
@@ -13,9 +14,10 @@ from app.crud.video import VideoCrud
 from app.dependencies import get_db, get_s3
 from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
+from app.schemas.landmark_job import LandmarkJobSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.services.s3 import S3Service
-from app.services.video import VideoService, VideosNotFoundError
+from app.services.video import LandmarksBusyError, VideoService, VideosNotFoundError
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -64,6 +66,20 @@ async def delete_videos(
         await VideoService(db).delete_videos(body.video_ids, s3)
     except VideosNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/recompute-landmarks", response_model=list[LandmarkJobSchema], status_code=202)
+async def recompute_landmarks(body: RecomputeLandmarksRequest, db: AsyncSession = Depends(get_db)):
+    """Queue the landmarks of the videos to be computed again; all or none.
+
+    404 when a video does not exist, 409 when one is already queued or being recomputed.
+    """
+    try:
+        return await VideoService(db).recompute_landmarks(body.video_ids)
+    except VideosNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except LandmarksBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.delete("/{video_id}", status_code=204)

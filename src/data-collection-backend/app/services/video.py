@@ -6,19 +6,26 @@ import secrets
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.import_video_job import ImportVideoJobCrud
+from app.crud.landmark_job import LandmarkJobCrud
 from app.crud.video import VideoCrud
 from app.models.import_video_job import ImportVideoJobStatusEnum
+from app.models.landmark_job import LandmarkJobStatusEnum
 from app.schemas.import_video_job import ImportVideoJobSchema
+from app.schemas.landmark_job import LandmarkJobSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.services.s3 import S3Service
-from app.services.task_queue import commit_and_enqueue
-from app.workers.tasks import process_video
+from app.services.task_queue import commit_and_enqueue, commit_and_enqueue_many
+from app.workers.tasks import process_video, recompute_landmarks
 
 logger = logging.getLogger(__name__)
 
 
 class VideosNotFoundError(Exception):
     pass
+
+
+class LandmarksBusyError(Exception):
+    """Some of the videos already have a landmark recomputation queued or running."""
 
 
 class VideoService:
@@ -47,6 +54,35 @@ class VideoService:
             keys += await self.video_crud.delete(video_id) or []
         # Checked once all records are gone, so a file shared by two deleted videos is removed too.
         await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
+
+    async def recompute_landmarks(self, video_ids: list[int]) -> list[LandmarkJobSchema]:
+        """Queue a landmark recomputation for each video; all or none.
+
+        Rejected when a video is missing or already being recomputed. The video rows stay locked
+        until commit, so two requests for the same video cannot both pass the check (the partial
+        unique index on active jobs backs this up).
+        """
+        video_ids = list(dict.fromkeys(video_ids))
+        videos = await self.video_crud.lock_many(video_ids)
+        missing = sorted(set(video_ids) - {video.id for video in videos})
+        if missing:
+            raise VideosNotFoundError(f"Videos not found: {missing}")
+        job_crud = LandmarkJobCrud(self.db)
+        busy = set(await job_crud.read_active_video_ids(video_ids))
+        if busy:
+            names = ", ".join(video.name for video in videos if video.id in busy)
+            raise LandmarksBusyError(f"Landmarks are already being recomputed for: {names}")
+
+        jobs = await job_crud.create_many(video_ids)
+        await commit_and_enqueue_many(
+            self.db,
+            recompute_landmarks,
+            [job.id for job in jobs],
+            lambda job_id, message: job_crud.update_status(
+                job_id, LandmarkJobStatusEnum.error, error_message=message
+            ),
+        )
+        return jobs
 
     async def delete_landmark(self, landmark_id: int, s3: S3Service) -> bool:
         keys = await self.video_crud.delete_landmark(landmark_id)

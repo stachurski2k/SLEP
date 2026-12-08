@@ -53,8 +53,10 @@ export default function EditorPage() {
         return null
       }
 
-      if (currentVideo && nextVideos.some((video) => video.id === currentVideo.id)) {
-        return currentVideo
+      // The fresh row: its frame rate and landmark status change with a recomputation.
+      const currentRow = nextVideos.find((video) => video.id === currentVideo?.id)
+      if (currentRow) {
+        return currentRow
       }
 
       return nextVideos[0]

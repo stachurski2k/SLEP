@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { LandmarkLayerId } from '../landmarks'
+import { isLandmarkJobActive } from '../actions'
 import type { Video } from '../actions'
 import type { VideoClip } from '../actions'
 import {
@@ -99,6 +100,10 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     zoom,
   } = useVideoEditor(video)
   const videoId = video?.id ?? null
+  const landmarksJob = video?.landmarks_job ?? null
+  const isRecomputingLandmarks = isLandmarkJobActive(landmarksJob)
+  // The id of the last finished recomputation: a new one means a new landmarks file.
+  const landmarksVersion = landmarksJob?.status === 'done' ? landmarksJob.id : 0
   const activeClips = useMemo(
     () => (clipState.videoId === videoId ? clipState.clips : []),
     [clipState.clips, clipState.videoId, videoId],
@@ -168,6 +173,7 @@ export default function VideoEditor({ video }: VideoEditorProps) {
               {video ? (
                 <LandmarkOverlay
                   videoId={video.id}
+                  landmarksVersion={landmarksVersion}
                   fps={fps}
                   layers={landmarkLayers}
                   videoRef={videoRef}
@@ -280,7 +286,11 @@ export default function VideoEditor({ video }: VideoEditorProps) {
               aria-label="Landmark layers"
             >
               <span className="text-xs tracking-[0.12em] text-[#738099] uppercase">
-                {asset ? LANDMARK_STATUS_LABELS[landmarkStatus] : 'Landmarks'}
+                {!asset
+                  ? 'Landmarks'
+                  : isRecomputingLandmarks
+                    ? 'Recomputing landmarks'
+                    : LANDMARK_STATUS_LABELS[landmarkStatus]}
               </span>
               {LANDMARK_LAYER_TOGGLES.map((layer) => {
                 const isActive = landmarkLayers.includes(layer.id)

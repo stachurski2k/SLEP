@@ -17,6 +17,23 @@ export type Video = {
   filepath: string
   // Real frame rate: landmark row i belongs to i / fps seconds of the video; 0 when unknown.
   fps: number
+  // Latest landmark recomputation; null when the landmarks were never recomputed.
+  landmarks_job: LandmarkJob | null
+}
+
+export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
+
+export type LandmarkJob = {
+  id: number
+  video_id: number
+  status: LandmarkJobStatus
+  error_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export function isLandmarkJobActive(job: LandmarkJob | null) {
+  return job?.status === 'in_queue' || job?.status === 'processing'
 }
 
 export type VideoLandmarks = {
@@ -220,6 +237,17 @@ export function getDownloadUrl(payload: DownloadUrlPayload) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
+  })
+}
+
+// All or none: 409 when one of the videos is already being recomputed.
+export function recomputeLandmarks(videoIds: number[]) {
+  return requestJson<LandmarkJob[]>('/api/v1/videos/recompute-landmarks', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
   })
 }
 

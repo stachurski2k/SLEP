@@ -12,6 +12,8 @@ import type { ContentRect, LandmarkFrames, LandmarkLayerId } from '../landmarks'
 
 type LandmarkOverlayProps = {
   videoId: number
+  // Changes when a recomputation replaced the landmarks file, which is then loaded again.
+  landmarksVersion: number
   fps: number
   layers: LandmarkLayerId[]
   videoRef: RefObject<HTMLVideoElement | null>
@@ -39,6 +41,7 @@ function getContentRect(video: HTMLVideoElement, pixelRatio: number): ContentRec
 // Draws the landmarks of the frame the video shows on a canvas laid over the video element.
 export default function LandmarkOverlay({
   videoId,
+  landmarksVersion,
   fps,
   layers,
   videoRef,
@@ -83,7 +86,7 @@ export default function LandmarkOverlay({
     return () => {
       isCancelled = true
     }
-  }, [videoId])
+  }, [videoId, landmarksVersion])
 
   useEffect(() => {
     const video = videoRef.current

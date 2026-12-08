@@ -1,0 +1,221 @@
+"""Recomputing the landmarks of existing videos against a real Postgres (see test_entity_deletes)."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.services import video as video_service
+from app.workers import tasks
+from tests.test_entity_deletes import DATABASE_URL, client, count, db_required, seed, sync_db  # noqa: F401
+
+
+@pytest.fixture
+def queued(monkeypatch):
+    """Job ids handed to Celery by the endpoint (no broker in the tests)."""
+    job_ids = []
+    monkeypatch.setattr(
+        video_service,
+        "recompute_landmarks",
+        SimpleNamespace(name="recompute_landmarks", delay=job_ids.append),
+    )
+    return job_ids
+
+
+def seed_videos(engine, count_=2):
+    for index in range(count_):
+        with engine.begin() as conn:
+            conn.execute(
+                text("INSERT INTO videos (name, filepath) VALUES (:name, :path)"),
+                {"name": f"v{index + 1}", "path": f"videos/v{index + 1}.mp4"},
+            )
+
+
+def insert_job(engine, video_id, status):
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO landmark_jobs (video_id, status, created_at, updated_at) "
+                 "VALUES (:v, :s, now(), now())"),
+            {"v": video_id, "s": status},
+        )
+
+
+@db_required
+def test_recompute_queues_a_job_per_video_and_lists_its_status(sync_db, client, queued):
+    http, _ = client
+    seed_videos(sync_db)
+
+    response = http.post("/api/v1/videos/recompute-landmarks", json={"video_ids": [1, 2, 2]})
+
+    assert response.status_code == 202
+    jobs = response.json()
+    assert [job["video_id"] for job in jobs] == [1, 2]
+    assert queued == [job["id"] for job in jobs]
+    videos = http.get("/api/v1/videos/").json()
+    assert [video["landmarks_job"]["status"] for video in videos] == ["in_queue", "in_queue"]
+    assert http.get("/api/v1/videos/1").json()["landmarks_job"]["status"] == "in_queue"
+
+
+@db_required
+@pytest.mark.parametrize("status", ["in_queue", "processing"])
+def test_recompute_of_a_video_already_recomputing_is_rejected(sync_db, client, queued, status):
+    http, _ = client
+    seed_videos(sync_db)
+    insert_job(sync_db, 2, status)
+
+    response = http.post("/api/v1/videos/recompute-landmarks", json={"video_ids": [1, 2]})
+
+    assert response.status_code == 409
+    assert "v2" in response.json()["detail"]
+    # All or none: video 1 was not queued either.
+    assert count(sync_db, "landmark_jobs") == 1
+    assert queued == []
+
+
+@db_required
+@pytest.mark.parametrize("status", ["done", "error"])
+def test_recompute_again_after_the_last_one_finished(sync_db, client, queued, status):
+    http, _ = client
+    seed_videos(sync_db, 1)
+    insert_job(sync_db, 1, status)
+
+    response = http.post("/api/v1/videos/recompute-landmarks", json={"video_ids": [1]})
+
+    assert response.status_code == 202
+    assert http.get("/api/v1/videos/1").json()["landmarks_job"]["status"] == "in_queue"
+
+
+@db_required
+def test_recompute_of_a_missing_video_queues_nothing(sync_db, client, queued):
+    http, _ = client
+    seed_videos(sync_db, 1)
+
+    response = http.post("/api/v1/videos/recompute-landmarks", json={"video_ids": [1, 99]})
+
+    assert response.status_code == 404
+    assert count(sync_db, "landmark_jobs") == 0
+    assert queued == []
+
+
+@db_required
+def test_database_allows_one_active_job_per_video(sync_db):
+    seed_videos(sync_db, 1)
+    insert_job(sync_db, 1, "in_queue")
+    insert_job(sync_db, 1, "error")
+
+    with pytest.raises(IntegrityError):
+        insert_job(sync_db, 1, "processing")
+
+
+@db_required
+def test_deleting_a_video_deletes_its_jobs(sync_db, client):
+    http, _ = client
+    seed_videos(sync_db, 1)
+    insert_job(sync_db, 1, "processing")
+
+    assert http.delete("/api/v1/videos/1").status_code == 204
+    assert count(sync_db, "landmark_jobs") == 0
+
+
+# --- the Celery task, run eagerly with a fake S3 and MediaPipe -------------------------------
+
+
+@pytest.fixture
+def worker(monkeypatch, tmp_path, sync_db):
+    state = SimpleNamespace(uploaded=[], deleted=[], frames=62, timing=(0.0, 2.0), on_extract=None)
+
+    class FakeS3:
+        def download(self, key, path):
+            pass
+
+        def upload(self, path, key):
+            state.uploaded.append(key)
+
+        def delete(self, key):
+            state.deleted.append(key)
+
+    class FakeLandmarks:
+        def extract_from_video(self, path):
+            if state.on_extract:
+                state.on_extract()
+            return np.zeros((state.frames, 1659), dtype=np.float32)
+
+        def read_timing(self, path):
+            return state.timing
+
+    engine = create_async_engine(DATABASE_URL.replace("+psycopg2", "+asyncpg"), poolclass=NullPool)
+    monkeypatch.setattr(
+        tasks, "AsyncSessionLocal",
+        async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False),
+    )
+    monkeypatch.setattr(tasks, "S3Service", FakeS3)
+    monkeypatch.setattr(tasks, "LandmarkExtractionService", FakeLandmarks)
+    monkeypatch.setattr(tasks.config, "tmp_dir", str(tmp_path))
+    monkeypatch.setattr(tasks.secrets, "token_hex", lambda nbytes: "t")
+    yield state
+    tasks.run_async(engine.dispose())
+
+
+def read_one(engine, sql):
+    with engine.connect() as conn:
+        return conn.execute(text(sql)).one()
+
+
+@db_required
+def test_task_swaps_landmarks_and_moves_clips_to_the_new_rate(sync_db, worker):
+    # An old browser recording: read at 1000 fps with duplicated frames, a clip at 0.5 s .. 1.0 s.
+    video_id = seed(sync_db, clips=0)
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET fps = 1000, total_length_seconds = 2.0"))
+        conn.execute(text(
+            "INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, gesture_type_id) "
+            "VALUES (500, 999, :v, 1, 1)"), {"v": video_id})
+    insert_job(sync_db, video_id, "in_queue")
+
+    result = tasks.recompute_landmarks.apply(args=(1,))
+
+    assert result.successful()
+    assert read_one(sync_db, "SELECT fps, total_length_seconds FROM videos") == (31, 2.0)
+    assert read_one(sync_db, "SELECT filepath, landmark_on_video_preview_path FROM landmarks") == (
+        "a_t_landmarks.npy", None
+    )
+    assert read_one(sync_db, "SELECT start_frame_index, end_frame_index FROM clips") == (15, 30)
+    assert read_one(sync_db, "SELECT status FROM landmark_jobs") == ("done",)
+    assert worker.uploaded == ["a_t_landmarks.npy"]
+    assert worker.deleted == ["landmarks/a.npy", "previews/a.mp4"]
+
+
+@db_required
+def test_task_keeps_an_old_file_another_video_uses(sync_db, worker):
+    video_id = seed(sync_db, clips=0)
+    with sync_db.begin() as conn:
+        other = conn.execute(text(
+            "INSERT INTO videos (name, filepath) VALUES ('b', 'videos/a.mp4') RETURNING id")).scalar_one()
+        conn.execute(text("INSERT INTO landmarks (filepath, video_id) VALUES ('landmarks/a.npy', :v)"),
+                     {"v": other})
+    insert_job(sync_db, video_id, "in_queue")
+
+    tasks.recompute_landmarks.apply(args=(1,))
+
+    assert worker.deleted == ["previews/a.mp4"]
+
+
+@db_required
+def test_video_deleted_during_recompute_removes_the_new_file(sync_db, worker):
+    video_id = seed(sync_db, clips=0)
+    insert_job(sync_db, video_id, "in_queue")
+
+    def delete_video():
+        with sync_db.begin() as conn:
+            conn.execute(text("DELETE FROM videos"))
+
+    worker.on_extract = delete_video
+
+    result = tasks.recompute_landmarks.apply(args=(1,))
+
+    assert result.failed()
+    assert worker.deleted == ["a_t_landmarks.npy"]
+    assert count(sync_db, "landmark_jobs") == 0

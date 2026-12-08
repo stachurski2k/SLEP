@@ -14,6 +14,10 @@ class VideoBulkDeleteRequest(BaseModel):
     video_ids: list[int] = Field(min_length=1)
 
 
+class RecomputeLandmarksRequest(BaseModel):
+    video_ids: list[int] = Field(min_length=1)
+
+
 class VideoUpdateRequest(BaseModel):
     name: str
     description: str
