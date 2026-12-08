@@ -18,7 +18,7 @@ from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.models.landmark_job import LandmarkJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service
-from app.services.landmark_extraction import LandmarkExtractionService
+from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout
 from app.db.database import AsyncSessionLocal
 from app.crud.video import VideoCrud
 from app.core.config import config
@@ -506,8 +506,9 @@ def export_dataset_task(self, job_id: int):
                         if end >= len(landmarks_array):
                             end = len(landmarks_array) - 1
                         
-                        # Force in-memory array copy to release the memmap handle after slicing
-                        clip_landmarks = np.array(landmarks_array[start : end + 1])
+                        # Force in-memory array copy to release the memmap handle after slicing;
+                        # files from before the face mesh was dropped get the same columns.
+                        clip_landmarks = np.array(to_current_layout(landmarks_array[start : end + 1]))
                         class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
                         os.makedirs(class_dir, exist_ok=True)
                         clip_filepath = os.path.join(class_dir, f"{video.id}_{clip.id}.npy")

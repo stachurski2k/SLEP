@@ -1,6 +1,7 @@
 // Landmarks extracted by the import worker (MediaPipe Holistic), stored in S3 as a .npy file:
 // one float32 row per video frame, x, y, z per point, x and y normalized to the frame (0..1).
-// Row layout mirrors app/services/landmark_extraction.py in the backend.
+// Row layout mirrors app/services/landmark_extraction.py in the backend: pose and both hands
+// (225 values). Files from before the face mesh was dropped also hold the face (1659 values).
 
 export type LandmarkFrames = {
   frameCount: number
@@ -8,7 +9,7 @@ export type LandmarkFrames = {
   data: Float32Array
 }
 
-export type LandmarkLayerId = 'pose' | 'hands' | 'face'
+export type LandmarkLayerId = 'pose' | 'hands'
 
 type LandmarkPart = {
   offset: number
@@ -33,17 +34,29 @@ const POSE_CONNECTIONS = [
   [27, 29], [28, 30], [29, 31], [30, 32], [27, 31], [28, 32],
 ] as const
 
-// Offsets are in values (3 per point): pose 0, face 99, left hand 1533, right hand 1596.
-export const LANDMARK_LAYERS: Record<LandmarkLayerId, LandmarkPart[]> = {
-  pose: [{ offset: 0, pointCount: 33, connections: POSE_CONNECTIONS, color: '#e2e8f0' }],
-  face: [{ offset: 99, pointCount: 478, connections: [], color: '#94a3b8' }],
-  hands: [
-    { offset: 1533, pointCount: 21, connections: HAND_CONNECTIONS, color: '#3dd9b3' },
-    { offset: 1596, pointCount: 21, connections: HAND_CONNECTIONS, color: '#6b8cff' },
-  ],
+export const LANDMARK_LAYER_IDS: LandmarkLayerId[] = ['pose', 'hands']
+
+// Offsets of the left and right hand, in values (3 per point), by row size.
+const HAND_OFFSETS: Record<number, [number, number]> = {
+  225: [99, 162],
+  1659: [1533, 1596],
 }
 
-export const LANDMARK_ROW_SIZE = 1659
+export function isSupportedRowSize(rowSize: number) {
+  return rowSize in HAND_OFFSETS
+}
+
+function getLayerParts(layer: LandmarkLayerId, rowSize: number): LandmarkPart[] {
+  if (layer === 'pose') {
+    return [{ offset: 0, pointCount: 33, connections: POSE_CONNECTIONS, color: '#e2e8f0' }]
+  }
+
+  const [left, right] = HAND_OFFSETS[rowSize]
+  return [
+    { offset: left, pointCount: 21, connections: HAND_CONNECTIONS, color: '#3dd9b3' },
+    { offset: right, pointCount: 21, connections: HAND_CONNECTIONS, color: '#6b8cff' },
+  ]
+}
 
 // Frame shown at `seconds`: frame i covers [i / fps, (i + 1) / fps). The small tolerance keeps
 // a time stepped to exactly i / fps (float error) on frame i.
@@ -115,7 +128,7 @@ export function drawLandmarkFrame(
     rect.y + data[start + point * 3 + 1] * rect.height
 
   for (const layer of layers) {
-    for (const part of LANDMARK_LAYERS[layer]) {
+    for (const part of getLayerParts(layer, frames.rowSize)) {
       const start = row + part.offset
       if (!isDetected(data, start, part.pointCount)) {
         continue
@@ -133,8 +146,7 @@ export function drawLandmarkFrame(
       }
       context.stroke()
 
-      // Face has 478 points: small squares are much cheaper than arcs.
-      const size = (part.connections.length ? 4 : 1.5) * pixelRatio
+      const size = 4 * pixelRatio
       for (let point = 0; point < part.pointCount; point += 1) {
         context.fillRect(
           pointX(start, point) - size / 2,

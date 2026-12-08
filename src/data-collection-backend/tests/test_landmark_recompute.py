@@ -141,7 +141,7 @@ def worker(monkeypatch, tmp_path, sync_db):
         def extract_from_video(self, path):
             if state.on_extract:
                 state.on_extract()
-            return np.zeros((state.frames, 1659), dtype=np.float32)
+            return np.zeros((state.frames, 225), dtype=np.float32)
 
         def read_timing(self, path):
             return state.timing

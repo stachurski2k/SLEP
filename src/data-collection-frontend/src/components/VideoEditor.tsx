@@ -33,7 +33,6 @@ const readoutPillClass =
 const LANDMARK_LAYER_TOGGLES: { id: LandmarkLayerId; label: string }[] = [
   { id: 'pose', label: 'Pose' },
   { id: 'hands', label: 'Hands' },
-  { id: 'face', label: 'Face' },
 ]
 
 const LANDMARK_STATUS_LABELS: Record<LandmarkStatus, string> = {

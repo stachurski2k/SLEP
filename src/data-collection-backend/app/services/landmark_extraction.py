@@ -9,32 +9,46 @@ from mediapipe.tasks.python import vision
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Landmark counts per body component (MediaPipe Holistic)
+# Landmark counts per body component (MediaPipe Holistic). The face mesh is not stored.
 # ---------------------------------------------------------------------------
 NUM_POSE_LANDMARKS = 33
-NUM_FACE_LANDMARKS = 478
 NUM_HAND_LANDMARKS = 21  # per hand (left and right are stored separately)
 
 # ---------------------------------------------------------------------------
 # Per-frame row layout (all values are float32, order: x, y, z per landmark)
 #
 #   Columns 0   – 98   : POSE (33 landmarks × 3)
-#   Columns 99  – 1532 : FACE (478 landmarks × 3)
-#   Columns 1533– 1595 : LEFT HAND (21 landmarks × 3)
-#   Columns 1596– 1658 : RIGHT HAND (21 landmarks × 3)
+#   Columns 99  – 161  : LEFT HAND (21 landmarks × 3)
+#   Columns 162 – 224  : RIGHT HAND (21 landmarks × 3)
 #
-#   Total columns: 1659
+#   Total columns: 225
 # ---------------------------------------------------------------------------
 
 # Slice helpers for extracting individual components from a loaded .npy array
-POSE_SLICE       = slice(0,    99)    # landmarks[:, POSE_SLICE]       → (F, 99)
-FACE_SLICE       = slice(99,   1533)  # landmarks[:, FACE_SLICE]       → (F, 1434)
-LEFT_HAND_SLICE  = slice(1533, 1596)  # landmarks[:, LEFT_HAND_SLICE]  → (F, 63)
-RIGHT_HAND_SLICE = slice(1596, 1659)  # landmarks[:, RIGHT_HAND_SLICE] → (F, 63)
+POSE_SLICE       = slice(0,   99)   # landmarks[:, POSE_SLICE]       → (F, 99)
+LEFT_HAND_SLICE  = slice(99,  162)  # landmarks[:, LEFT_HAND_SLICE]  → (F, 63)
+RIGHT_HAND_SLICE = slice(162, 225)  # landmarks[:, RIGHT_HAND_SLICE] → (F, 63)
+
+LANDMARK_ROW_SIZE = (NUM_POSE_LANDMARKS + NUM_HAND_LANDMARKS * 2) * 3
+
+# Files extracted before the face mesh was dropped: pose 0–98, face 99–1532 (478 × 3), then the
+# hands 1533–1658. Read through to_current_layout until their landmarks are recomputed.
+LEGACY_LANDMARK_ROW_SIZE = 1659
+LEGACY_FACE_SLICE = slice(99, 1533)
+
+
+def to_current_layout(landmarks: np.ndarray) -> np.ndarray:
+    """The landmarks in the current row layout (drops the face columns of legacy files)."""
+    if landmarks.shape[1] == LANDMARK_ROW_SIZE:
+        return landmarks
+    if landmarks.shape[1] == LEGACY_LANDMARK_ROW_SIZE:
+        return np.concatenate(
+            [landmarks[:, :LEGACY_FACE_SLICE.start], landmarks[:, LEGACY_FACE_SLICE.stop:]], axis=1
+        )
+    raise ValueError(f"Unknown landmark row size {landmarks.shape[1]}")
+
 
 FFMPEG_PASSTHROUGH = ["-fps_mode", "passthrough"]
-
-LANDMARK_ROW_SIZE = (NUM_POSE_LANDMARKS + NUM_FACE_LANDMARKS + NUM_HAND_LANDMARKS * 2) * 3
 
 
 class LandmarkExtractionService:
@@ -87,12 +101,11 @@ class LandmarkExtractionService:
                 result = detector.detect(mp_frame)
 
                 pose_row       = self._extract_landmark_coords(result.pose_landmarks,       NUM_POSE_LANDMARKS)
-                face_row       = self._extract_landmark_coords(result.face_landmarks,       NUM_FACE_LANDMARKS)
                 left_hand_row  = self._extract_landmark_coords(result.left_hand_landmarks,  NUM_HAND_LANDMARKS)
                 right_hand_row = self._extract_landmark_coords(result.right_hand_landmarks, NUM_HAND_LANDMARKS)
 
-                # One row per frame, shape: (LANDMARK_ROW_SIZE,) = (1659,)
-                frame_row = np.concatenate([pose_row, face_row, left_hand_row, right_hand_row])
+                # One row per frame, shape: (LANDMARK_ROW_SIZE,) = (225,)
+                frame_row = np.concatenate([pose_row, left_hand_row, right_hand_row])
                 all_frames_data.append(frame_row)
 
                 if frame_idx % 50 == 0:

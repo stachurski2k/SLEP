@@ -3,9 +3,9 @@ import type { RefObject } from 'react'
 import { toast } from 'sonner'
 import { downloadLandmarksFile, getVideoLandmarks } from '../actions'
 import {
-  LANDMARK_ROW_SIZE,
   drawLandmarkFrame,
   frameIndexAt,
+  isSupportedRowSize,
   parseNpy,
 } from '../landmarks'
 import type { ContentRect, LandmarkFrames, LandmarkLayerId } from '../landmarks'
@@ -70,7 +70,7 @@ export default function LandmarkOverlay({
         if (isCancelled) {
           return
         }
-        if (nextFrames && nextFrames.rowSize !== LANDMARK_ROW_SIZE) {
+        if (nextFrames && !isSupportedRowSize(nextFrames.rowSize)) {
           throw new Error(`Unexpected landmarks row size ${nextFrames.rowSize}`)
         }
         setFrames(nextFrames)

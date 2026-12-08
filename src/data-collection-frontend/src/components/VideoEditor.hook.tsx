@@ -8,7 +8,7 @@ import {
   getGestureTypes,
 } from '../actions'
 import type { GestureClass, GestureType, Video } from '../actions'
-import { LANDMARK_LAYERS, frameIndexAt } from '../landmarks'
+import { LANDMARK_LAYER_IDS, frameIndexAt } from '../landmarks'
 import type { LandmarkLayerId } from '../landmarks'
 
 // Only for videos whose frame rate the import could not determine.
@@ -114,7 +114,9 @@ function readCachedLandmarkLayers(): LandmarkLayerId[] {
 
   return cached
     .split(',')
-    .filter((layer): layer is LandmarkLayerId => layer in LANDMARK_LAYERS)
+    .filter((layer): layer is LandmarkLayerId =>
+      LANDMARK_LAYER_IDS.includes(layer as LandmarkLayerId),
+    )
 }
 
 function formatFrameIndex(frameIndex: number | null) {
