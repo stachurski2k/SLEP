@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.import_video_job import ImportVideoJob, ImportVideoJobStatusEnum
 from app.schemas.import_video_job import ImportVideoJobSchema
@@ -75,6 +75,19 @@ class ImportVideoJobCrud:
         await self.db.flush()
         await self.db.refresh(job)
         return ImportVideoJobSchema.model_validate(job)
+
+    async def is_file_used_by_other_jobs(self, key: str, job_id: int) -> bool:
+        """Whether another import that has not failed reads this file (e.g. a duplicate submission)."""
+        count = await self.db.scalar(
+            select(func.count())
+            .select_from(ImportVideoJob)
+            .where(
+                ImportVideoJob.video_filepath == key,
+                ImportVideoJob.id != job_id,
+                ImportVideoJob.status != ImportVideoJobStatusEnum.error,
+            )
+        )
+        return count > 0
 
     async def delete(self, job_id: int) -> bool:
         job = await self.db.get(ImportVideoJob, job_id)

@@ -71,14 +71,21 @@ async def ensure_dataset_exists(session, dataset_id: int | None) -> None:
         raise PermanentTaskError(f"Dataset {dataset_id} was deleted")
 
 
-def remove_unused_upload(s3_service: S3Service, key: str) -> None:
-    """Roll back a file the task uploaded before its database changes failed.
+def remove_unused_upload(s3_service: S3Service, key: str, import_job_id: int | None = None) -> None:
+    """Remove a file of a failed import: the landmarks it uploaded or the source video.
 
-    The file is kept when a record uses it (e.g. an earlier import of the same video).
+    The file is kept when a record uses it (e.g. an earlier import of the same video) or, with
+    import_job_id, when another import that has not failed still needs it.
     """
     async def _unused():
         async with AsyncSessionLocal() as session:
-            return await VideoCrud(session).unused_files([key])
+            if not await VideoCrud(session).unused_files([key]):
+                return False
+            if import_job_id is not None:
+                return not await ImportVideoJobCrud(session).is_file_used_by_other_jobs(
+                    key, import_job_id
+                )
+            return True
 
     try:
         if run_async(_unused()):
@@ -97,6 +104,11 @@ def set_export_job_status(job_id: int, status: ExportDatasetJobStatusEnum, error
     run_async(_update())
 
 
+def is_final_attempt(task, exc: Exception) -> bool:
+    """Whether this failure ends the task: it cannot be fixed by a retry, or no retries are left."""
+    return is_permanent_error(exc) or task.request.retries >= task.max_retries
+
+
 def retry_or_fail(task, exc: Exception, set_status, in_queue_status, error_status):
     """Record the failure on the job, then retry the task or give up.
 
@@ -104,7 +116,7 @@ def retry_or_fail(task, exc: Exception, set_status, in_queue_status, error_statu
     permanent failures and the last attempt end with status `error`.
     """
     attempt = task.request.retries + 1
-    is_final = is_permanent_error(exc) or task.request.retries >= task.max_retries
+    is_final = is_final_attempt(task, exc)
     try:
         if is_final:
             set_status(error_status, str(exc))
@@ -137,6 +149,8 @@ def seconds_to_frame_range(
 def process_video(self, job_id: int):
     local_path = None
     local_npy_path = None
+    s3_service = None
+    video_job = None
 
     try:
         logger.info(f"Starting task for video {job_id}")
@@ -150,11 +164,16 @@ def process_video(self, job_id: int):
                 video_job = await crud.read(job_id)
                 if not video_job:
                     raise PermanentTaskError(f"Video job {job_id} not found")
-                # Checked before the expensive landmark extraction.
-                await ensure_dataset_exists(session, video_job.dataset_id)
                 return video_job
 
+        async def _check_dataset():
+            async with AsyncSessionLocal() as session:
+                await ensure_dataset_exists(session, video_job.dataset_id)
+
         video_job = run_async(_get_video_job())
+        # Checked before the expensive landmark extraction (once the job is known, so a failure
+        # still removes its uploaded file).
+        run_async(_check_dataset())
         set_import_job_status(job_id, ImportVideoJobStatusEnum.processing)
         local_path = f"{config.tmp_dir}/{os.path.basename(video_job.video_filepath)}"
         s3_service.download(video_job.video_filepath, local_path)
@@ -239,6 +258,9 @@ def process_video(self, job_id: int):
 
     except Exception as exc:
         logger.error(f"Error processing video {job_id}: {exc}")
+        if is_final_attempt(self, exc) and s3_service and video_job:
+            # No video will be created from this upload, so nothing would ever reference it.
+            remove_unused_upload(s3_service, video_job.video_filepath, import_job_id=job_id)
         retry_or_fail(
             self,
             exc,

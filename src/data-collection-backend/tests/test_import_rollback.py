@@ -1,4 +1,4 @@
-"""The import task checks that the target dataset still exists and rolls back its upload on failure."""
+"""The import task checks that the target dataset still exists and cleans up its files on failure."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,6 +8,7 @@ from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.workers import tasks
 
 NPY_KEY = "a_landmarks.npy"
+SOURCE_KEY = "videos/a.mp4"
 
 
 class FakeS3:
@@ -43,11 +44,14 @@ class FakeSession:
 def worker(monkeypatch, tmp_path):
     """Runs process_video with fakes; `dataset_exists` answers the dataset checks in order."""
     state = SimpleNamespace(
-        s3=FakeS3(), statuses=[], dataset_exists=[], used_keys=set(), videos_created=0
+        s3=FakeS3(), statuses=[], dataset_exists=[], used_keys=set(), keys_of_other_jobs=set(),
+        videos_created=0, extraction_errors=[],
     )
 
     class FakeLandmarks:
         def extract_from_video(self, path):
+            if state.extraction_errors:
+                raise state.extraction_errors.pop(0)
             return np.zeros((10, 3))
 
         def read_fps(self, path):
@@ -59,12 +63,15 @@ def worker(monkeypatch, tmp_path):
 
         async def read(self, job_id):
             return SimpleNamespace(
-                video_filepath="videos/a.mp4", dataset_id=7, duration_seconds=None,
+                video_filepath=SOURCE_KEY, dataset_id=7, duration_seconds=None,
                 video_name="a", video_description="", gesture_class_id=None, gesture_type_id=None,
             )
 
         async def update_status(self, *args, **kwargs):
             pass
+
+        async def is_file_used_by_other_jobs(self, key, job_id):
+            return key in state.keys_of_other_jobs
 
     class FakeDatasetCrud:
         def __init__(self, session):
@@ -108,6 +115,8 @@ def test_import_into_deleted_dataset_fails_before_extraction(worker):
 
     assert result.failed()
     assert worker.s3.uploaded == []
+    # The source video will never belong to a video record, so it is removed.
+    assert worker.s3.deleted == [SOURCE_KEY]
     assert worker.statuses[-1] == (ImportVideoJobStatusEnum.error, "Dataset 7 was deleted")
 
 
@@ -118,18 +127,49 @@ def test_dataset_deleted_during_import_rolls_back_upload(worker):
 
     assert result.failed()
     assert worker.s3.uploaded == [NPY_KEY]
-    assert worker.s3.deleted == [NPY_KEY]
+    assert worker.s3.deleted == [NPY_KEY, SOURCE_KEY]
     assert worker.videos_created == 0
     assert worker.statuses[-1] == (ImportVideoJobStatusEnum.error, "Dataset 7 was deleted")
 
 
-def test_rollback_keeps_an_upload_another_record_uses(worker):
+def test_cleanup_keeps_files_other_records_use(worker):
     worker.dataset_exists = [True, False]
-    worker.used_keys = {NPY_KEY}
+    worker.used_keys = {NPY_KEY, SOURCE_KEY}
 
     tasks.process_video.apply(args=(1,))
 
     assert worker.s3.deleted == []
+
+
+def test_cleanup_keeps_source_another_import_needs(worker):
+    worker.dataset_exists = [False]
+    worker.keys_of_other_jobs = {SOURCE_KEY}
+
+    tasks.process_video.apply(args=(1,))
+
+    assert worker.s3.deleted == []
+
+
+def test_transient_failure_keeps_source_for_the_retry(worker):
+    worker.dataset_exists = [True, True, True]
+    worker.extraction_errors = [OSError("mediapipe hiccup")]
+
+    result = tasks.process_video.apply(args=(1,))
+
+    assert result.successful()
+    assert worker.s3.deleted == []
+    assert worker.videos_created == 1
+
+
+def test_last_failed_retry_removes_source(worker):
+    worker.dataset_exists = [True] * 4
+    worker.extraction_errors = [OSError("mediapipe hiccup")] * 4
+
+    result = tasks.process_video.apply(args=(1,))
+
+    assert result.failed()
+    assert worker.s3.deleted == [SOURCE_KEY]
+    assert worker.statuses[-1][0] == ImportVideoJobStatusEnum.error
 
 
 def test_successful_import_keeps_upload(worker):

@@ -8,6 +8,7 @@ These tests need an empty, migrated database and are skipped without one, e.g.:
 
 The tables are truncated before every test.
 """
+import asyncio
 import os
 
 import pytest
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.crud.gesture_class import GestureClassCrud
+from app.crud.import_video_job import ImportVideoJobCrud
 from app.dependencies import get_db, get_s3
 from app.main import app
 
@@ -40,7 +42,7 @@ def sync_db():
     with engine.begin() as conn:
         conn.execute(text(
             "TRUNCATE clips, landmarks, videos, gesture_classes, gesture_types, datasets, "
-            "export_dataset_jobs, exported_datasets RESTART IDENTITY CASCADE"
+            "export_dataset_jobs, exported_datasets, import_video_jobs RESTART IDENTITY CASCADE"
         ))
     yield engine
     engine.dispose()
@@ -379,6 +381,30 @@ def test_bulk_delete_with_a_missing_video_deletes_nothing(sync_db, client):
     assert "[99]" in response.json()["detail"]
     assert count(sync_db, "videos") == 3
     assert s3.deleted == []
+
+
+@db_required
+def test_source_file_is_used_by_other_imports_unless_they_failed(sync_db):
+    with sync_db.begin() as conn:
+        for status, path in [("in_queue", "videos/own.mp4"), ("error", "videos/shared.mp4"),
+                             ("in_queue", "videos/shared.mp4")]:
+            conn.execute(
+                text("INSERT INTO import_video_jobs (status, created_at, updated_at, video_name, "
+                     "video_filepath, video_description) VALUES (:s, now(), now(), 'a', :p, '')"),
+                {"s": status, "p": path},
+            )
+
+    async def used(key, job_id):
+        engine = create_async_engine(DATABASE_URL.replace("+psycopg2", "+asyncpg"), poolclass=NullPool)
+        async with AsyncSession(engine) as session:
+            result = await ImportVideoJobCrud(session).is_file_used_by_other_jobs(key, job_id)
+        await engine.dispose()
+        return result
+
+    # Job 1 reads videos/own.mp4 alone; jobs 2 (failed) and 3 (queued) share videos/shared.mp4.
+    assert asyncio.run(used("videos/own.mp4", 1)) is False
+    assert asyncio.run(used("videos/shared.mp4", 2)) is True
+    assert asyncio.run(used("videos/shared.mp4", 3)) is False  # the other job failed
 
 
 def test_integrity_error_returns_409(monkeypatch):
