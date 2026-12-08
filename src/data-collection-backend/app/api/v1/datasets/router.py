@@ -1,11 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.datasets.schemas import DatasetRequest
+from app.api.v1.datasets.schemas import AssignVideosRequest, DatasetRequest
 from app.crud.dataset import DatasetCrud
 from app.dependencies import get_db, get_s3
 from app.schemas.dataset import DatasetSchema
-from app.services.dataset import DatasetConflictError, DatasetNotFoundError, DatasetService
+from app.services.dataset import (
+    DatasetConflictError,
+    DatasetNotFoundError,
+    DatasetService,
+    VideosNotFoundError,
+)
 from app.services.s3 import S3Service
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -49,5 +54,20 @@ async def delete_dataset(
         await DatasetService(db).delete_dataset(dataset_id, delete_videos, s3)
     except DatasetNotFoundError:
         raise HTTPException(status_code=404, detail="Dataset not found")
+    except DatasetConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/{dataset_id}/videos", status_code=204)
+async def assign_videos_to_dataset(
+    dataset_id: int, body: AssignVideosRequest, db: AsyncSession = Depends(get_db)
+):
+    """Add videos without a dataset (GET /videos/?unassigned=true) to this dataset."""
+    try:
+        await DatasetService(db).assign_videos(dataset_id, body.video_ids)
+    except DatasetNotFoundError:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    except VideosNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except DatasetConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc))

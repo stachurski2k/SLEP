@@ -10,7 +10,8 @@ const VIDEO_TABLE_LIMIT = 50
 const truncatedTextClass = 'overflow-hidden text-ellipsis whitespace-nowrap'
 
 type VideoTableProps = {
-  datasetId: number
+  // null lists the videos without a dataset
+  datasetId: number | null
   heading: string
   refreshKey?: number
   selectedVideoId?: Key | null
@@ -18,10 +19,13 @@ type VideoTableProps = {
   onRowsChange?: (videos: Video[]) => void
   emptyDescription?: string
   actions?: CustomTableAction<Video>[]
+  checkedVideoIds?: Key[]
+  onCheckedVideoIdsChange?: (videoIds: Key[]) => void
 }
 
-function getDatasetVideosUrl(datasetId: number) {
-  return `/api/v1/videos/?page=${VIDEO_TABLE_PAGE}&limit=${VIDEO_TABLE_LIMIT}&dataset_id=${datasetId}`
+function getVideosUrl(datasetId: number | null) {
+  const filter = datasetId === null ? 'unassigned=true' : `dataset_id=${datasetId}`
+  return `/api/v1/videos/?page=${VIDEO_TABLE_PAGE}&limit=${VIDEO_TABLE_LIMIT}&${filter}`
 }
 
 export default function VideoTable({
@@ -33,6 +37,8 @@ export default function VideoTable({
   onRowsChange,
   emptyDescription = 'This dataset does not contain videos on page 0.',
   actions,
+  checkedVideoIds,
+  onCheckedVideoIdsChange,
 }: VideoTableProps) {
   const columns = useMemo<CustomTableColumn<Video>[]>(
     () => [
@@ -64,7 +70,7 @@ export default function VideoTable({
       label="videos"
       heading={heading}
       columns={columns}
-      url={getDatasetVideosUrl(datasetId)}
+      url={getVideosUrl(datasetId)}
       getRowKey={(video) => video.id}
       refreshKey={refreshKey}
       onRowClick={onVideoClick}
@@ -73,6 +79,8 @@ export default function VideoTable({
       onRowsChange={onRowsChange}
       emptyDescription={emptyDescription}
       actions={actions}
+      checkedRowKeys={checkedVideoIds}
+      onCheckedRowKeysChange={onCheckedVideoIdsChange}
     />
   )
 }

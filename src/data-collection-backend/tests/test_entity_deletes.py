@@ -300,6 +300,87 @@ def test_export_of_deleted_dataset_returns_409(sync_db, client):
     assert count(sync_db, "export_dataset_jobs") == 0
 
 
+@db_required
+def test_list_unassigned_videos(sync_db, client):
+    http, _ = client
+    seed_datasets(sync_db)
+    http.delete("/api/v1/datasets/1")
+
+    videos = http.get("/api/v1/videos/?unassigned=true").json()
+
+    assert [video["name"] for video in videos] == ["a", "b"]
+    assert http.get("/api/v1/videos/?unassigned=true&dataset_id=2").status_code == 400
+
+
+@db_required
+def test_assign_unassigned_videos_to_dataset(sync_db, client):
+    http, _ = client
+    seed_datasets(sync_db)
+    http.delete("/api/v1/datasets/1")
+
+    response = http.post("/api/v1/datasets/2/videos", json={"video_ids": [1, 2, 2]})
+
+    assert response.status_code == 204
+    assert http.get("/api/v1/videos/?unassigned=true").json() == []
+    assert [video["name"] for video in http.get("/api/v1/videos/?dataset_id=2").json()] == ["a", "b", "c"]
+    # Assigning again to the same dataset is a no-op.
+    assert http.post("/api/v1/datasets/2/videos", json={"video_ids": [1]}).status_code == 204
+
+
+@db_required
+def test_assign_refuses_moving_videos_between_datasets(sync_db, client):
+    http, _ = client
+    seed_datasets(sync_db)
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET dataset_id = NULL WHERE id = 1"))
+
+    response = http.post("/api/v1/datasets/2/videos", json={"video_ids": [1, 2]})
+
+    assert response.status_code == 409
+    assert "[2]" in response.json()["detail"]
+    # Nothing was assigned, not even the unassigned video.
+    assert len(http.get("/api/v1/videos/?unassigned=true").json()) == 1
+
+
+@db_required
+@pytest.mark.parametrize("dataset_id, video_ids", [(99, [1]), (2, [1, 99])])
+def test_assign_to_missing_dataset_or_videos_returns_404(sync_db, client, dataset_id, video_ids):
+    http, _ = client
+    seed_datasets(sync_db)
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET dataset_id = NULL WHERE id = 1"))
+
+    response = http.post(f"/api/v1/datasets/{dataset_id}/videos", json={"video_ids": video_ids})
+
+    assert response.status_code == 404
+    assert len(http.get("/api/v1/videos/?unassigned=true").json()) == 1
+
+
+@db_required
+def test_bulk_delete_videos(sync_db, client):
+    http, s3 = client
+    seed_datasets(sync_db)
+
+    response = http.post("/api/v1/videos/bulk-delete", json={"video_ids": [1, 3, 3]})
+
+    assert response.status_code == 204
+    assert (count(sync_db, "videos"), count(sync_db, "clips"), count(sync_db, "landmarks")) == (1, 1, 1)
+    assert sorted(s3.deleted) == ["landmarks/a.npy", "landmarks/c.npy", "videos/a.mp4", "videos/c.mp4"]
+
+
+@db_required
+def test_bulk_delete_with_a_missing_video_deletes_nothing(sync_db, client):
+    http, s3 = client
+    seed_datasets(sync_db)
+
+    response = http.post("/api/v1/videos/bulk-delete", json={"video_ids": [1, 99]})
+
+    assert response.status_code == 404
+    assert "[99]" in response.json()["detail"]
+    assert count(sync_db, "videos") == 3
+    assert s3.deleted == []
+
+
 def test_integrity_error_returns_409(monkeypatch):
     async def fake_db():
         yield None

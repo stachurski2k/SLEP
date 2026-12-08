@@ -62,9 +62,12 @@ class VideoCrud:
         page: int = 0,
         limit: int = 100,
         dataset_id: int | None = None,
+        unassigned: bool = False,
     ) -> list[VideoSummarySchema]:
         query = select(Video)
-        if dataset_id is not None:
+        if unassigned:
+            query = query.where(Video.dataset_id.is_(None))
+        elif dataset_id is not None:
             query = query.where(Video.dataset_id == dataset_id)
         query = query.order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
@@ -110,6 +113,13 @@ class VideoCrud:
         await self.db.delete(video)
         await self.db.flush()
         return [key for key in dict.fromkeys(keys) if key]
+
+    async def lock_many(self, video_ids: list[int]) -> list[Video]:
+        """Read the videos and lock their rows until commit."""
+        result = await self.db.execute(
+            select(Video).where(Video.id.in_(video_ids)).order_by(Video.id).with_for_update()
+        )
+        return list(result.scalars().all())
 
     async def read_ids_in_dataset(self, dataset_id: int) -> list[int]:
         result = await self.db.execute(select(Video.id).where(Video.dataset_id == dataset_id))

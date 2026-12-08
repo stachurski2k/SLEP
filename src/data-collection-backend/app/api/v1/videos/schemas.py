@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class VideoCreateRequest(BaseModel):
@@ -8,6 +8,10 @@ class VideoCreateRequest(BaseModel):
     fps: int = 0
     total_length_seconds: float = 0
     dataset_id: int | None = None
+
+
+class VideoBulkDeleteRequest(BaseModel):
+    video_ids: list[int] = Field(min_length=1)
 
 
 class VideoUpdateRequest(BaseModel):

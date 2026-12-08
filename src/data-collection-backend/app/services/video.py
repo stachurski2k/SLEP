@@ -17,6 +17,10 @@ from app.workers.tasks import process_video
 logger = logging.getLogger(__name__)
 
 
+class VideosNotFoundError(Exception):
+    pass
+
+
 class VideoService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -30,6 +34,19 @@ class VideoService:
             return False
         await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
         return True
+
+    async def delete_videos(self, video_ids: list[int], s3: S3Service) -> None:
+        """Delete several videos at once, all or none (any missing id deletes nothing)."""
+        video_ids = list(dict.fromkeys(video_ids))
+        videos = await self.video_crud.lock_many(video_ids)
+        missing = sorted(set(video_ids) - {video.id for video in videos})
+        if missing:
+            raise VideosNotFoundError(f"Videos not found: {missing}")
+        keys: list[str] = []
+        for video_id in video_ids:
+            keys += await self.video_crud.delete(video_id) or []
+        # Checked once all records are gone, so a file shared by two deleted videos is removed too.
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
 
     async def delete_landmark(self, landmark_id: int, s3: S3Service) -> bool:
         keys = await self.video_crud.delete_landmark(landmark_id)

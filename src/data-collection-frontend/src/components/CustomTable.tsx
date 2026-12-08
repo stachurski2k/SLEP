@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { toast } from 'sonner'
 import { requestJson } from '../actions'
@@ -7,6 +7,8 @@ import { panelLabelClass, summaryPillClass } from '../ui/classes'
 const tableHeaderCellClass =
   'border-b border-slate-400/10 bg-[#070b12]/50 px-[18px] py-4 text-left align-top text-xs font-semibold tracking-[0.12em] text-[#738099] uppercase'
 const tableActionHeaderCellClass = `${tableHeaderCellClass} w-16 text-right`
+const tableCheckHeaderCellClass = `${tableHeaderCellClass} w-12 pr-0`
+const checkboxClass = 'h-4 w-4 cursor-pointer accent-emerald-400'
 const tableBodyCellClass =
   'border-b border-slate-400/10 px-[18px] py-4 align-top'
 const actionButtonClass =
@@ -50,6 +52,9 @@ type CustomTableProps<Row> = {
   rowAriaLabel?: (row: Row) => string
   selectedRowKey?: Key | null
   selectedRowKeys?: Key[]
+  // Multi-select: passing onCheckedRowKeysChange adds a checkbox column (with select all).
+  checkedRowKeys?: Key[]
+  onCheckedRowKeysChange?: (keys: Key[]) => void
   refreshKey?: number
   emptyDescription?: string
   tableClassName?: string
@@ -67,6 +72,8 @@ export default function CustomTable<Row>({
   rowAriaLabel,
   selectedRowKey = null,
   selectedRowKeys = [],
+  checkedRowKeys = [],
+  onCheckedRowKeysChange,
   refreshKey = 0,
   emptyDescription,
   tableClassName = 'min-w-[780px]',
@@ -134,6 +141,18 @@ export default function CustomTable<Row>({
   }
 
   const isRowClickable = Boolean(onRowClick)
+  const isCheckable = Boolean(onCheckedRowKeysChange)
+  const checkedKeySet = new Set(checkedRowKeys)
+  const checkedCount = rows.filter((row) => checkedKeySet.has(getRowKey(row))).length
+
+  const toggleRow = (row: Row) => {
+    const key = getRowKey(row)
+    onCheckedRowKeysChange?.(
+      checkedKeySet.has(key)
+        ? checkedRowKeys.filter((checkedKey) => checkedKey !== key)
+        : [...checkedRowKeys, key],
+    )
+  }
 
   return (
     <>
@@ -145,6 +164,18 @@ export default function CustomTable<Row>({
         <table className={`w-full border-collapse ${tableClassName}`}>
           <thead>
             <tr>
+              {isCheckable ? (
+                <th className={tableCheckHeaderCellClass} scope="col">
+                  <SelectAllCheckbox
+                    checked={checkedCount === rows.length}
+                    indeterminate={checkedCount > 0 && checkedCount < rows.length}
+                    label={`Select all ${normalizedLabel}`}
+                    onChange={(checked) =>
+                      onCheckedRowKeysChange?.(checked ? rows.map(getRowKey) : [])
+                    }
+                  />
+                </th>
+              ) : null}
               {columns.map((column) => (
                 <th
                   key={column.id}
@@ -172,7 +203,8 @@ export default function CustomTable<Row>({
                 className={[
                   '[&:last-child>td]:border-b-0',
                   getRowKey(row) === selectedRowKey ||
-                  selectedKeySet.has(getRowKey(row))
+                  selectedKeySet.has(getRowKey(row)) ||
+                  checkedKeySet.has(getRowKey(row))
                     ? selectedRowClass
                     : '',
                   isRowClickable ? clickableRowClass : '',
@@ -194,6 +226,19 @@ export default function CustomTable<Row>({
                     : undefined
                 }
               >
+                {isCheckable ? (
+                  <td className={`${tableBodyCellClass} pr-0`}>
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      aria-label={rowAriaLabel?.(row) ?? `Select ${normalizedLabel}`}
+                      checked={checkedKeySet.has(getRowKey(row))}
+                      onChange={() => toggleRow(row)}
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    />
+                  </td>
+                ) : null}
                 {columns.map((column) => (
                   <td
                     key={column.id}
@@ -243,6 +288,34 @@ export default function CustomTable<Row>({
         </table>
       </div>
     </>
+  )
+}
+
+type SelectAllCheckboxProps = {
+  checked: boolean
+  indeterminate: boolean
+  label: string
+  onChange: (checked: boolean) => void
+}
+
+function SelectAllCheckbox({ checked, indeterminate, label, onChange }: SelectAllCheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = indeterminate
+    }
+  }, [indeterminate])
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className={checkboxClass}
+      aria-label={label}
+      checked={checked}
+      onChange={(event) => onChange(event.target.checked)}
+    />
   )
 }
 

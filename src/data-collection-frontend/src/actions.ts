@@ -244,6 +244,17 @@ export function createDataset(payload: DatasetPayload) {
   })
 }
 
+// Adds videos without a dataset to the dataset (moving videos between datasets is refused).
+export function assignVideosToDataset(datasetId: number, videoIds: number[]) {
+  return request(`/api/v1/datasets/${datasetId}/videos`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
+  })
+}
+
 // Without deleteVideos the dataset's videos stay, without a dataset.
 export function deleteDataset(datasetId: number, deleteVideos = false) {
   return request(`/api/v1/datasets/${datasetId}?delete_videos=${deleteVideos}`, {
@@ -340,6 +351,17 @@ export function deleteVideo(videoId: number) {
     headers: {
       Accept: '*/*',
     },
+  })
+}
+
+// Deletes several videos like deleteVideo; all or none.
+export function deleteVideos(videoIds: number[]) {
+  return request('/api/v1/videos/bulk-delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ video_ids: videoIds }),
   })
 }
 
