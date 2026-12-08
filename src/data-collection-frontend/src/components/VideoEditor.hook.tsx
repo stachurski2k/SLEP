@@ -134,7 +134,6 @@ function readCachedValue(key: string) {
 export function useVideoEditor(video: Video | null) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const timelineRef = useRef<HTMLDivElement | null>(null)
-  const isResolvingDurationRef = useRef(false)
   const [loadedAsset, setLoadedAsset] = useState<VideoAsset | null>(null)
   const [failedVideoPath, setFailedVideoPath] = useState<string | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -392,36 +391,18 @@ export function useVideoEditor(video: Video | null) {
   }
 
   const handleLoadedMetadata = (event: SyntheticEvent<HTMLVideoElement>) => {
-    const element = event.currentTarget
+    const elementDuration = event.currentTarget.duration
+    // A browser recording not yet remuxed by the worker stores no duration, and the player
+    // reports Infinity (seeking past the end only yields the part buffered so far, so the
+    // video would look cut). The length the worker measured from the frames is used instead.
+    setDuration(
+      Number.isFinite(elementDuration) ? elementDuration : (video?.total_length_seconds ?? 0),
+    )
     setCurrentTime(0)
-    if (Number.isFinite(element.duration)) {
-      isResolvingDurationRef.current = false
-      setDuration(element.duration)
-      return
-    }
-
-    // A browser recording without a stored duration reports Infinity until the browser has
-    // scanned the file once: seek past the end, then back once durationchange gives the length.
-    isResolvingDurationRef.current = true
-    setDuration(0)
-    element.currentTime = Number.MAX_SAFE_INTEGER
-  }
-
-  const handleDurationChange = (event: SyntheticEvent<HTMLVideoElement>) => {
-    const element = event.currentTarget
-    if (!isResolvingDurationRef.current || !Number.isFinite(element.duration)) {
-      return
-    }
-
-    isResolvingDurationRef.current = false
-    setDuration(element.duration)
-    element.currentTime = 0
   }
 
   const handleTimeUpdate = (event: SyntheticEvent<HTMLVideoElement>) => {
-    if (!isResolvingDurationRef.current) {
-      setCurrentTime(event.currentTarget.currentTime)
-    }
+    setCurrentTime(event.currentTarget.currentTime)
   }
 
   useEffect(() => {
@@ -588,7 +569,6 @@ export function useVideoEditor(video: Video | null) {
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,
-    handleDurationChange,
     handleSaveClip,
     handleTimeUpdate,
     handleTimelineSeek,
