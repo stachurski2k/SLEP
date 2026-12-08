@@ -3,8 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.datasets.schemas import DatasetRequest
 from app.crud.dataset import DatasetCrud
-from app.dependencies import get_db
+from app.dependencies import get_db, get_s3
 from app.schemas.dataset import DatasetSchema
+from app.services.dataset import DatasetConflictError, DatasetNotFoundError, DatasetService
+from app.services.s3 import S3Service
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
@@ -36,7 +38,16 @@ async def update_dataset(dataset_id: int, body: DatasetRequest, db: AsyncSession
 
 
 @router.delete("/{dataset_id}", status_code=204)
-async def delete_dataset(dataset_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await DatasetCrud(db).delete(dataset_id)
-    if not deleted:
+async def delete_dataset(
+    dataset_id: int,
+    delete_videos: bool = False,
+    db: AsyncSession = Depends(get_db),
+    s3: S3Service = Depends(get_s3),
+):
+    """Delete the dataset; with delete_videos=true also its videos, clips, landmarks and files."""
+    try:
+        await DatasetService(db).delete_dataset(dataset_id, delete_videos, s3)
+    except DatasetNotFoundError:
         raise HTTPException(status_code=404, detail="Dataset not found")
+    except DatasetConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))

@@ -28,24 +28,15 @@ class VideoService:
         keys = await self.video_crud.delete(video_id)
         if keys is None:
             return False
-        await self._commit_and_delete_files(keys, s3)
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
         return True
 
     async def delete_landmark(self, landmark_id: int, s3: S3Service) -> bool:
         keys = await self.video_crud.delete_landmark(landmark_id)
         if keys is None:
             return False
-        await self._commit_and_delete_files(keys, s3)
+        await commit_and_delete_files(self.db, await self.video_crud.unused_files(keys), s3)
         return True
-
-    async def _commit_and_delete_files(self, keys: list[str], s3: S3Service) -> None:
-        # Files go last: if this fails we only leave orphaned files, never a record without a file.
-        await self.db.commit()
-        for key in keys:
-            try:
-                s3.delete(key)
-            except Exception as exc:
-                logger.warning(f"Could not delete file {key}: {exc}")
 
     async def create_video_import_job(
         self,
@@ -89,6 +80,19 @@ class VideoService:
         s3_key = build_upload_key(dataset_id, filename)
         await asyncio.to_thread(s3.upload_bytes, data, s3_key, content_type)
         return await self.create_video_import_job(name, s3_key, description, dataset_id, **clip_fields)
+
+
+async def commit_and_delete_files(db: AsyncSession, keys: list[str], s3: S3Service) -> None:
+    """Commit, then remove the files from S3.
+
+    Files go last: if this fails we only leave orphaned files, never a record without a file.
+    """
+    await db.commit()
+    for key in keys:
+        try:
+            s3.delete(key)
+        except Exception as exc:
+            logger.warning(f"Could not delete file {key}: {exc}")
 
 
 def build_upload_key(dataset_id: int | None, filename: str) -> str:

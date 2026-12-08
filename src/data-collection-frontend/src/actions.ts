@@ -244,8 +244,9 @@ export function createDataset(payload: DatasetPayload) {
   })
 }
 
-export function deleteDataset(datasetId: number) {
-  return request(`/api/v1/datasets/${datasetId}`, {
+// Without deleteVideos the dataset's videos stay, without a dataset.
+export function deleteDataset(datasetId: number, deleteVideos = false) {
+  return request(`/api/v1/datasets/${datasetId}?delete_videos=${deleteVideos}`, {
     method: 'DELETE',
     headers: {
       Accept: '*/*',
@@ -368,7 +369,8 @@ export type ExportDatasetJobStatus = 'in_queue' | 'processing' | 'done' | 'error
 
 export type ExportDatasetJob = {
   id: number
-  original_dataset_id: number
+  // null once the dataset was deleted; finished exports stay
+  original_dataset_id: number | null
   dataset_name: string
   status: ExportDatasetJobStatus
   created_at: string

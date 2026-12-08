@@ -7,6 +7,7 @@ import numpy as np
 from botocore.exceptions import ClientError
 from sqlalchemy.exc import IntegrityError
 
+from app.crud.dataset import DatasetCrud
 from app.crud.export_dataset_job import ExportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.models.export_dataset_job import ExportDatasetJobStatusEnum
@@ -62,6 +63,29 @@ def set_import_job_status(job_id: int, status: ImportVideoJobStatusEnum, error_m
             await session.commit()
 
     run_async(_update())
+
+
+async def ensure_dataset_exists(session, dataset_id: int | None) -> None:
+    """An import into a dataset deleted in the meantime cannot succeed, not even on a retry."""
+    if dataset_id is not None and not await DatasetCrud(session).read(dataset_id):
+        raise PermanentTaskError(f"Dataset {dataset_id} was deleted")
+
+
+def remove_unused_upload(s3_service: S3Service, key: str) -> None:
+    """Roll back a file the task uploaded before its database changes failed.
+
+    The file is kept when a record uses it (e.g. an earlier import of the same video).
+    """
+    async def _unused():
+        async with AsyncSessionLocal() as session:
+            return await VideoCrud(session).unused_files([key])
+
+    try:
+        if run_async(_unused()):
+            s3_service.delete(key)
+            logger.info(f"Rolled back upload {key}")
+    except Exception as exc:
+        logger.warning(f"Could not roll back upload {key}: {exc}")
 
 
 def set_export_job_status(job_id: int, status: ExportDatasetJobStatusEnum, error_message: str | None = None):
@@ -126,6 +150,8 @@ def process_video(self, job_id: int):
                 video_job = await crud.read(job_id)
                 if not video_job:
                     raise PermanentTaskError(f"Video job {job_id} not found")
+                # Checked before the expensive landmark extraction.
+                await ensure_dataset_exists(session, video_job.dataset_id)
                 return video_job
 
         video_job = run_async(_get_video_job())
@@ -167,6 +193,8 @@ def process_video(self, job_id: int):
         async def _save_video():
             async with AsyncSessionLocal() as session:
                 try:
+                    # The dataset may have been deleted during the extraction.
+                    await ensure_dataset_exists(session, video_job.dataset_id)
                     crud = VideoCrud(session)
                     video = await crud.create(
                         video_job.video_name,
@@ -199,7 +227,13 @@ def process_video(self, job_id: int):
                     await session.rollback()
                     raise e
                     
-        run_async(_save_video())
+        try:
+            run_async(_save_video())
+        except Exception:
+            # The database changes were rolled back; roll back the uploaded landmarks too.
+            # A retry uploads them again.
+            remove_unused_upload(s3_service, s3_key)
+            raise
 
         return s3_key
 
@@ -237,7 +271,6 @@ def export_dataset_task(self, job_id: int):
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     
-    from app.crud.dataset import DatasetCrud
     from app.crud.exported_dataset import ExportedDatasetCrud
     from app.models.video import Video
     from app.models.clip import Clip

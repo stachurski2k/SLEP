@@ -1,4 +1,4 @@
-"""Deleting videos, gesture classes and gesture types against a real Postgres.
+"""Deleting videos, gesture classes, gesture types and datasets against a real Postgres.
 
 These tests need an empty, migrated database and are skipped without one, e.g.:
 
@@ -39,7 +39,8 @@ def sync_db():
     engine = create_engine(DATABASE_URL)
     with engine.begin() as conn:
         conn.execute(text(
-            "TRUNCATE clips, landmarks, videos, gesture_classes, gesture_types, datasets RESTART IDENTITY CASCADE"
+            "TRUNCATE clips, landmarks, videos, gesture_classes, gesture_types, datasets, "
+            "export_dataset_jobs, exported_datasets RESTART IDENTITY CASCADE"
         ))
     yield engine
     engine.dispose()
@@ -189,6 +190,114 @@ def test_moving_a_clip_to_another_gesture_class_keeps_it(sync_db, client):
     assert response.status_code == 200
     assert response.json()["gesture_class"]["id"] == 2
     assert count(sync_db, "clips") == 1
+
+
+def seed_datasets(engine):
+    """Dataset 1 with two videos (one landmark and one clip each) and dataset 2 with one video."""
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO datasets (name, description) VALUES ('first', ''), ('second', '')"))
+        conn.execute(text("INSERT INTO gesture_classes (name) VALUES ('A')"))
+        conn.execute(text("INSERT INTO gesture_types (name) VALUES ('static')"))
+        for name, dataset_id in [("a", 1), ("b", 1), ("c", 2)]:
+            video_id = conn.execute(
+                text("INSERT INTO videos (name, filepath, dataset_id) VALUES (:n, :p, :d) RETURNING id"),
+                {"n": name, "p": f"videos/{name}.mp4", "d": dataset_id},
+            ).scalar_one()
+            conn.execute(
+                text("INSERT INTO landmarks (filepath, video_id) VALUES (:p, :v)"),
+                {"p": f"landmarks/{name}.npy", "v": video_id},
+            )
+            conn.execute(
+                text("INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, gesture_type_id) "
+                     "VALUES (0, 5, :v, 1, 1)"),
+                {"v": video_id},
+            )
+
+
+def add_export_job(engine, status, dataset_id=1, with_result=False):
+    with engine.begin() as conn:
+        exported_id = None
+        if with_result:
+            exported_id = conn.execute(
+                text("INSERT INTO exported_datasets (filepath, videos_count, created_at, original_dataset_id, "
+                     "original_dataset_name, original_dataset_description) "
+                     "VALUES ('exports/1.zip', 2, now(), :d, 'first', '') RETURNING id"),
+                {"d": dataset_id},
+            ).scalar_one()
+        conn.execute(
+            text("INSERT INTO export_dataset_jobs (original_dataset_id, status, created_at, updated_at, exported_dataset_id) "
+                 "VALUES (:d, :s, now(), now(), :e)"),
+            {"d": dataset_id, "s": status, "e": exported_id},
+        )
+
+
+@db_required
+def test_delete_dataset_keeps_its_videos_by_default(sync_db, client):
+    http, s3 = client
+    seed_datasets(sync_db)
+
+    response = http.delete("/api/v1/datasets/1")
+
+    assert response.status_code == 204
+    assert count(sync_db, "datasets") == 1
+    assert (count(sync_db, "videos"), count(sync_db, "clips"), count(sync_db, "landmarks")) == (3, 3, 3)
+    with sync_db.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM videos WHERE dataset_id IS NULL")).scalar_one() == 2
+    assert s3.deleted == []
+
+
+@db_required
+def test_delete_dataset_with_videos(sync_db, client):
+    http, s3 = client
+    seed_datasets(sync_db)
+
+    response = http.delete("/api/v1/datasets/1?delete_videos=true")
+
+    assert response.status_code == 204
+    assert (count(sync_db, "videos"), count(sync_db, "clips"), count(sync_db, "landmarks")) == (1, 1, 1)
+    assert sorted(s3.deleted) == ["landmarks/a.npy", "landmarks/b.npy", "videos/a.mp4", "videos/b.mp4"]
+
+
+@db_required
+@pytest.mark.parametrize("status", ["in_queue", "processing"])
+def test_delete_dataset_being_exported_returns_409(sync_db, client, status):
+    http, s3 = client
+    seed_datasets(sync_db)
+    add_export_job(sync_db, status)
+
+    response = http.delete("/api/v1/datasets/1?delete_videos=true")
+
+    assert response.status_code == 409
+    assert "export" in response.json()["detail"]
+    assert (count(sync_db, "datasets"), count(sync_db, "videos")) == (2, 3)
+    assert s3.deleted == []
+
+
+@db_required
+def test_delete_dataset_keeps_finished_exports_and_drops_failed_ones(sync_db, client):
+    http, _ = client
+    seed_datasets(sync_db)
+    add_export_job(sync_db, "done", with_result=True)
+    add_export_job(sync_db, "error")
+
+    response = http.delete("/api/v1/datasets/1")
+
+    assert response.status_code == 204
+    jobs = http.get("/api/v1/export-dataset-jobs/").json()
+    assert [(job["status"], job["original_dataset_id"], job["dataset_name"]) for job in jobs] == [
+        ("done", None, "first")
+    ]
+    assert count(sync_db, "exported_datasets") == 1
+
+
+@db_required
+def test_export_of_deleted_dataset_returns_409(sync_db, client):
+    http, _ = client
+
+    response = http.post("/api/v1/export-dataset-jobs/", json={"original_dataset_id": 99})
+
+    assert response.status_code == 409
+    assert count(sync_db, "export_dataset_jobs") == 0
 
 
 def test_integrity_error_returns_409(monkeypatch):

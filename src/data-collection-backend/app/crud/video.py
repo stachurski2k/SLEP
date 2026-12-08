@@ -94,8 +94,8 @@ class VideoCrud:
     async def delete(self, video_id: int) -> list[str] | None:
         """Delete the video with its clips and landmarks.
 
-        Returns the S3 keys of its files that no other record uses (for the caller to remove after
-        commit), or None when there is no such video.
+        Returns the S3 keys of its files (for the caller to remove after commit, see unused_files),
+        or None when there is no such video.
         """
         video = await self.db.get(Video, video_id)
         if not video:
@@ -109,7 +109,11 @@ class VideoCrud:
 
         await self.db.delete(video)
         await self.db.flush()
-        return [key for key in dict.fromkeys(keys) if key and not await self._is_file_used(key)]
+        return [key for key in dict.fromkeys(keys) if key]
+
+    async def read_ids_in_dataset(self, dataset_id: int) -> list[int]:
+        result = await self.db.execute(select(Video.id).where(Video.dataset_id == dataset_id))
+        return list(result.scalars().all())
 
     # ------------------------------------------------------------------
     # Clips (managed through video as aggregate root)
@@ -244,14 +248,18 @@ class VideoCrud:
         return LandmarkSchema.model_validate(landmark)
 
     async def delete_landmark(self, landmark_id: int) -> list[str] | None:
-        """Delete the landmark; returns its unused S3 keys like delete(), or None when not found."""
+        """Delete the landmark; returns its S3 keys like delete(), or None when not found."""
         landmark = await self.db.get(Landmark, landmark_id)
         if not landmark:
             return None
         keys = [landmark.filepath, landmark.landmark_on_video_preview_path]
         await self.db.delete(landmark)
         await self.db.flush()
-        return [key for key in dict.fromkeys(keys) if key and not await self._is_file_used(key)]
+        return [key for key in dict.fromkeys(keys) if key]
+
+    async def unused_files(self, keys: list[str]) -> list[str]:
+        """The keys no remaining record uses; call after deleting, before removing files from S3."""
+        return [key for key in dict.fromkeys(keys) if not await self._is_file_used(key)]
 
     async def _is_file_used(self, key: str) -> bool:
         """An S3 file can be shared (e.g. two videos imported from the same key), so keep it while referenced."""
