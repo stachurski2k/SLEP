@@ -163,7 +163,7 @@ const DATA = {
       "desc": "Obiekty: videos/dataset-<id>/<hex>_<nazwa> (wideo), <stem>_landmarks.npy (w korzeniu bucketu), exports/dataset_<id>_export_<job>.zip. Bucket tworzony leniwie. Dwa warianty: s3 (/mnt/data) i s3-dev (./tmp/s3-data). Kod usuwa pliki tylko razem z wideo, landmarkiem albo eksportem.",
       "src": "app/services/s3.py:13-182; app/workers/tasks.py:88-99,272-284; docker-compose.yml:16-48" },
     { "id": "alembic", "label": "Alembic", "sub": "migracje (przy starcie API)", "x": 380, "y": 600, "group": "narzedzia", "conf": "kod",
-      "desc": "5 migracji, head fbb6e4b4a11c. API przy każdym starcie aplikuje brakujące migracje, zanim zacznie przyjmować żądania; nieudana migracja zatrzymuje start API. Compose uruchamia API dopiero, gdy baza odpowiada (healthcheck). Worker i Flower nie migrują. Połączenie synchroniczne psycopg2. Brak filtra include_object, więc autogenerate proponuje DROP tabel language-learning.",
+      "desc": "4 migracje, head 463912cb1632. API przy każdym starcie aplikuje brakujące migracje, zanim zacznie przyjmować żądania; nieudana migracja zatrzymuje start API. Compose uruchamia API dopiero, gdy baza odpowiada (healthcheck). Worker i Flower nie migrują. Połączenie synchroniczne psycopg2. Brak filtra include_object, więc autogenerate proponuje DROP tabel language-learning.",
       "src": "src/data-collection-backend/app/db/migrations.py; app/main.py:20-24; alembic/env.py:14-19; docker-compose.yml:64-69,135-139" },
     { "id": "learning", "label": "language-learning", "sub": "granica: ta sama baza", "x": 640, "y": 600, "group": "granica", "conf": "kod",
       "desc": "Poza zakresem analizy. Korzysta z tej samej bazy slep (inne tabele: users, lessons, …). Nie wywołuje DC i nie czyta MinIO (grep boto3/slep-bucket/exports bez trafień).",
@@ -257,14 +257,14 @@ const DATA = {
         { "phase": "Zmiany", "title": "Dodawanie i edycja", "text": "Nowy zbiór, klasa lub typ to jedno żądanie POST lub PATCH, zapisywane bezpośrednio w bazie. Nazwy nie muszą być unikalne.", "nodes": [], "edges": ["browser>nginx", "nginx>api", "api>postgres"], "conf": "kod", "src": "pages/DatasetsPage.tsx:50; pages/GestureClassesPage.tsx:100-102; app/api/v1/datasets/router.py:12-35" },
         { "phase": "Usuwanie", "title": "Żądanie usunięcia", "text": "Po potwierdzeniu w oknie dialogowym aplikacja wysyła DELETE /api/v1/…/{id}.", "nodes": [], "edges": ["browser>nginx", "nginx>api"], "conf": "kod", "src": "pages/DatasetsPage.tsx:68; pages/GestureClassesPage.tsx:82" },
         { "phase": "Usuwanie", "title": "Usunięcie zbioru", "text": "Wideo nie są kasowane, tylko tracą przypisanie do zbioru. Znikają z aplikacji, ale zostają w bazie i w MinIO. Zadania eksportu tego zbioru są usuwane.", "nodes": [], "edges": ["api>postgres"], "conf": "wniosek", "src": "app/models/dataset.py:13; app/models/video.py:25; alembic/versions/d7fc5b6f454e_dataset_and_jobs.py:64-80" },
-        { "phase": "Usuwanie", "title": "Klasa lub typ w użyciu", "text": "Klasy ani typu użytego w choć jednym klipie nie da się usunąć. API zwraca 409 z liczbą klipów, a aplikacja pokazuje ten komunikat. Nieużyta klasa lub typ znika od razu. Baza też blokuje takie usunięcie, więc klipy są chronione nawet z pominięciem API.", "nodes": [], "edges": ["api>postgres", "postgres>api", "api>nginx", "nginx>browser"], "conf": "kod", "src": "app/crud/gesture_class.py:43-56; app/api/v1/gesture_classes/router.py:39-49; app/models/clip.py:18-21; alembic/versions/fbb6e4b4a11c_restrict_deleting_used_gesture_classes_.py; pages/GestureClassesPage.tsx:87" },
+        { "phase": "Usuwanie", "title": "Usunięcie klasy lub typu", "text": "Usunięcie klasy lub typu gestu usuwa też wszystkie klipy z tą klasą lub typem, we wszystkich wideo. Robi to baza jednym poleceniem. Okno potwierdzenia ostrzega o tym na czerwono, a operacji nie da się cofnąć. Wideo i dane o ruchu zostają.", "nodes": [], "edges": ["api>postgres"], "conf": "kod", "src": "app/models/gesture_class.py:12-17; app/models/gesture_type.py:12-17; app/models/clip.py:18-21; pages/GestureClassesPage.tsx:170-186" },
         { "phase": "Usuwanie", "title": "Usunięcie wideo (tylko przez API)", "text": "DELETE /api/v1/videos/{id} usuwa wideo razem z jego klipami i danymi o ruchu. Aplikacja nie ma na to przycisku.", "nodes": [], "edges": ["api>postgres"], "conf": "kod", "src": "app/api/v1/videos/router.py:51-58; app/crud/video.py:94-112; app/models/video.py:22-29" },
         { "phase": "Wynik", "title": "Sprzątanie plików", "text": "Po zapisaniu zmian w bazie API usuwa z MinIO pliki usuniętego wideo lub landmarku: nagranie, dane o ruchu i podgląd. Plik, którego używa jeszcze inny rekord, zostaje. Nieudane usunięcie pliku zostawia tylko osierocony plik. Usunięcie zbioru plików nie rusza.", "nodes": [], "edges": ["api>minio"], "conf": "kod", "src": "app/services/video.py:26-49; app/crud/video.py:256-266" },
         { "phase": "Gdy coś pójdzie nie tak", "title": "Konflikt w bazie", "text": "Każde naruszenie powiązań w bazie kończy się odpowiedzią 409 zamiast 500, a zmiany są wycofywane.", "nodes": ["api"], "edges": [], "conf": "kod", "src": "app/main.py:45-51; app/dependencies.py:13-20" }
       ] }
   ],
   "fixed": [
-    { "pr": "fix/entity-deletes", "text": "Usunięcie wideo z klipami albo klasy lub typu użytego w klipach kończyło się błędem 500. Teraz wideo usuwa się razem z klipami i plikami, a klasa lub typ w użyciu daje 409.", "src": "app/models/video.py:22-29; app/crud/gesture_class.py:43-56" }
+    { "pr": "fix/entity-deletes", "text": "Usunięcie wideo z klipami albo klasy lub typu użytego w klipach kończyło się błędem 500. Teraz wideo usuwa się razem z klipami i plikami, a klasa lub typ razem ze swoimi klipami.", "src": "app/models/video.py:22-29; app/models/gesture_class.py:12-17" }
   ],
   "risks": [
     { "sev": "wysoka", "text": "Edytor liczy klatki przy stałych 30 fps, a dane o ruchu mają rzeczywiste klatki wideo. Klipy w wideo o innej liczbie klatek na sekundę są w eksporcie przesunięte i źle przycięte.", "conf": "wniosek", "src": "components/VideoEditor.hook.tsx:12,132; app/workers/tasks.py:298-315" },
@@ -285,7 +285,7 @@ const DATA = {
     { "text": "Backup bazy i MinIO oraz retencja danych. W repozytorium nie ma takich mechanizmów.", "conf": "domysl" },
     { "text": "Ile workerów działa w produkcji. Domyślnie jest tylu, ile rdzeni CPU; worker działa bez GPU.", "conf": "wniosek" },
     { "text": "Jaką liczbę klatek na sekundę mają typowe importowane wideo, czyli jak duży jest realny wpływ błędu 30 fps.", "conf": "domysl" },
-    { "text": "Czy migracje 463912cb1632 i fbb6e4b4a11c są wdrożone na innych środowiskach.", "conf": "domysl" }
+    { "text": "Czy migracja 463912cb1632 jest wdrożona na innych środowiskach.", "conf": "domysl" }
   ]
 };
 /* ==================== KOD RYSUJĄCY (nie zawiera treści) ==================== */

@@ -9,8 +9,11 @@ class GestureClass(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column()
 
-    # The database refuses to delete a gesture class that clips still use (ON DELETE RESTRICT);
-    # passive_deletes="all" keeps the ORM from touching the clips on its own.
-    clips: Mapped[list["Clip"]] = relationship(back_populates="gesture_class", passive_deletes="all")
+    # Deleting a gesture class deletes its clips: the database does it (ON DELETE CASCADE), so the ORM
+    # neither loads the clips nor sets their NOT NULL gesture_class_id to NULL. No delete-orphan here,
+    # because a clip has three parents and would be deleted when it is moved to another gesture class.
+    clips: Mapped[list["Clip"]] = relationship(
+        back_populates="gesture_class", cascade="save-update, merge, delete", passive_deletes=True
+    )
 
 

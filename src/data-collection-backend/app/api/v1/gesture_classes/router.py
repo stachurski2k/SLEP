@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.gesture_classes.schemas import GestureClassRequest
-from app.crud.errors import EntityInUseError
 from app.crud.gesture_class import GestureClassCrud
 from app.dependencies import get_db
 from app.schemas.gesture_class import GestureClassSchema
@@ -38,12 +37,6 @@ async def update_gesture_class(gesture_class_id: int, body: GestureClassRequest,
 
 @router.delete("/{gesture_class_id}", status_code=204)
 async def delete_gesture_class(gesture_class_id: int, db: AsyncSession = Depends(get_db)):
-    try:
-        deleted = await GestureClassCrud(db).delete(gesture_class_id)
-    except EntityInUseError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Gesture class is used by {exc.clips_count} clips. Change or delete those clips first.",
-        )
+    deleted = await GestureClassCrud(db).delete(gesture_class_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Gesture class not found")

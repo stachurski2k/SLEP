@@ -137,17 +137,29 @@ def test_delete_landmark_removes_its_files(sync_db, client):
     assert s3.deleted == ["landmarks/a.npy", "previews/a.mp4"]
 
 
+def seed_other_class_clip(engine, video_id):
+    """A clip of gesture class 2 and gesture type 2, which must survive deleting class/type 1."""
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, gesture_type_id) "
+                 "VALUES (0, 5, :v, 2, 2)"),
+            {"v": video_id},
+        )
+
+
 @db_required
-@pytest.mark.parametrize("path, label", [("gesture-classes", "Gesture class"), ("gesture-types", "Gesture type")])
-def test_delete_used_gesture_class_or_type_returns_409_and_keeps_clips(sync_db, client, path, label):
+@pytest.mark.parametrize("path, table", [("gesture-classes", "gesture_classes"), ("gesture-types", "gesture_types")])
+def test_delete_used_gesture_class_or_type_deletes_its_clips(sync_db, client, path, table):
     http, _ = client
-    seed(sync_db, clips=2)
+    video_id = seed(sync_db, clips=2)
+    seed_other_class_clip(sync_db, video_id)
 
     response = http.delete(f"/api/v1/{path}/1")
 
-    assert response.status_code == 409
-    assert response.json()["detail"].startswith(f"{label} is used by 2 clips")
-    assert count(sync_db, "clips") == 2
+    assert response.status_code == 204
+    assert count(sync_db, table) == 1
+    assert count(sync_db, "clips") == 1  # only the clip of class/type 2 is left
+    assert count(sync_db, "videos") == 1
 
 
 @db_required
@@ -164,15 +176,18 @@ def test_delete_unused_gesture_class_or_type(sync_db, client, path, table):
 
 
 @db_required
-@pytest.mark.parametrize("table", ["gesture_classes", "gesture_types"])
-def test_database_refuses_deleting_used_gesture_class_or_type(sync_db, table):
-    # The migration's RESTRICT protects the clips even if the API check is bypassed.
+def test_moving_a_clip_to_another_gesture_class_keeps_it(sync_db, client):
+    # The class/type relationships have no delete-orphan, so changing a clip's class must not delete it.
+    http, _ = client
     seed(sync_db, clips=1)
 
-    with pytest.raises(IntegrityError):
-        with sync_db.begin() as conn:
-            conn.execute(text(f"DELETE FROM {table} WHERE id = 1"))
+    response = http.patch(
+        "/api/v1/videos/clips/1",
+        json={"start_frame_index": 0, "end_frame_index": 5, "gesture_class_id": 2, "gesture_type_id": 2},
+    )
 
+    assert response.status_code == 200
+    assert response.json()["gesture_class"]["id"] == 2
     assert count(sync_db, "clips") == 1
 
 

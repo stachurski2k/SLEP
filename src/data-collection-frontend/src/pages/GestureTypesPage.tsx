@@ -169,13 +169,19 @@ export default function GestureTypesPage() {
         <ConfirmDeleteDialog
           sectionLabel="Deleting Gesture Type"
           description={
-            <p className="m-0">
-              Delete{' '}
-              <span className="font-semibold text-[#f5f7fb]">
-                {gestureTypePendingDelete.name}
-              </span>
-              ?
-            </p>
+            <div className="grid gap-2">
+              <p className="m-0">
+                Delete{' '}
+                <span className="font-semibold text-[#f5f7fb]">
+                  {gestureTypePendingDelete.name}
+                </span>
+                ?
+              </p>
+              <p className="m-0 text-rose-300">
+                All clips with this gesture type will be deleted too, in every video.
+                This cannot be undone.
+              </p>
+            </div>
           }
           isDeleting={isDeleting}
           onCancel={() => {
