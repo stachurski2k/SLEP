@@ -243,7 +243,7 @@ export default function VideoTable({
         hasFilters(appliedFilters) ? 'No videos match the filters.' : emptyDescription
       }
       toolbar={
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-400/10 px-[22px] py-3">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-400/10 px-[22px] py-[10.8px]">
           <input
             className={`${filterInputClass} w-56`}
             type="search"

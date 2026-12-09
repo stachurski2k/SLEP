@@ -26,7 +26,6 @@ import VideoTable from '../components/VideoTable'
 import { getDatasetRecordPath, routes } from '../routes'
 import type { DatasetRouteState, EditorRouteState } from '../routes'
 import {
-  fieldLabelClass,
   panelClass,
   panelLabelClass,
   primaryButtonClass,
@@ -37,8 +36,6 @@ const detailPanelClass =
   'border-t border-slate-400/10 bg-[#070b12]/20 p-[18px] lg:border-t-0 lg:border-l'
 const detailTitleClass =
   'mt-2.5 mb-[18px] text-[1.05rem] font-semibold tracking-normal text-[#f5f7fb] [overflow-wrap:anywhere]'
-const detailValueClass =
-  'mt-1 mb-0 text-[#a8b0c3] [overflow-wrap:anywhere]'
 
 export default function DatasetVideosPage() {
   const navigate = useNavigate()
@@ -286,7 +283,7 @@ export default function DatasetVideosPage() {
 
   return (
     <>
-      <section className="grid gap-[18px]">
+      <section className="grid gap-[16.2px]">
         <DatasetStats
           datasetId={parsedDatasetId}
           dataset={dataset}
@@ -336,20 +333,6 @@ export default function DatasetVideosPage() {
                   )}
                 </div>
                 <h3 className={detailTitleClass}>{selectedVideo.name}</h3>
-                <dl className="m-0 grid gap-3.5">
-                  <div>
-                    <dt className={fieldLabelClass}>ID</dt>
-                    <dd className={detailValueClass}>{selectedVideo.id}</dd>
-                  </div>
-                  <div>
-                    <dt className={fieldLabelClass}>File path</dt>
-                    <dd className={detailValueClass}>{selectedVideo.filepath}</dd>
-                  </div>
-                  <div>
-                    <dt className={fieldLabelClass}>Dataset</dt>
-                    <dd className={detailValueClass}>{tableHeading}</dd>
-                  </div>
-                </dl>
                 <div className="mt-5 flex justify-end">
                   <button
                     className={primaryButtonClass}

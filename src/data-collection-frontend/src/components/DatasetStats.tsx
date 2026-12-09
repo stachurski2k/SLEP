@@ -27,7 +27,7 @@ function StatCard({ label, value, title }: StatCardProps) {
   return (
     <div className="rounded-[14px] border border-slate-400/10 bg-[#070b12]/60 px-3.5 py-2.5" title={title}>
       <p className="m-0 text-xs text-[#738099]">{label}</p>
-      <p className="m-0 text-xl font-semibold text-[#f5f7fb] [font-variant-numeric:tabular-nums]">
+      <p className="m-0 text-[1.125rem] font-semibold text-[#f5f7fb] [font-variant-numeric:tabular-nums]">
         {value ?? '…'}
       </p>
     </div>
@@ -109,7 +109,7 @@ export default function DatasetStats({
   }
 
   return (
-    <section className={`${panelClass} p-5`} aria-label="Dataset statistics">
+    <section className={`${panelClass} px-5 py-[18px]`} aria-label="Dataset statistics">
       <div className="mb-3 grid gap-1">
         {dataset ? (
           <>
