@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { getDatasetStats } from '../actions'
-import type { ClassClipCount, DatasetStats as Stats } from '../actions'
-import { panelClass, panelLabelClass } from '../ui/classes'
+import { apiErrorMessage, getDatasetStats, updateDataset } from '../actions'
+import type { ClassClipCount, Dataset, DatasetStats as Stats } from '../actions'
+import { panelClass } from '../ui/classes'
+import EditableText from './EditableText'
 import { formatBytes } from './sizeColumn'
 
 type ClassOrder = 'fewest' | 'most' | 'name'
@@ -35,11 +36,19 @@ function StatCard({ label, value, title }: StatCardProps) {
 
 type DatasetStatsProps = {
   datasetId: number
+  // null while it loads
+  dataset: Dataset | null
+  onDatasetChange: (dataset: Dataset) => void
   // Changes whenever the dataset's videos may have changed.
   refreshKey: number
 }
 
-export default function DatasetStats({ datasetId, refreshKey }: DatasetStatsProps) {
+export default function DatasetStats({
+  datasetId,
+  dataset,
+  onDatasetChange,
+  refreshKey,
+}: DatasetStatsProps) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [areOptionsShown, setAreOptionsShown] = useState(false)
   const [order, setOrder] = useState<ClassOrder>('fewest')
@@ -78,9 +87,51 @@ export default function DatasetStats({ datasetId, refreshKey }: DatasetStatsProp
     }
   }
 
+  const saveDataset = async (change: { name?: string; description?: string }) => {
+    if (!dataset) {
+      return
+    }
+    if (change.name !== undefined && !change.name) {
+      toast.error('The dataset name cannot be empty')
+      throw new Error('Empty name')
+    }
+    try {
+      onDatasetChange(
+        await updateDataset(datasetId, {
+          name: change.name ?? dataset.name,
+          description: change.description ?? dataset.description,
+        }),
+      )
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to save the dataset'))
+      throw error
+    }
+  }
+
   return (
     <section className={`${panelClass} p-5`} aria-label="Dataset statistics">
-      <p className={`${panelLabelClass} mb-3`}>Statistics</p>
+      <div className="mb-3 grid gap-1">
+        {dataset ? (
+          <>
+            <EditableText
+              label="Dataset name"
+              value={dataset.name}
+              className="text-xl font-semibold text-[#f5f7fb]"
+              onSave={(name) => saveDataset({ name })}
+            />
+            <EditableText
+              label="Dataset description"
+              value={dataset.description}
+              placeholder="No description"
+              multiline
+              className="text-sm text-[#a8b0c3]"
+              onSave={(description) => saveDataset({ description })}
+            />
+          </>
+        ) : (
+          <p className="m-0 text-xl font-semibold text-[#738099]">Dataset #{datasetId}</p>
+        )}
+      </div>
       {/* Fixed height: the class list fills the height of the cards and scrolls inside. */}
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         {/* Two rows: Size, Videos and Clips; then Classes and Videos without clips. */}
@@ -132,11 +183,11 @@ export default function DatasetStats({ datasetId, refreshKey }: DatasetStatsProp
             {stats && classes.length === 0 ? (
               <p className="m-0 text-sm text-[#738099]">No clips yet.</p>
             ) : (
-              <ul className="m-0 grid min-h-0 flex-1 list-none content-start gap-1.5 overflow-y-auto p-0 pr-2">
+              <ul className="m-0 grid min-h-0 flex-1 list-none content-start gap-x-6 gap-y-1.5 overflow-y-auto p-0 pr-2 sm:grid-cols-2 xl:grid-cols-3">
                 {classes.map((item) => (
                   <li
                     key={item.id}
-                    className="grid grid-cols-[minmax(0,160px)_minmax(0,1fr)_3rem] items-center gap-3 text-sm"
+                    className="grid grid-cols-[minmax(0,120px)_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm"
                   >
                     <span className="truncate text-[#a8b0c3]" title={item.name}>
                       {item.name}

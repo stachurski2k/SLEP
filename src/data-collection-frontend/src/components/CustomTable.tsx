@@ -51,6 +51,8 @@ export type CustomTableAction<Row> = {
 type CustomTableProps<Row> = {
   label: string
   heading?: string
+  // false leaves out the heading and the row count above the table.
+  showHeader?: boolean
   columns: CustomTableColumn<Row>[]
   actions?: CustomTableAction<Row>[]
   url: string
@@ -76,6 +78,7 @@ type CustomTableProps<Row> = {
 export default function CustomTable<Row>({
   label,
   heading,
+  showHeader = true,
   columns,
   actions = [],
   url,
@@ -164,7 +167,7 @@ export default function CustomTable<Row>({
   if (isLoading) {
     return (
       <>
-        <TableHeader heading={tableHeading} statusLabel="Loading" />
+        {showHeader ? <TableHeader heading={tableHeading} statusLabel="Loading" /> : null}
         {toolbar}
         <TableState title={`Loading ${normalizedLabel}`} />
       </>
@@ -174,7 +177,9 @@ export default function CustomTable<Row>({
   if (rows.length === 0 && !isPastLastPage) {
     return (
       <>
-        <TableHeader heading={tableHeading} statusLabel={`0 ${normalizedLabel}`} />
+        {showHeader ? (
+          <TableHeader heading={tableHeading} statusLabel={`0 ${normalizedLabel}`} />
+        ) : null}
         {toolbar}
         <div
           className="grid"
@@ -214,10 +219,12 @@ export default function CustomTable<Row>({
 
   return (
     <>
-      <TableHeader
-        heading={tableHeading}
-        statusLabel={`${total ?? rows.length} ${normalizedLabel}`}
-      />
+      {showHeader ? (
+        <TableHeader
+          heading={tableHeading}
+          statusLabel={`${total ?? rows.length} ${normalizedLabel}`}
+        />
+      ) : null}
       {toolbar}
       <div
         className={`overflow-x-auto transition-opacity duration-150 ${isStale ? 'opacity-50' : ''}`}

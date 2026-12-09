@@ -72,6 +72,8 @@ type VideoTableProps = {
   // null lists the videos without a dataset
   datasetId: number | null
   heading: string
+  // false hides the heading and the count (the dataset page shows them in its statistics).
+  showHeader?: boolean
   refreshKey?: number
   selectedVideoId?: Key | null
   onVideoClick?: (video: Video) => void
@@ -119,6 +121,7 @@ function hasFilters(filters: VideoFilters) {
 export default function VideoTable({
   datasetId,
   heading,
+  showHeader = true,
   refreshKey,
   selectedVideoId = null,
   onVideoClick,
@@ -227,6 +230,7 @@ export default function VideoTable({
     <CustomTable<Video>
       label="videos"
       heading={heading}
+      showHeader={showHeader}
       columns={columns}
       url={getVideosUrl(datasetId, appliedFilters, pagination)}
       getRowKey={(video) => video.id}

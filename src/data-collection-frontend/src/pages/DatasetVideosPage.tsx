@@ -7,13 +7,14 @@ import {
   createExportDatasetJob,
   createImportVideoJob,
   deleteVideo,
+  getDataset,
   getDownloadUrl,
   getUploadUrl,
   recomputeDatasetLandmarks,
   recomputeLandmarks,
   uploadFileToSignedUrl,
 } from '../actions'
-import type { ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
+import type { Dataset, ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import DatasetStats from '../components/DatasetStats'
 import ImportJobsTable from '../components/ImportJobsTable'
@@ -45,8 +46,14 @@ export default function DatasetVideosPage() {
   const { datasetId } = useParams()
   const routeState = location.state as DatasetRouteState | null
   const parsedDatasetId = Number(datasetId)
+  // Loaded from the API (also after a reload or an edit); until then the one passed by the link.
+  const [loadedDataset, setLoadedDataset] = useState<Dataset | null>(null)
   const dataset =
-    routeState?.dataset?.id === parsedDatasetId ? routeState.dataset : null
+    loadedDataset?.id === parsedDatasetId
+      ? loadedDataset
+      : routeState?.dataset?.id === parsedDatasetId
+        ? routeState.dataset
+        : null
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -66,6 +73,27 @@ export default function DatasetVideosPage() {
   const [checkedVideoIds, setCheckedVideoIds] = useState<Key[]>([])
   const videoPagination = usePagination(VIDEO_PAGE_SIZE_STORAGE_KEY, parsedDatasetId)
   const [isRecomputing, setIsRecomputing] = useState(false)
+
+  useEffect(() => {
+    if (!Number.isInteger(parsedDatasetId)) {
+      return
+    }
+    let isCurrent = true
+    getDataset(parsedDatasetId)
+      .then((nextDataset) => {
+        if (isCurrent) {
+          setLoadedDataset(nextDataset)
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          toast.error(apiErrorMessage(error, 'Unable to load the dataset'))
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [parsedDatasetId])
   const selectedVideo =
     selectedVideoState.datasetId === parsedDatasetId
       ? selectedVideoState.video
@@ -259,7 +287,12 @@ export default function DatasetVideosPage() {
   return (
     <>
       <section className="grid gap-[18px]">
-        <DatasetStats datasetId={parsedDatasetId} refreshKey={tableRefreshKey} />
+        <DatasetStats
+          datasetId={parsedDatasetId}
+          dataset={dataset}
+          onDatasetChange={setLoadedDataset}
+          refreshKey={tableRefreshKey}
+        />
         <div
           className={`${panelClass} lg:grid lg:grid-cols-[minmax(0,1fr)_30%] lg:items-start`}
         >
@@ -267,6 +300,7 @@ export default function DatasetVideosPage() {
             <VideoTable
               datasetId={parsedDatasetId}
               heading={tableHeading}
+              showHeader={false}
               refreshKey={tableRefreshKey}
               actions={videoActions}
               onVideoClick={(video) =>

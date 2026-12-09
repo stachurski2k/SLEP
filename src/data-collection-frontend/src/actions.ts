@@ -372,6 +372,16 @@ export function createDataset(payload: DatasetPayload) {
   })
 }
 
+export function updateDataset(datasetId: number, payload: DatasetPayload) {
+  return requestJson<Dataset>(`/api/v1/datasets/${datasetId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
 // Adds videos without a dataset to the dataset (moving videos between datasets is refused).
 export function assignVideosToDataset(datasetId: number, videoIds: number[]) {
   return request(`/api/v1/datasets/${datasetId}/videos`, {
