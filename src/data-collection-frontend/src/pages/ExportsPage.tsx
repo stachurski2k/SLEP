@@ -13,6 +13,7 @@ import JobStatusBadge from '../components/JobStatusBadge'
 import TrashIcon from '../components/icons/TrashIcon'
 import { useAuth } from '../auth'
 import { authorColumn } from '../components/authorColumn'
+import { sizeColumn } from '../components/sizeColumn'
 import { panelClass } from '../ui/classes'
 
 const POLL_INTERVAL_MS = 3000
@@ -77,6 +78,10 @@ export default function ExportsPage() {
         className: 'text-[#a8b0c3]',
         render: (job) => (job.format === 'training' ? 'Training' : 'Raw'),
       },
+      sizeColumn<ExportDatasetJob>(
+        (job) => job.size_bytes,
+        'Unknown: the export is not finished or was made before sizes were stored.',
+      ),
       authorColumn<ExportDatasetJob>('Exported by', (job) => job.created_by),
       {
         id: 'created',

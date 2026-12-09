@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { Key } from 'react'
 import type { Dataset } from '../actions'
 import { authorColumn } from './authorColumn'
+import { sizeColumn } from './sizeColumn'
 import CustomTable from './CustomTable'
 import type {
   CustomTableAction,
@@ -42,6 +43,10 @@ export default function DatasetTable({
         className: 'text-[#a8b0c3]',
         render: (dataset) => dataset.description || 'No description',
       },
+      sizeColumn<Dataset>(
+        (dataset) => dataset.size_bytes,
+        'No video measured yet. Recompute the landmarks to measure them.',
+      ),
       authorColumn<Dataset>('Created by', (dataset) => dataset.created_by),
     ],
     [],

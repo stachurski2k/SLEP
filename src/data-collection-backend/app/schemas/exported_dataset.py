@@ -8,6 +8,7 @@ from app.schemas.user import UserRefSchema
 class ExportedDatasetSchema(BaseModel):
     id: int
     filepath: str
+    size_bytes: int | None = None
     videos_count: int
     created_at: datetime
     original_dataset_id: int

@@ -19,9 +19,11 @@ class ExportedDatasetCrud:
         original_dataset_name: str,
         original_dataset_description: str,
         created_by_id: int | None = None,
+        size_bytes: int | None = None,
     ) -> ExportedDatasetSchema:
         exported_dataset = ExportedDataset(
             filepath=filepath,
+            size_bytes=size_bytes,
             videos_count=videos_count,
             created_at=datetime.now(timezone.utc),
             original_dataset_id=original_dataset_id,

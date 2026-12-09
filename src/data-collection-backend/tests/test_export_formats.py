@@ -64,12 +64,15 @@ def load(archive, name):
 
 
 @db_required
-def test_raw_export_keeps_the_stored_layout(exported):
+def test_raw_export_keeps_the_stored_layout(exported, sync_db):
     key, archive = exported("raw")
 
     assert key.endswith("_raw.zip")
     assert sorted(archive.namelist()) == ["CAT/1_2.npy", "DOG/1_1.npy"]
     assert load(archive, "DOG/1_1.npy").shape == (4, 225)
+    with sync_db.connect() as conn:
+        size = conn.execute(text("SELECT size_bytes FROM exported_datasets")).scalar_one()
+    assert size == archive.fp.getbuffer().nbytes
 
 
 @db_required

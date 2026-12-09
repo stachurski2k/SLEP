@@ -156,7 +156,8 @@ def worker(monkeypatch, tmp_path, sync_db):
 
     class FakeS3:
         def download(self, key, path):
-            pass
+            with open(path, "wb") as file:
+                file.write(b"v" * VIDEO_BYTES)
 
         def upload(self, path, key):
             state.uploaded.append(key)
@@ -186,6 +187,9 @@ def worker(monkeypatch, tmp_path, sync_db):
     tasks.run_async(engine.dispose())
 
 
+VIDEO_BYTES = 1000
+
+
 def read_one(engine, sql):
     with engine.connect() as conn:
         return conn.execute(text(sql)).one()
@@ -209,6 +213,9 @@ def test_task_swaps_landmarks_and_moves_clips_to_the_new_rate(sync_db, worker):
     assert read_one(sync_db, "SELECT filepath, landmark_on_video_preview_path FROM landmarks") == (
         "a_t_landmarks.npy", None
     )
+    # The recomputation measures both files: 62 rows x 225 float32 plus the 128-byte .npy header.
+    assert read_one(sync_db, "SELECT size_bytes FROM videos") == (VIDEO_BYTES,)
+    assert read_one(sync_db, "SELECT size_bytes FROM landmarks") == (62 * 225 * 4 + 128,)
     assert read_one(sync_db, "SELECT start_frame_index, end_frame_index FROM clips") == (15, 30)
     assert read_one(sync_db, "SELECT status FROM landmark_jobs") == ("done",)
     assert worker.uploaded == ["a_t_landmarks.npy"]

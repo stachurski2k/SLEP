@@ -67,7 +67,7 @@ class ExportDatasetJobCrud:
             Dataset.name, ExportedDataset.original_dataset_name, "Deleted dataset"
         )
         result = await self.db.execute(
-            select(ExportDatasetJob, dataset_name)
+            select(ExportDatasetJob, dataset_name, ExportedDataset.size_bytes)
             .outerjoin(Dataset, Dataset.id == ExportDatasetJob.original_dataset_id)
             .outerjoin(ExportedDataset, ExportedDataset.id == ExportDatasetJob.exported_dataset_id)
             .order_by(ExportDatasetJob.created_at.desc(), ExportDatasetJob.id.desc())
@@ -78,8 +78,9 @@ class ExportDatasetJobCrud:
             ExportDatasetJobListItemSchema(
                 **ExportDatasetJobSchema.model_validate(job).model_dump(),
                 dataset_name=dataset_name,
+                size_bytes=size_bytes,
             )
-            for job, dataset_name in result.all()
+            for job, dataset_name, size_bytes in result.all()
         ]
 
     async def update_status(

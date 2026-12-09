@@ -22,3 +22,5 @@ class ExportDatasetJobSchema(BaseModel):
 
 class ExportDatasetJobListItemSchema(ExportDatasetJobSchema):
     dataset_name: str
+    # Bytes of the exported zip; None before the export is done or for older exports.
+    size_bytes: int | None = None
