@@ -210,7 +210,7 @@ const DATA = {
       "y": 220,
       "group": "klient",
       "conf": "kod",
-      "desc": "Aplikacja dla uczących się i administratora. Ekrany: logowanie i rejestracja, lista lekcji, lekcja z kamerą, statystyki, ustawienia, panel admina. Sesję (tokeny i rolę) trzyma w localStorage, a przy odpowiedzi 401 sama odświeża token. Wideo z kamery wysyła bezpośrednio do model-service, a wynik rozpoznania do API.",
+      "desc": "Aplikacja dla uczących się i administratora. Ekrany: logowanie i rejestracja, lista lekcji, lekcja z kamerą, statystyki, ustawienia, panel admina. Sesję (tokeny i rolę) trzyma w localStorage, a przy odpowiedzi 401 sama odświeża token. Nagranie wysyła do model-service, a testowy tryb strumienia wysyła klatki JPEG przez WebSocket.",
       "src": "router/AppRoutes.tsx:12-40; api/client.ts:45-77; auth/storage.ts:3-31"
     },
     {
@@ -232,8 +232,8 @@ const DATA = {
       "y": 220,
       "group": "brzeg",
       "conf": "kod",
-      "desc": "Serwuje aplikację na :3443 (HTTPS z własnym certyfikatem, bo kamera działa tylko w bezpiecznym kontekście; :3001 przekierowuje na HTTPS). Proxy /api/ → API (:8000) i /model-service/ → model-service (:5001). Oba proxy idą przez porty hosta (host.docker.internal), nie przez sieć Dockera.",
-      "src": "language-learning-frontend/nginx.conf:1-30; language-learning-frontend/Dockerfile:33-38"
+      "desc": "Serwuje aplikację na :3443 (HTTPS z własnym certyfikatem, bo kamera działa tylko w bezpiecznym kontekście; :3001 przekierowuje na HTTPS). Proxy /api/ → API (:8000) i /model-service/ → model-service (:5001), w tym WebSocket z nagłówkami Upgrade. Oba proxy idą przez porty hosta (host.docker.internal), nie przez sieć Dockera.",
+      "src": "language-learning-frontend/nginx.conf:1-40; language-learning-frontend/Dockerfile:33-38"
     },
     {
       "id": "api",
@@ -276,8 +276,8 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict, do 200 MB) i zwraca etykietę gestu z oceną pewności. Udostępnia też listę znanych znaków (GET /api/v1/classes). Bez uwierzytelniania. Korzysta z GPU, jeśli jest dostępne.",
-      "src": "app/main.py:60-145; docker-compose.yml:98-116"
+      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę z oceną pewności. Testowy WebSocket /api/v1/frames/stream odbiera klatki JPEG i potwierdza ich odbiór; analiza strumienia zostanie dodana później. Udostępnia też listę znanych znaków. Bez uwierzytelniania.",
+      "src": "app/main.py:60-160; docker-compose.yml:98-116"
     },
     {
       "id": "mediapipe",
@@ -348,10 +348,24 @@ const DATA = {
     },
     {
       "id": "nginx>model",
-      "label": "proxy /model-service/ przez port hosta 5001",
-      "proto": "HTTP",
+      "label": "proxy /model-service/ oraz WebSocket przez port hosta 5001",
+      "proto": "HTTP / WebSocket",
       "conf": "kod",
-      "src": "language-learning-frontend/nginx.conf:25-30"
+      "src": "language-learning-frontend/nginx.conf:25-33"
+    },
+    {
+      "id": "model>nginx",
+      "label": "potwierdzenie odbioru klatki",
+      "proto": "WebSocket",
+      "conf": "kod",
+      "src": "app/main.py:130-154"
+    },
+    {
+      "id": "nginx>browser",
+      "label": "odpowiedź WebSocket do przeglądarki",
+      "proto": "WebSocket",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:25-33"
     },
     {
       "id": "api>postgres",
@@ -791,6 +805,30 @@ const DATA = {
           "edges": [],
           "conf": "kod",
           "src": "pages/lessons/LessonPage.tsx:17,191-203,297-336"
+        },
+        {
+          "phase": "Transport klatek",
+          "title": "Test strumienia z kamery",
+          "text": "Osobny przycisk wysyła klatki JPEG przez WebSocket co około 100 ms. model-service sprawdza format i rozmiar, po czym potwierdza odbiór. Na tym etapie serwer jeszcze nie analizuje obrazu.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>model"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/useFrameStream.ts:1-100; app/main.py:130-154"
+        },
+        {
+          "phase": "Transport klatek",
+          "title": "Potwierdzenie odbioru",
+          "text": "Po odebraniu poprawnej klatki usługa odsyła jej numer sekwencyjny. Przeglądarka czeka na potwierdzenie przed wysłaniem następnej klatki, ograniczając kolejkę i tempo transferu.",
+          "nodes": [],
+          "edges": [
+            "model>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "app/main.py:130-154; pages/lessons/useFrameStream.ts:1-100"
         },
         {
           "phase": "Rozpoznanie",

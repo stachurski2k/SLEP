@@ -10,7 +10,7 @@ import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -125,6 +125,29 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
         tmp_path.unlink(missing_ok=True)
 
     return PredictionResponse(label=result.label, score=result.score, margin=result.margin)
+
+
+@app.websocket("/api/v1/frames/stream")
+async def receive_frame_stream(websocket: WebSocket) -> None:
+    """Receive JPEG frames from a browser; inference will be added in a later step."""
+    await websocket.accept()
+    await websocket.send_json({"type": "ready"})
+    sequence = 0
+
+    try:
+        while True:
+            frame = await websocket.receive_bytes()
+            if len(frame) > 512 * 1024:
+                await websocket.close(code=1009, reason="Frame exceeds 512 KB")
+                return
+            if len(frame) < 4 or frame[:2] != b"\xff\xd8" or frame[-2:] != b"\xff\xd9":
+                await websocket.close(code=1003, reason="Expected a JPEG frame")
+                return
+
+            sequence += 1
+            await websocket.send_json({"type": "frame_received", "sequence": sequence})
+    except WebSocketDisconnect:
+        pass
 
 
 @app.get("/api/v1/health", response_model=HealthResponse)

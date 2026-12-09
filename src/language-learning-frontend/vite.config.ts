@@ -10,6 +10,7 @@ export default defineConfig({
       '/api': 'http://localhost:8000',
       '/model-service': {
         target: 'http://localhost:5001',
+        ws: true,
         rewrite: (path) => path.replace(/^\/model-service/, ''),
       },
     },
