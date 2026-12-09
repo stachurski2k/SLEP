@@ -18,10 +18,13 @@ RUN groupadd --system --gid 999 nonroot \
     && useradd --system --gid 999 --uid 999 --create-home nonroot
 RUN mkdir -p /app/models && chown -R nonroot:nonroot /app/models
 
-# 3. Download the model as ROOT (so curl works) but save to the owned folder
-RUN curl -L https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/1/holistic_landmarker.task \
-    -o /app/models/holistic_landmarker.task \
-    && chown nonroot:nonroot /app/models/holistic_landmarker.task
+# 3. Download the models as ROOT (so curl works) but save to the owned folder. The same hand and
+#    pose models as research/test_version/MediapipeModels and the model service.
+RUN curl -fL https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task \
+    -o /app/models/hand_landmarker.task \
+    && curl -fL https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task \
+    -o /app/models/pose_landmarker_full.task \
+    && chown nonroot:nonroot /app/models/*.task
 
 WORKDIR /app
 

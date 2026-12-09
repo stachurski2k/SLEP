@@ -15,12 +15,12 @@ from app.crud.dataset import DatasetCrud
 from app.crud.export_dataset_job import ExportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.crud.landmark_job import LandmarkJobCrud
-from app.models.export_dataset_job import ExportDatasetJobStatusEnum
+from app.models.export_dataset_job import ExportDatasetJobStatusEnum, ExportFormatEnum
 from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.models.landmark_job import LandmarkJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service
-from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout
+from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout, to_training_features
 from app.db.database import AsyncSessionLocal
 from app.crud.video import VideoCrud
 from app.core.config import config
@@ -456,6 +456,9 @@ def recompute_landmarks(self, job_id: int):
 _UNSAFE_PATH_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
+TRAINING_FEATURES_DIR = "Features"
+
+
 def class_folder_name(gesture_class) -> str:
     """Folder for a class's clips in the export zip: its name, made safe as a path segment."""
     name = _UNSAFE_PATH_CHARS.sub("_", gesture_class.name).strip().strip(".")
@@ -551,8 +554,16 @@ def export_dataset_task(self, job_id: int):
                         
                         # Force in-memory array copy to release the memmap handle after slicing;
                         # files from before the face mesh was dropped get the same columns.
-                        clip_landmarks = np.array(to_current_layout(landmarks_array[start : end + 1]))
-                        class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
+                        clip_frames = landmarks_array[start : end + 1]
+                        if job.format == ExportFormatEnum.training:
+                            # research/test_version reads Features/<class>/*.npy (144 columns).
+                            clip_landmarks = to_training_features(clip_frames)
+                            class_dir = os.path.join(
+                                temp_dir, TRAINING_FEATURES_DIR, class_folder_name(clip.gesture_class)
+                            )
+                        else:
+                            clip_landmarks = np.array(to_current_layout(clip_frames))
+                            class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
                         os.makedirs(class_dir, exist_ok=True)
                         clip_filepath = os.path.join(class_dir, f"{video.id}_{clip.id}.npy")
                         np.save(clip_filepath, clip_landmarks)
@@ -577,7 +588,7 @@ def export_dataset_task(self, job_id: int):
             raise PermanentTaskError("No clips were exported. The dataset is empty or videos have no clips.")
 
         # Zip the directory
-        zip_filename = f"dataset_{dataset.id}_export_{job_id}.zip"
+        zip_filename = f"dataset_{dataset.id}_export_{job_id}_{job.format.value}.zip"
         local_zip_path = os.path.join(config.tmp_dir, zip_filename)
         
         with zipfile.ZipFile(local_zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_file:
@@ -585,7 +596,7 @@ def export_dataset_task(self, job_id: int):
                 for file in files:
                     if file.endswith('.npy') and not file.endswith('_raw.npy'):
                         file_path = os.path.join(root, file)
-                        # Keep the class folder: <class name>/<video>_<clip>.npy
+                        # Keep the class folder: [Features/]<class name>/<video>_<clip>.npy
                         zip_file.write(file_path, arcname=os.path.relpath(file_path, temp_dir))
 
         # Upload zip to S3

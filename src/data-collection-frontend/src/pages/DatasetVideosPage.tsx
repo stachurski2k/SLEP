@@ -9,10 +9,11 @@ import {
   deleteVideo,
   getDownloadUrl,
   getUploadUrl,
+  recomputeDatasetLandmarks,
   recomputeLandmarks,
   uploadFileToSignedUrl,
 } from '../actions'
-import type { ImportVideoUploadPayload, Video } from '../actions'
+import type { ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
@@ -48,6 +49,7 @@ export default function DatasetVideosPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('raw')
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [selectedVideoState, setSelectedVideoState] = useState<{
     datasetId: number
@@ -173,7 +175,7 @@ export default function DatasetVideosPage() {
     setIsExporting(true)
 
     try {
-      await createExportDatasetJob(parsedDatasetId)
+      await createExportDatasetJob(parsedDatasetId, exportFormat)
       toast.success('Export started', {
         action: { label: 'View exports', onClick: () => navigate(routes.exports) },
       })
@@ -184,15 +186,21 @@ export default function DatasetVideosPage() {
     }
   }
 
+  // The checked videos, or every video of the dataset when none is checked.
   const handleRecomputeLandmarks = async () => {
     setIsRecomputing(true)
 
     try {
-      const jobs = await recomputeLandmarks(checkedVideoIds.map(Number))
+      const jobs =
+        checkedVideoIds.length > 0
+          ? await recomputeLandmarks(checkedVideoIds.map(Number))
+          : await recomputeDatasetLandmarks(parsedDatasetId)
       setCheckedVideoIds([])
       setTableRefreshKey((currentValue) => currentValue + 1)
       toast.success(
-        `Queued landmark recomputation of ${jobs.length} ${jobs.length === 1 ? 'video' : 'videos'}`,
+        jobs.length === 0
+          ? 'All videos are already being recomputed'
+          : `Queued landmark recomputation of ${jobs.length} ${jobs.length === 1 ? 'video' : 'videos'}`,
       )
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Unable to recompute landmarks'))
@@ -340,12 +348,29 @@ export default function DatasetVideosPage() {
             className={`${secondaryButtonClass} max-[720px]:w-full`}
             type="button"
             onClick={() => void handleRecomputeLandmarks()}
-            disabled={checkedVideoIds.length === 0 || isRecomputing}
-            title="Compute the motion data of the checked videos again; their clips keep their place in time"
+            disabled={isRecomputing}
+            title={
+              checkedVideoIds.length > 0
+                ? 'Compute the motion data of the checked videos again; their clips keep their place in time'
+                : 'Compute the motion data of every video in this dataset again; their clips keep their place in time'
+            }
           >
-            {isRecomputing ? 'Queueing...' : 'Recompute Landmarks'}
-            {checkedVideoIds.length > 0 ? ` (${checkedVideoIds.length})` : ''}
+            {isRecomputing
+              ? 'Queueing...'
+              : checkedVideoIds.length > 0
+                ? `Recompute Landmarks (${checkedVideoIds.length})`
+                : 'Recompute All Landmarks'}
           </button>
+          <select
+            className={`${secondaryButtonClass} max-[720px]:w-full`}
+            value={exportFormat}
+            onChange={(event) => setExportFormat(event.target.value as ExportFormat)}
+            aria-label="Export format"
+            title="Raw: landmarks as stored (225 values per frame). Training: Features/<class>/*.npy with 144 values per frame, ready for research/test_version."
+          >
+            <option value="raw">Raw landmarks</option>
+            <option value="training">Training format</option>
+          </select>
           <button
             className={`${secondaryButtonClass} max-[720px]:w-full`}
             type="button"

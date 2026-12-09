@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select
 
 from app.models.dataset import Dataset
 from app.models.exported_dataset import ExportedDataset
-from app.models.export_dataset_job import ExportDatasetJob, ExportDatasetJobStatusEnum
+from app.models.export_dataset_job import ExportDatasetJob, ExportDatasetJobStatusEnum, ExportFormatEnum
 from app.schemas.export_dataset_job import ExportDatasetJobListItemSchema, ExportDatasetJobSchema
 
 
@@ -14,12 +14,16 @@ class ExportDatasetJobCrud:
         self.db = db
 
     async def create(
-        self, original_dataset_id: int, created_by_id: int | None = None
+        self,
+        original_dataset_id: int,
+        format: ExportFormatEnum = ExportFormatEnum.raw,
+        created_by_id: int | None = None,
     ) -> ExportDatasetJobSchema:
         now = datetime.now(timezone.utc)
         job = ExportDatasetJob(
             original_dataset_id=original_dataset_id,
             status=ExportDatasetJobStatusEnum.in_queue,
+            format=format,
             created_at=now,
             updated_at=now,
             created_by_id=created_by_id,
