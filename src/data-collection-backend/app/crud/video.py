@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, select
+from sqlalchemy import BigInteger, func, select
 from sqlalchemy.orm import selectinload
 
 from app.models.video import Video
@@ -30,6 +30,7 @@ class VideoCrud:
         total_length_seconds: float = 0,
         dataset_id: int | None = None,
         created_by_id: int | None = None,
+        size_bytes: int | None = None,
     ) -> VideoSummarySchema:
         video = Video(
             name=name,
@@ -39,6 +40,7 @@ class VideoCrud:
             total_length_seconds=total_length_seconds,
             dataset_id=dataset_id,
             created_by_id=created_by_id,
+            size_bytes=size_bytes,
         )
         self.db.add(video)
         await self.db.flush()
@@ -82,13 +84,20 @@ class VideoCrud:
         dataset_id: int | None = None,
         unassigned: bool = False,
     ) -> list[VideoSummarySchema]:
-        query = self._filter(select(Video), dataset_id, unassigned).order_by(Video.id.asc())
+        landmarks_size = (
+            select(func.sum(Landmark.size_bytes).cast(BigInteger))
+            .where(Landmark.video_id == Video.id)
+            .scalar_subquery()
+        )
+        query = self._filter(select(Video, landmarks_size), dataset_id, unassigned).order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
-        videos = result.scalars().all()
-        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video in videos])
+        rows = result.all()
+        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video, _ in rows])
         return [
-            VideoSummarySchema.model_validate(video).model_copy(update={"landmarks_job": jobs.get(video.id)})
-            for video in videos
+            VideoSummarySchema.model_validate(video).model_copy(
+                update={"landmarks_job": jobs.get(video.id), "landmarks_size_bytes": size}
+            )
+            for video, size in rows
         ]
 
     async def update(
@@ -269,7 +278,9 @@ class VideoCrud:
     # Landmarks (managed through video as aggregate root)
     # ------------------------------------------------------------------
 
-    async def replace_landmark_file(self, video_id: int, filepath: str) -> list[str]:
+    async def replace_landmark_file(
+        self, video_id: int, filepath: str, size_bytes: int | None = None
+    ) -> list[str]:
         """Point the video's landmarks at a new file; returns the S3 keys of the replaced files."""
         landmarks = (
             await self.db.execute(select(Landmark).where(Landmark.video_id == video_id))
@@ -278,7 +289,7 @@ class VideoCrud:
         for landmark in landmarks:
             old_keys += [landmark.filepath, landmark.landmark_on_video_preview_path]
             await self.db.delete(landmark)
-        self.db.add(Landmark(video_id=video_id, filepath=filepath))
+        self.db.add(Landmark(video_id=video_id, filepath=filepath, size_bytes=size_bytes))
         await self.db.flush()
         return [key for key in dict.fromkeys(old_keys) if key and key != filepath]
 
@@ -293,6 +304,7 @@ class VideoCrud:
         video_id: int,
         filepath: str,
         landmark_on_video_preview_path: str | None = None,
+        size_bytes: int | None = None,
     ) -> LandmarkSchema | None:
         video = await self.db.get(Video, video_id)
         if not video:
@@ -301,6 +313,7 @@ class VideoCrud:
             video_id=video_id,
             filepath=filepath,
             landmark_on_video_preview_path=landmark_on_video_preview_path,
+            size_bytes=size_bytes,
         )
         self.db.add(landmark)
         await self.db.flush()

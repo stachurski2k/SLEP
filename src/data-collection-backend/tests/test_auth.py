@@ -237,3 +237,24 @@ def test_records_outlive_their_author(client, sync_db):
 
     datasets = client.get("/api/v1/datasets/", headers=bob).json()
     assert [(d["name"], d["created_by"]) for d in datasets] == [("D", None)]
+
+
+def test_lists_show_the_measured_sizes(client, sync_db):
+    anna = auth(register(client, "anna@example.com"))
+    dataset_id = client.post("/api/v1/datasets/", json={"name": "D", "description": ""}, headers=anna).json()["id"]
+    with sync_db.begin() as conn:
+        measured = conn.execute(text(
+            "INSERT INTO videos (name, filepath, dataset_id, size_bytes) VALUES ('m', 'm.mp4', :d, 1000) RETURNING id"
+        ), {"d": dataset_id}).scalar_one()
+        conn.execute(text("INSERT INTO landmarks (filepath, video_id, size_bytes) VALUES ('m.npy', :v, 200)"),
+                     {"v": measured})
+        # Imported before sizes were stored and not recomputed yet.
+        old = conn.execute(text(
+            "INSERT INTO videos (name, filepath, dataset_id) VALUES ('o', 'o.mp4', :d) RETURNING id"
+        ), {"d": dataset_id}).scalar_one()
+        conn.execute(text("INSERT INTO landmarks (filepath, video_id) VALUES ('o.npy', :v)"), {"v": old})
+
+    videos = client.get(f"/api/v1/videos/?dataset_id={dataset_id}", headers=anna).json()
+    assert [(v["size_bytes"], v["landmarks_size_bytes"]) for v in videos] == [(1000, 200), (None, None)]
+    datasets = client.get("/api/v1/datasets/", headers=anna).json()
+    assert [d["size_bytes"] for d in datasets] == [1200]

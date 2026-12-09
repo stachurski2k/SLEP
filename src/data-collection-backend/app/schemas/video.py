@@ -13,6 +13,9 @@ class VideoSummarySchema(BaseModel):
     fps: float
     # Frames / fps; the editor's length for browser recordings whose file stores none.
     total_length_seconds: float
+    # Bytes in S3 of the video and of its landmark files; None until measured (import or recompute).
+    size_bytes: int | None = None
+    landmarks_size_bytes: int | None = None
     # Latest landmark recomputation, None when the landmarks were never recomputed.
     landmarks_job: LandmarkJobSchema | None = None
     created_by: UserRefSchema | None = None
@@ -28,6 +31,7 @@ class VideoSchema(BaseModel):
     fps: float
     landmarks_job: LandmarkJobSchema | None = None
     total_length_seconds: float
+    size_bytes: int | None = None
     dataset_id: int | None
     created_by: UserRefSchema | None = None
     landmarks: list[LandmarkSchema] = []

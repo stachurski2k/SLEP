@@ -1,8 +1,16 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import BigInteger, func, select
 
 from app.models.dataset import Dataset
+from app.models.landmarks import Landmark
+from app.models.video import Video
 from app.schemas.dataset import DatasetSchema
+
+
+def _sum_known(*sizes: int | None) -> int | None:
+    """Sum of the known sizes; None when none is known."""
+    known = [size for size in sizes if size is not None]
+    return sum(known) if known else None
 
 
 class DatasetCrud:
@@ -23,12 +31,29 @@ class DatasetCrud:
         return DatasetSchema.model_validate(result)
 
     async def read_list(self, page: int = 0, limit: int = 100) -> list[DatasetSchema]:
+        """With the bytes of the dataset's measured videos and landmark files (unmeasured count as 0)."""
+        videos_size = (
+            select(func.sum(Video.size_bytes).cast(BigInteger))
+            .where(Video.dataset_id == Dataset.id)
+            .scalar_subquery()
+        )
+        landmarks_size = (
+            select(func.sum(Landmark.size_bytes).cast(BigInteger))
+            .join(Video, Video.id == Landmark.video_id)
+            .where(Video.dataset_id == Dataset.id)
+            .scalar_subquery()
+        )
         result = await self.db.execute(
-            select(Dataset)
+            select(Dataset, videos_size, landmarks_size)
             .offset(page * limit)
             .limit(limit)
         )
-        return [DatasetSchema.model_validate(row) for row in result.scalars().all()]
+        return [
+            DatasetSchema.model_validate(dataset).model_copy(
+                update={"size_bytes": _sum_known(videos, landmarks)}
+            )
+            for dataset, videos, landmarks in result.all()
+        ]
 
     async def update(self, dataset_id: int, name: str, description: str) -> DatasetSchema | None:
         dataset = await self.db.get(Dataset, dataset_id)

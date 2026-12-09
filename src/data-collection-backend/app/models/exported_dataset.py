@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, DateTime
+from sqlalchemy import BigInteger, Column, String, Integer, Boolean, ForeignKey, DateTime
 from app.db.database import Base
 from app.models.user import User
 
@@ -12,6 +12,8 @@ class ExportedDataset(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     filepath: Mapped[str] = mapped_column(String)
+    # Bytes of the zip in S3; NULL for exports made before the size was stored.
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     videos_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

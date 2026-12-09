@@ -179,6 +179,9 @@ class ComputedLandmarks:
     fps: float
     frame_count: int
     length_seconds: float
+    # Bytes of the video (after a remux) and of the landmarks file, as stored in S3.
+    video_size_bytes: int
+    npy_size_bytes: int
     # The source video was rewritten in S3 (see make_seekable).
     source_rewritten: bool = False
 
@@ -247,7 +250,15 @@ def compute_landmarks(s3_service: S3Service, source_key: str, client_duration: f
         np.save(local_npy_path, landmarks_array)
         s3_service.upload(local_npy_path, npy_key)
         logger.info(f"{source_key}: uploaded landmarks shape={landmarks_array.shape} as {npy_key}")
-        return ComputedLandmarks(npy_key, fps, frame_count, length_seconds, source_rewritten)
+        return ComputedLandmarks(
+            npy_key,
+            fps,
+            frame_count,
+            length_seconds,
+            video_size_bytes=os.path.getsize(local_path),
+            npy_size_bytes=os.path.getsize(local_npy_path),
+            source_rewritten=source_rewritten,
+        )
     finally:
         for path in (local_path, local_npy_path):
             if os.path.exists(path):
@@ -298,8 +309,9 @@ def process_video(self, job_id: int):
                         computed.length_seconds,
                         video_job.dataset_id,
                         created_by_id=video_job.created_by_id,
+                        size_bytes=computed.video_size_bytes,
                     )
-                    await crud.add_landmark(video.id, s3_key)
+                    await crud.add_landmark(video.id, s3_key, size_bytes=computed.npy_size_bytes)
                     if video_job.gesture_class_id is not None and video_job.gesture_type_id is not None:
                         if fps <= 0:
                             raise PermanentTaskError("Cannot place clip: video fps is unknown")
@@ -412,7 +424,9 @@ def recompute_landmarks(self, job_id: int):
                     if not locked:
                         raise PermanentTaskError(f"Video {video.id} was deleted")
                     old_fps = locked.fps
-                    old_keys = await crud.replace_landmark_file(video.id, computed.npy_key)
+                    old_keys = await crud.replace_landmark_file(
+                        video.id, computed.npy_key, computed.npy_size_bytes
+                    )
                     await crud.rescale_clips(
                         video.id,
                         lambda start, end: rescale_frame_range(
@@ -421,6 +435,8 @@ def recompute_landmarks(self, job_id: int):
                     )
                     locked.fps = computed.fps
                     locked.total_length_seconds = computed.length_seconds
+                    # Also fills the size of videos imported before sizes were stored.
+                    locked.size_bytes = computed.video_size_bytes
                     await LandmarkJobCrud(session).update_status(job_id, LandmarkJobStatusEnum.done)
                     await session.commit()
                     return old_keys
@@ -602,6 +618,7 @@ def export_dataset_task(self, job_id: int):
         # Upload zip to S3
         s3_zip_key = f"exports/{zip_filename}"
         s3_service.upload(local_zip_path, s3_zip_key, content_type="application/zip")
+        zip_size_bytes = os.path.getsize(local_zip_path)
 
         # Save exported dataset and update job status
         async def _save_export_results():
@@ -609,6 +626,7 @@ def export_dataset_task(self, job_id: int):
                 exported_crud = ExportedDatasetCrud(session)
                 exported_record = await exported_crud.create(
                     filepath=s3_zip_key,
+                    size_bytes=zip_size_bytes,
                     videos_count=video_count,
                     original_dataset_id=dataset.id,
                     original_dataset_name=dataset.name,

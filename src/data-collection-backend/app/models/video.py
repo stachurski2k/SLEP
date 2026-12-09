@@ -1,6 +1,6 @@
 from __future__ import annotations
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Column, String, Integer, Boolean, ForeignKey, Double
+from sqlalchemy import BigInteger, Column, String, Integer, Boolean, ForeignKey, Double
 from app.db.database import Base
 from app.models.user import User
 from app.models.dataset import Dataset
@@ -20,6 +20,8 @@ class Video(Base):
     # Real (not rounded) rate: landmark row i belongs to i / fps seconds of the video.
     fps: Mapped[float] = mapped_column(Double, default=0, server_default="0")
     total_length_seconds: Mapped[float] = mapped_column(Double, default=0,server_default="0")
+    # Bytes of the video file in S3; NULL until measured by an import or a landmark recomputation.
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 
     # Children go together with the video: the database deletes them (ON DELETE CASCADE), so the ORM
     # neither loads them nor tries to set their video_id to NULL (which is NOT NULL).

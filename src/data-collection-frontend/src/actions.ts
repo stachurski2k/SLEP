@@ -8,6 +8,8 @@ export type Dataset = {
   name: string
   description: string
   created_by: UserRef | null
+  // Bytes of the measured videos and landmark files in S3; null when none is measured (lists only).
+  size_bytes?: number | null
 }
 
 export type DatasetPayload = {
@@ -26,6 +28,10 @@ export type Video = {
   // Latest landmark recomputation; null when the landmarks were never recomputed.
   landmarks_job: LandmarkJob | null
   created_by: UserRef | null
+  // Bytes in S3; null until an import or a landmark recomputation measures them.
+  size_bytes: number | null
+  // Only in video lists.
+  landmarks_size_bytes?: number | null
 }
 
 export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
@@ -503,6 +509,8 @@ export type ExportDatasetJob = {
   error_message: string | null
   exported_dataset_id: number | null
   created_by: UserRef | null
+  // Bytes of the zip; null before the export is done and for exports made before sizes were stored.
+  size_bytes: number | null
 }
 
 export function createExportDatasetJob(datasetId: number, format: ExportFormat) {

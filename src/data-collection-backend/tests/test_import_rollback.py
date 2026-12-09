@@ -18,7 +18,8 @@ class FakeS3:
         self.deleted = []
 
     def download(self, key, path):
-        pass
+        with open(path, "wb") as file:
+            file.write(b"video")
 
     def upload(self, path, key):
         self.uploaded.append(key)
@@ -91,7 +92,7 @@ def worker(monkeypatch, tmp_path):
             state.video_authors.append(kwargs.get("created_by_id"))
             return SimpleNamespace(id=1)
 
-        async def add_landmark(self, *args):
+        async def add_landmark(self, *args, **kwargs):
             pass
 
         async def unused_files(self, keys):

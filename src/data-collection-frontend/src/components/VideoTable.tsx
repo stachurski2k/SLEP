@@ -3,6 +3,7 @@ import type { Key } from 'react'
 import { isLandmarkJobActive } from '../actions'
 import type { LandmarkJobStatus, Video } from '../actions'
 import { authorColumn } from './authorColumn'
+import { formatBytes, sizeColumn } from './sizeColumn'
 import CustomTable from './CustomTable'
 import type { CustomTableAction, CustomTableColumn } from './CustomTable'
 import type { Pagination } from './usePagination'
@@ -11,6 +12,15 @@ import type { Pagination } from './usePagination'
 const UNPAGED_LIMIT = 50
 
 const POLL_INTERVAL_MS = 3000
+
+// Video and landmarks together; unknown while the video itself is not measured.
+function videoSize(video: Video) {
+  return video.size_bytes == null ? null : video.size_bytes + (video.landmarks_size_bytes ?? 0)
+}
+
+function formatOptionalBytes(bytes: number | null | undefined) {
+  return bytes == null ? 'not measured' : formatBytes(bytes)
+}
 
 const truncatedTextClass = 'overflow-hidden text-ellipsis whitespace-nowrap'
 
@@ -124,16 +134,12 @@ export default function VideoTable({
           </span>
         ),
       },
-      {
-        id: 'filepath',
-        header: 'Path',
-        className: 'max-w-[420px] text-[#738099]',
-        render: (video) => (
-          <span className={`block ${truncatedTextClass}`} title={video.filepath}>
-            {video.filepath}
-          </span>
-        ),
-      },
+      sizeColumn<Video>(
+        videoSize,
+        'Not measured yet. Recompute the landmarks to measure it.',
+        (video) =>
+          `Video ${formatOptionalBytes(video.size_bytes)}, landmarks ${formatOptionalBytes(video.landmarks_size_bytes)}`,
+      ),
       {
         id: 'landmarks',
         header: 'Landmarks',
