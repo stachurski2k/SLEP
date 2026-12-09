@@ -8,8 +8,8 @@ services:
     ports:
       - 6379:6379
     volumes:
-      - redis-data:/data  
-    command: redis-server --appendonly yes  
+      - redis-data:/data
+    command: redis-server --appendonly yes
     networks:
       - slep-network
 
@@ -63,7 +63,7 @@ services:
       - postgres-data:/var/lib/postgressql/data
     # data-collection-api czeka na gotową bazę, bo przy starcie aplikuje migracje Alembica
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d slep"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d slep" ]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -90,8 +90,8 @@ services:
     container_name: language-learning-frontend
     restart: unless-stopped
     ports:
-      - 3001:80   # HTTP -> przekierowanie na HTTPS
-      - 3443:443  # HTTPS (wymagane przez kamerę)
+      - 3001:80 # HTTP -> przekierowanie na HTTPS
+      - 3443:443 # HTTPS (wymagane przez kamerę)
     # nginx proxuje /api -> :8000 i /model-service -> :5001 przez host
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -112,14 +112,14 @@ services:
       - model-service-storage:/app/storage
     networks:
       - slep-network
-    # GPU wymaga nvidia-container-toolkit na hoście
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+      # GPU wymaga nvidia-container-toolkit na hoście
+      #deploy:
+      # resources:
+      # reservations:
+      #  devices:
+      #    - driver: nvidia
+      #    count: 1
+      #     capabilities: [gpu]
 
   data-collection-api:
     build:
@@ -137,7 +137,7 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
-    command: uvicorn app.main:app --host 0.0.0.0 --port 5000 
+    command: uvicorn app.main:app --host 0.0.0.0 --port 5000
 
   data-collection-worker:
     build:
@@ -153,9 +153,10 @@ services:
     volumes:
       - ./src/data-collection-backend/tmp:/tmp-dir
     command: celery -A app.workers.celery_app worker --loglevel=info
-    
-  data-collection-flower:  # optional: Worker monitoring UI
-    build: 
+
+  data-collection-flower:
+    # optional: Worker monitoring UI
+    build:
       context: ./src/data-collection-backend
     command: celery -A app.workers.celery_app flower --port=5555
     ports:
@@ -171,8 +172,8 @@ services:
       context: ./src/data-collection-frontend
     restart: unless-stopped
     ports:
-      - 3000:80   # HTTP -> przekierowanie na HTTPS
-      - 3444:443  # HTTPS (wymagane przez kamerę)
+      - 3000:80 # HTTP -> przekierowanie na HTTPS
+      - 3444:443 # HTTPS (wymagane przez kamerę)
     depends_on:
       - data-collection-api
     networks:

@@ -13,7 +13,6 @@ import type { Lesson as StaticLesson } from '../../types/lesson'
 import type { LessonCompletionResult } from '../../types/progress'
 
 import { parseMediaUrl } from '../../utils/media'
-import { useFrameStream } from './useFrameStream'
 
 const recordingDurationMs = 3_000
 const feedbackDurationMs = 2_000
@@ -125,12 +124,6 @@ function LessonSession({
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const {
-    start: startFrameStream,
-    stop: stopFrameStream,
-    status: frameStreamStatus,
-    framesSent,
-  } = useFrameStream(videoRef)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const recordingTimeoutRef = useRef<number | null>(null)
   const feedbackTimeoutRef = useRef<number | null>(null)
@@ -207,25 +200,6 @@ function LessonSession({
     if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream
     await videoRef.current.play()
     return isMountedRef.current ? stream : null
-  }
-
-  const startCameraFrameStream = async () => {
-    try {
-      const stream = await enableCamera()
-      if (stream) startFrameStream()
-    } catch (error) {
-      toast.error(
-        error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'Camera access is required to send frames.'
-          : 'Could not start camera frame streaming.',
-      )
-    }
-  }
-
-  const stopCameraFrameStream = () => {
-    stopFrameStream()
-    stopStream(streamRef.current)
-    streamRef.current = null
   }
 
   const evaluateRecording = async (recording: Blob) => {
@@ -532,30 +506,12 @@ function LessonSession({
               <div className="flex flex-col items-center gap-3">
                 <button
                   type="button"
-                  disabled={frameStreamStatus === 'connecting' || frameStreamStatus === 'streaming'}
                   className={`${primaryButtonClass} gap-3 px-8 py-5 text-lg sm:px-10 sm:py-6 sm:text-xl`}
                   onClick={() => void recordGesture()}
                 >
                   <span className="size-3.5 rounded-full bg-foreground sm:size-4" aria-hidden="true" />
                   Start recording
                 </button>
-                {frameStreamStatus === 'idle' || frameStreamStatus === 'error' ? (
-                  <button
-                    type="button"
-                    className="rounded-xl border border-white/30 bg-black/60 px-5 py-3 text-sm font-semibold text-white transition hover:bg-black/80"
-                    onClick={() => void startCameraFrameStream()}
-                  >
-                    Send camera frames to backend
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="rounded-xl border border-red-300/50 bg-black/60 px-5 py-3 text-sm font-semibold text-white transition hover:bg-black/80"
-                    onClick={stopCameraFrameStream}
-                  >
-                    Stop frame stream
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -584,17 +540,6 @@ function LessonSession({
               </div>
             )}
 
-            {frameStreamStatus === 'streaming' && (
-              <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground">
-                Sending frames · {framesSent} received
-              </div>
-            )}
-
-            {frameStreamStatus === 'error' && (
-              <div className="absolute top-4 right-4 rounded-full bg-red-950/80 px-4 py-2 text-sm font-medium text-red-100">
-                Frame stream connection failed
-              </div>
-            )}
 
             {isFeedback && (
               <div
