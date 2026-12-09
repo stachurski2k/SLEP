@@ -1,10 +1,12 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import BigInteger, func, select
 
+from app.models.clip import Clip
 from app.models.dataset import Dataset
+from app.models.gesture_class import GestureClass
 from app.models.landmarks import Landmark
 from app.models.video import Video
-from app.schemas.dataset import DatasetSchema
+from app.schemas.dataset import ClassClipCountSchema, DatasetSchema, DatasetStatsSchema
 
 
 def _sum_known(*sizes: int | None) -> int | None:
@@ -54,6 +56,47 @@ class DatasetCrud:
             )
             for dataset, videos, landmarks in result.all()
         ]
+
+    async def read_stats(self, dataset_id: int) -> DatasetStatsSchema:
+        """Videos, clips per gesture class and the storage of the dataset."""
+        in_dataset = Video.dataset_id == dataset_id
+        videos_count = await self.db.scalar(select(func.count(Video.id)).where(in_dataset))
+        has_clips = select(Clip.id).where(Clip.video_id == Video.id).exists()
+        videos_without_clips = await self.db.scalar(
+            select(func.count(Video.id)).where(in_dataset, ~has_clips)
+        )
+        unmeasured_videos = await self.db.scalar(
+            select(func.count(Video.id)).where(in_dataset, Video.size_bytes.is_(None))
+        )
+        videos_size = await self.db.scalar(
+            select(func.sum(Video.size_bytes).cast(BigInteger)).where(in_dataset)
+        )
+        landmarks_size = await self.db.scalar(
+            select(func.sum(Landmark.size_bytes).cast(BigInteger))
+            .join(Video, Video.id == Landmark.video_id)
+            .where(in_dataset)
+        )
+        clips_count = func.count(Clip.id)
+        rows = await self.db.execute(
+            select(GestureClass.id, GestureClass.name, clips_count)
+            .join(Clip, Clip.gesture_class_id == GestureClass.id)
+            .join(Video, Video.id == Clip.video_id)
+            .where(in_dataset)
+            .group_by(GestureClass.id, GestureClass.name)
+            .order_by(clips_count, GestureClass.name)
+        )
+        classes = [
+            ClassClipCountSchema(id=class_id, name=name, clips_count=count)
+            for class_id, name, count in rows.all()
+        ]
+        return DatasetStatsSchema(
+            videos_count=videos_count,
+            clips_count=sum(item.clips_count for item in classes),
+            videos_without_clips_count=videos_without_clips,
+            size_bytes=_sum_known(videos_size, landmarks_size),
+            unmeasured_videos_count=unmeasured_videos,
+            classes=classes,
+        )
 
     async def update(self, dataset_id: int, name: str, description: str) -> DatasetSchema | None:
         dataset = await self.db.get(Dataset, dataset_id)

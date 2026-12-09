@@ -6,7 +6,9 @@ from sqlalchemy.orm import selectinload
 
 from app.models.video import Video
 from app.models.clip import Clip
+from app.models.gesture_class import GestureClass
 from app.models.landmarks import Landmark
+from app.models.user import User
 from app.crud.landmark_job import LandmarkJobCrud
 from app.schemas.video import VideoSchema, VideoSummarySchema
 from app.schemas.clip import ClipSchema
@@ -66,16 +68,53 @@ class VideoCrud:
         return VideoSchema.model_validate(video).model_copy(update={"landmarks_job": jobs.get(video.id)})
 
     @staticmethod
-    def _filter(query, dataset_id: int | None, unassigned: bool):
+    def _filter(
+        query,
+        dataset_id: int | None,
+        unassigned: bool,
+        name: str | None = None,
+        gesture_class: str | None = None,
+        unlabeled: bool = False,
+        author: str | None = None,
+    ):
+        """Text filters match a part of the name, ignoring case; all filters must hold."""
         if unassigned:
-            return query.where(Video.dataset_id.is_(None))
-        if dataset_id is not None:
-            return query.where(Video.dataset_id == dataset_id)
+            query = query.where(Video.dataset_id.is_(None))
+        elif dataset_id is not None:
+            query = query.where(Video.dataset_id == dataset_id)
+        if name:
+            query = query.where(Video.name.icontains(name, autoescape=True))
+        if gesture_class:
+            query = query.where(
+                select(Clip.id)
+                .join(GestureClass, GestureClass.id == Clip.gesture_class_id)
+                .where(Clip.video_id == Video.id, GestureClass.name.icontains(gesture_class, autoescape=True))
+                .exists()
+            )
+        if unlabeled:
+            query = query.where(~select(Clip.id).where(Clip.video_id == Video.id).exists())
+        if author:
+            query = query.where(
+                select(User.id)
+                .where(User.id == Video.created_by_id, User.email.icontains(author, autoescape=True))
+                .exists()
+            )
         return query
 
-    async def count(self, dataset_id: int | None = None, unassigned: bool = False) -> int:
+    async def count(
+        self,
+        dataset_id: int | None = None,
+        unassigned: bool = False,
+        name: str | None = None,
+        gesture_class: str | None = None,
+        unlabeled: bool = False,
+        author: str | None = None,
+    ) -> int:
         """Number of videos read_list pages through with the same filter."""
-        return await self.db.scalar(self._filter(select(func.count(Video.id)), dataset_id, unassigned))
+        query = select(func.count(Video.id))
+        return await self.db.scalar(
+            self._filter(query, dataset_id, unassigned, name, gesture_class, unlabeled, author)
+        )
 
     async def read_list(
         self,
@@ -83,21 +122,33 @@ class VideoCrud:
         limit: int = 100,
         dataset_id: int | None = None,
         unassigned: bool = False,
+        name: str | None = None,
+        gesture_class: str | None = None,
+        unlabeled: bool = False,
+        author: str | None = None,
     ) -> list[VideoSummarySchema]:
         landmarks_size = (
             select(func.sum(Landmark.size_bytes).cast(BigInteger))
             .where(Landmark.video_id == Video.id)
             .scalar_subquery()
         )
-        query = self._filter(select(Video, landmarks_size), dataset_id, unassigned).order_by(Video.id.asc())
+        clips_count = select(func.count(Clip.id)).where(Clip.video_id == Video.id).scalar_subquery()
+        query = self._filter(
+            select(Video, landmarks_size, clips_count),
+            dataset_id, unassigned, name, gesture_class, unlabeled, author,
+        ).order_by(Video.id.asc())
         result = await self.db.execute(query.offset(page * limit).limit(limit))
         rows = result.all()
-        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video, _ in rows])
+        jobs = await LandmarkJobCrud(self.db).read_latest_for_videos([video.id for video, _, _ in rows])
         return [
             VideoSummarySchema.model_validate(video).model_copy(
-                update={"landmarks_job": jobs.get(video.id), "landmarks_size_bytes": size}
+                update={
+                    "landmarks_job": jobs.get(video.id),
+                    "landmarks_size_bytes": size,
+                    "clips_count": clips,
+                }
             )
-            for video, size in rows
+            for video, size, clips in rows
         ]
 
     async def update(

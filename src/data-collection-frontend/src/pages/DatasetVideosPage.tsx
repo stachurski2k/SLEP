@@ -7,14 +7,16 @@ import {
   createExportDatasetJob,
   createImportVideoJob,
   deleteVideo,
+  getDataset,
   getDownloadUrl,
   getUploadUrl,
   recomputeDatasetLandmarks,
   recomputeLandmarks,
   uploadFileToSignedUrl,
 } from '../actions'
-import type { ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
+import type { Dataset, ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import DatasetStats from '../components/DatasetStats'
 import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
 import TrashIcon from '../components/icons/TrashIcon'
@@ -24,7 +26,6 @@ import VideoTable from '../components/VideoTable'
 import { getDatasetRecordPath, routes } from '../routes'
 import type { DatasetRouteState, EditorRouteState } from '../routes'
 import {
-  fieldLabelClass,
   panelClass,
   panelLabelClass,
   primaryButtonClass,
@@ -35,8 +36,6 @@ const detailPanelClass =
   'border-t border-slate-400/10 bg-[#070b12]/20 p-[18px] lg:border-t-0 lg:border-l'
 const detailTitleClass =
   'mt-2.5 mb-[18px] text-[1.05rem] font-semibold tracking-normal text-[#f5f7fb] [overflow-wrap:anywhere]'
-const detailValueClass =
-  'mt-1 mb-0 text-[#a8b0c3] [overflow-wrap:anywhere]'
 
 export default function DatasetVideosPage() {
   const navigate = useNavigate()
@@ -44,8 +43,14 @@ export default function DatasetVideosPage() {
   const { datasetId } = useParams()
   const routeState = location.state as DatasetRouteState | null
   const parsedDatasetId = Number(datasetId)
+  // Loaded from the API (also after a reload or an edit); until then the one passed by the link.
+  const [loadedDataset, setLoadedDataset] = useState<Dataset | null>(null)
   const dataset =
-    routeState?.dataset?.id === parsedDatasetId ? routeState.dataset : null
+    loadedDataset?.id === parsedDatasetId
+      ? loadedDataset
+      : routeState?.dataset?.id === parsedDatasetId
+        ? routeState.dataset
+        : null
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -65,6 +70,27 @@ export default function DatasetVideosPage() {
   const [checkedVideoIds, setCheckedVideoIds] = useState<Key[]>([])
   const videoPagination = usePagination(VIDEO_PAGE_SIZE_STORAGE_KEY, parsedDatasetId)
   const [isRecomputing, setIsRecomputing] = useState(false)
+
+  useEffect(() => {
+    if (!Number.isInteger(parsedDatasetId)) {
+      return
+    }
+    let isCurrent = true
+    getDataset(parsedDatasetId)
+      .then((nextDataset) => {
+        if (isCurrent) {
+          setLoadedDataset(nextDataset)
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          toast.error(apiErrorMessage(error, 'Unable to load the dataset'))
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [parsedDatasetId])
   const selectedVideo =
     selectedVideoState.datasetId === parsedDatasetId
       ? selectedVideoState.video
@@ -257,7 +283,13 @@ export default function DatasetVideosPage() {
 
   return (
     <>
-      <section className="grid gap-[18px]">
+      <section className="grid gap-[16.2px]">
+        <DatasetStats
+          datasetId={parsedDatasetId}
+          dataset={dataset}
+          onDatasetChange={setLoadedDataset}
+          refreshKey={tableRefreshKey}
+        />
         <div
           className={`${panelClass} lg:grid lg:grid-cols-[minmax(0,1fr)_30%] lg:items-start`}
         >
@@ -265,6 +297,7 @@ export default function DatasetVideosPage() {
             <VideoTable
               datasetId={parsedDatasetId}
               heading={tableHeading}
+              showHeader={false}
               refreshKey={tableRefreshKey}
               actions={videoActions}
               onVideoClick={(video) =>
@@ -300,20 +333,6 @@ export default function DatasetVideosPage() {
                   )}
                 </div>
                 <h3 className={detailTitleClass}>{selectedVideo.name}</h3>
-                <dl className="m-0 grid gap-3.5">
-                  <div>
-                    <dt className={fieldLabelClass}>ID</dt>
-                    <dd className={detailValueClass}>{selectedVideo.id}</dd>
-                  </div>
-                  <div>
-                    <dt className={fieldLabelClass}>File path</dt>
-                    <dd className={detailValueClass}>{selectedVideo.filepath}</dd>
-                  </div>
-                  <div>
-                    <dt className={fieldLabelClass}>Dataset</dt>
-                    <dd className={detailValueClass}>{tableHeading}</dd>
-                  </div>
-                </dl>
                 <div className="mt-5 flex justify-end">
                   <button
                     className={primaryButtonClass}

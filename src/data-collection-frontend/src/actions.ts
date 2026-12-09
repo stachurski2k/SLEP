@@ -32,6 +32,8 @@ export type Video = {
   size_bytes: number | null
   // Only in video lists.
   landmarks_size_bytes?: number | null
+  // Only in video lists; 0 when the video is not labeled yet.
+  clips_count?: number
 }
 
 export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
@@ -194,6 +196,28 @@ export function getDataset(datasetId: number) {
   return requestJson<Dataset>(`/api/v1/datasets/${datasetId}`)
 }
 
+export type ClassClipCount = {
+  id: number
+  name: string
+  clips_count: number
+}
+
+export type DatasetStats = {
+  videos_count: number
+  clips_count: number
+  videos_without_clips_count: number
+  // Bytes of the measured videos and landmark files; null when none is measured.
+  size_bytes: number | null
+  // Videos whose size is not measured yet (not in size_bytes).
+  unmeasured_videos_count: number
+  // Only the classes with clips in the dataset, fewest clips first.
+  classes: ClassClipCount[]
+}
+
+export function getDatasetStats(datasetId: number) {
+  return requestJson<DatasetStats>(`/api/v1/datasets/${datasetId}/stats`)
+}
+
 export function getVideos({
   page,
   limit,
@@ -341,6 +365,16 @@ export async function uploadFileToSignedUrl(
 export function createDataset(payload: DatasetPayload) {
   return requestJson<Dataset>('/api/v1/datasets/', {
     method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateDataset(datasetId: number, payload: DatasetPayload) {
+  return requestJson<Dataset>(`/api/v1/datasets/${datasetId}`, {
+    method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
     },
