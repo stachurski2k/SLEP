@@ -196,8 +196,15 @@ def test_authors_of_datasets_clips_imports_and_exports(client, sync_db):
         "/api/v1/export-dataset-jobs/", json={"original_dataset_id": dataset_id}, headers=anna
     )
     assert exported.json()["created_by"] == anna_ref
+    assert exported.json()["format"] == "raw"
+    training = client.post(
+        "/api/v1/export-dataset-jobs/",
+        json={"original_dataset_id": dataset_id, "format": "training"},
+        headers=anna,
+    )
+    assert training.json()["format"] == "training"
     jobs = client.get("/api/v1/export-dataset-jobs/", headers=bob).json()
-    assert jobs[0]["created_by"] == anna_ref
+    assert [job["created_by"] for job in jobs] == [anna_ref, anna_ref]
 
     # The worker creates the video with the author of the import.
     with sync_db.begin() as conn:

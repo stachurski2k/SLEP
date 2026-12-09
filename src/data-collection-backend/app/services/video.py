@@ -67,12 +67,28 @@ class VideoService:
         missing = sorted(set(video_ids) - {video.id for video in videos})
         if missing:
             raise VideosNotFoundError(f"Videos not found: {missing}")
-        job_crud = LandmarkJobCrud(self.db)
-        busy = set(await job_crud.read_active_video_ids(video_ids))
+        busy = set(await LandmarkJobCrud(self.db).read_active_video_ids(video_ids))
         if busy:
             names = ", ".join(video.name for video in videos if video.id in busy)
             raise LandmarksBusyError(f"Landmarks are already being recomputed for: {names}")
+        return await self._queue_recomputations(video_ids)
 
+    async def recompute_dataset_landmarks(self, dataset_id: int) -> list[LandmarkJobSchema]:
+        """Queue a landmark recomputation for every video of the dataset.
+
+        Videos already queued or being recomputed are left out; an empty list when there is
+        nothing to queue. The video rows stay locked until commit, as in recompute_landmarks.
+        """
+        video_ids = await self.video_crud.read_ids_in_dataset(dataset_id)
+        videos = await self.video_crud.lock_many(video_ids)
+        video_ids = [video.id for video in videos]
+        busy = set(await LandmarkJobCrud(self.db).read_active_video_ids(video_ids))
+        return await self._queue_recomputations([video_id for video_id in video_ids if video_id not in busy])
+
+    async def _queue_recomputations(self, video_ids: list[int]) -> list[LandmarkJobSchema]:
+        if not video_ids:
+            return []
+        job_crud = LandmarkJobCrud(self.db)
         jobs = await job_crud.create_many(video_ids)
         await commit_and_enqueue_many(
             self.db,

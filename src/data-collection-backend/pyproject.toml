@@ -14,7 +14,7 @@ dependencies = [
     "flower>=2.0.1",
     "httpx>=0.29.0",
     "imageio[ffmpeg]>=2.37.3",
-    "mediapipe>=0.10.33",
+    "mediapipe==0.10.35",
     "psycopg2-binary>=2.9.11",
     "pydantic>=2.12.5",
     "pydantic-settings>=2.13.1",

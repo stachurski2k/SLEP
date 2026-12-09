@@ -291,6 +291,13 @@ export function recomputeLandmarks(videoIds: number[]) {
   })
 }
 
+// Every video of the dataset; those already being recomputed are left out of the returned jobs.
+export function recomputeDatasetLandmarks(datasetId: number) {
+  return requestJson<LandmarkJob[]>(`/api/v1/datasets/${datasetId}/recompute-landmarks`, {
+    method: 'POST',
+  })
+}
+
 export function getVideoLandmarks(videoId: number) {
   return requestJson<VideoLandmarks[]>(`/api/v1/videos/${videoId}/landmarks`)
 }
@@ -480,12 +487,17 @@ export function updateGestureType(
 
 export type ExportDatasetJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
 
+// raw: the landmarks as stored (225 columns); training: Features/<class>/*.npy with 144 columns,
+// ready for research/test_version.
+export type ExportFormat = 'raw' | 'training'
+
 export type ExportDatasetJob = {
   id: number
   // null once the dataset was deleted; finished exports stay
   original_dataset_id: number | null
   dataset_name: string
   status: ExportDatasetJobStatus
+  format: ExportFormat
   created_at: string
   updated_at: string
   error_message: string | null
@@ -493,13 +505,13 @@ export type ExportDatasetJob = {
   created_by: UserRef | null
 }
 
-export function createExportDatasetJob(datasetId: number) {
+export function createExportDatasetJob(datasetId: number, format: ExportFormat) {
   return requestJson<ExportDatasetJob>('/api/v1/export-dataset-jobs/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ original_dataset_id: datasetId }),
+    body: JSON.stringify({ original_dataset_id: datasetId, format }),
   })
 }
 

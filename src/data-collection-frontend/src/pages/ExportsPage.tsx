@@ -71,6 +71,12 @@ export default function ExportsPage() {
         header: 'Status',
         render: (job) => <JobStatusBadge status={job.status} />,
       },
+      {
+        id: 'format',
+        header: 'Format',
+        className: 'text-[#a8b0c3]',
+        render: (job) => (job.format === 'training' ? 'Training' : 'Raw'),
+      },
       authorColumn<ExportDatasetJob>('Exported by', (job) => job.created_by),
       {
         id: 'created',

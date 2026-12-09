@@ -103,6 +103,31 @@ def test_recompute_of_a_missing_video_queues_nothing(sync_db, client, queued):
 
 
 @db_required
+def test_recompute_of_a_dataset_queues_its_videos_except_those_already_recomputing(
+    sync_db, client, queued
+):
+    http, _ = client
+    seed_videos(sync_db, 4)
+    with sync_db.begin() as conn:
+        conn.execute(text("INSERT INTO datasets (name, description) VALUES ('D', '')"))
+        conn.execute(text("UPDATE videos SET dataset_id = 1 WHERE id IN (1, 2, 3)"))
+    insert_job(sync_db, 2, "processing")
+
+    response = http.post("/api/v1/datasets/1/recompute-landmarks")
+
+    assert response.status_code == 202
+    jobs = response.json()
+    # Video 2 is still being recomputed and video 4 is in no dataset.
+    assert [job["video_id"] for job in jobs] == [1, 3]
+    assert queued == [job["id"] for job in jobs]
+
+    again = http.post("/api/v1/datasets/1/recompute-landmarks")
+    assert again.status_code == 202
+    assert again.json() == []
+    assert http.post("/api/v1/datasets/99/recompute-landmarks").status_code == 404
+
+
+@db_required
 def test_database_allows_one_active_job_per_video(sync_db):
     seed_videos(sync_db, 1)
     insert_job(sync_db, 1, "in_queue")

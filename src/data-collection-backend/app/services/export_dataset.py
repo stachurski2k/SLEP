@@ -4,7 +4,7 @@ import os
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.crud.export_dataset_job import ExportDatasetJobCrud
 from app.crud.exported_dataset import ExportedDatasetCrud
-from app.models.export_dataset_job import ExportDatasetJobStatusEnum
+from app.models.export_dataset_job import ExportDatasetJobStatusEnum, ExportFormatEnum
 from app.schemas.export_dataset_job import ExportDatasetJobSchema
 from app.services.s3 import S3Service
 from app.services.task_queue import commit_and_enqueue
@@ -28,9 +28,12 @@ class ExportDatasetService:
         self.exported_crud = ExportedDatasetCrud(db)
 
     async def create_export_job(
-        self, original_dataset_id: int, created_by_id: int | None = None
+        self,
+        original_dataset_id: int,
+        format: ExportFormatEnum = ExportFormatEnum.raw,
+        created_by_id: int | None = None,
     ) -> ExportDatasetJobSchema:
-        job = await self.crud.create(original_dataset_id, created_by_id=created_by_id)
+        job = await self.crud.create(original_dataset_id, format, created_by_id=created_by_id)
         await commit_and_enqueue(
             self.db,
             export_dataset_task,

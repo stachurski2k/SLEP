@@ -6,6 +6,7 @@ from app.crud.dataset import DatasetCrud
 from app.dependencies import get_current_user, get_db, get_s3, require_admin
 from app.models.user import User
 from app.schemas.dataset import DatasetSchema
+from app.schemas.landmark_job import LandmarkJobSchema
 from app.services.dataset import (
     DatasetConflictError,
     DatasetNotFoundError,
@@ -13,6 +14,7 @@ from app.services.dataset import (
     VideosNotFoundError,
 )
 from app.services.s3 import S3Service
+from app.services.video import VideoService
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
@@ -74,3 +76,16 @@ async def assign_videos_to_dataset(
         raise HTTPException(status_code=404, detail=str(exc))
     except DatasetConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post(
+    "/{dataset_id}/recompute-landmarks", response_model=list[LandmarkJobSchema], status_code=202
+)
+async def recompute_dataset_landmarks(dataset_id: int, db: AsyncSession = Depends(get_db)):
+    """Queue the landmarks of every video in the dataset to be computed again.
+
+    Videos already queued or being recomputed are left out; the response lists the queued jobs.
+    """
+    if not await DatasetCrud(db).read(dataset_id):
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    return await VideoService(db).recompute_dataset_landmarks(dataset_id)

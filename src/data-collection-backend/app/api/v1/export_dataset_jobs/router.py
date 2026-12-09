@@ -23,7 +23,9 @@ async def create_export_dataset_job(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await ExportDatasetService(db).create_export_job(body.original_dataset_id, created_by_id=user.id)
+    return await ExportDatasetService(db).create_export_job(
+        body.original_dataset_id, body.format, created_by_id=user.id
+    )
 
 
 @router.get("/", response_model=list[ExportDatasetJobListItemSchema])

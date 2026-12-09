@@ -1,4 +1,4 @@
-// Landmarks extracted by the import worker (MediaPipe Holistic), stored in S3 as a .npy file:
+// Landmarks extracted by the import worker (MediaPipe hand and pose models), stored in S3 as a .npy file:
 // one float32 row per video frame, x, y, z per point, x and y normalized to the frame (0..1).
 // Row layout mirrors app/services/landmark_extraction.py in the backend: pose and both hands
 // (225 values). Files from before the face mesh was dropped also hold the face (1659 values).
@@ -103,10 +103,12 @@ export function parseNpy(buffer: ArrayBuffer): LandmarkFrames {
 
 export type ContentRect = { x: number; y: number; width: number; height: number }
 
-// MediaPipe stores zeros for a part it did not detect in the frame.
+// A part not detected in the frame is NaN; files from the former holistic extraction hold zeros.
 function isDetected(data: Float32Array, start: number, pointCount: number) {
   for (let index = 0; index < pointCount * 3; index += 3) {
-    if (data[start + index] !== 0 || data[start + index + 1] !== 0) {
+    const x = data[start + index]
+    const y = data[start + index + 1]
+    if (Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0)) {
       return true
     }
   }
