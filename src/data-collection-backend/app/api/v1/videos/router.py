@@ -36,17 +36,25 @@ async def list_videos(
     limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE),
     dataset_id: int | None = None,
     unassigned: bool = False,
+    name: str | None = None,
+    gesture_class: str | None = None,
+    unlabeled: bool = False,
+    author: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """One page of videos, oldest first; X-Total-Count holds the number of all matching videos.
 
     With unassigned=true only videos without a dataset (e.g. left by a deleted dataset).
+    name and gesture_class keep videos whose name, or the class of one of whose clips, contains
+    the text (ignoring case); author keeps videos whose author's e-mail contains it; unlabeled=true
+    keeps videos without clips. All filters must hold.
     """
     if unassigned and dataset_id is not None:
         raise HTTPException(status_code=400, detail="Use either dataset_id or unassigned")
     crud = VideoCrud(db)
-    response.headers[TOTAL_COUNT_HEADER] = str(await crud.count(dataset_id, unassigned))
-    return await crud.read_list(page, limit, dataset_id, unassigned)
+    filters = dict(name=name, gesture_class=gesture_class, unlabeled=unlabeled, author=author)
+    response.headers[TOTAL_COUNT_HEADER] = str(await crud.count(dataset_id, unassigned, **filters))
+    return await crud.read_list(page, limit, dataset_id, unassigned, **filters)
 
 
 @router.get("/{video_id}", response_model=VideoSchema)

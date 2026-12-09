@@ -83,14 +83,23 @@ export default function DatasetStats({ datasetId, refreshKey }: DatasetStatsProp
       <p className={`${panelLabelClass} mb-3`}>Statistics</p>
       {/* Fixed height: the class list fills the height of the cards and scrolls inside. */}
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <div className="grid grid-cols-2 gap-2.5">
+        {/* Two rows: Size, Videos and Clips; then Classes and Videos without clips. */}
+        <div className="grid grid-cols-6 gap-2.5">
           <div className="col-span-2">
             <StatCard label="Size" value={size} title={sizeTitle} />
           </div>
-          <StatCard label="Videos" value={stats?.videos_count} />
-          <StatCard label="Clips" value={stats?.clips_count} />
-          <StatCard label="Classes" value={stats?.classes.length} />
-          <StatCard label="Videos without clips" value={stats?.videos_without_clips_count} />
+          <div className="col-span-2">
+            <StatCard label="Videos" value={stats?.videos_count} />
+          </div>
+          <div className="col-span-2">
+            <StatCard label="Clips" value={stats?.clips_count} />
+          </div>
+          <div className="col-span-3">
+            <StatCard label="Classes" value={stats?.classes.length} />
+          </div>
+          <div className="col-span-3">
+            <StatCard label="Videos without clips" value={stats?.videos_without_clips_count} />
+          </div>
         </div>
 
         <div className="relative h-60 rounded-[14px] border border-slate-400/10 bg-[#070b12]/60 lg:h-auto">

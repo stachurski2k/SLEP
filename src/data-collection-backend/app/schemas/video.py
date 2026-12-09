@@ -16,6 +16,8 @@ class VideoSummarySchema(BaseModel):
     # Bytes in S3 of the video and of its landmark files; None until measured (import or recompute).
     size_bytes: int | None = None
     landmarks_size_bytes: int | None = None
+    # Clips of the video (0: not labeled yet); filled by the video list.
+    clips_count: int = 0
     # Latest landmark recomputation, None when the landmarks were never recomputed.
     landmarks_job: LandmarkJobSchema | None = None
     created_by: UserRefSchema | None = None

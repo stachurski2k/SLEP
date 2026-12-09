@@ -32,6 +32,8 @@ export type Video = {
   size_bytes: number | null
   // Only in video lists.
   landmarks_size_bytes?: number | null
+  // Only in video lists; 0 when the video is not labeled yet.
+  clips_count?: number
 }
 
 export type LandmarkJobStatus = 'in_queue' | 'processing' | 'done' | 'error'

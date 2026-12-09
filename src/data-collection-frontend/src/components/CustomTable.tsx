@@ -14,6 +14,11 @@ const checkboxClass = 'h-4 w-4 cursor-pointer accent-emerald-400'
 // Compact rows: one line of small text, actions and badges sized to fit it.
 const tableBodyCellClass =
   'border-b border-slate-400/10 px-[18px] py-[5px] align-middle text-sm leading-5'
+// Height of a body row (5 + 20 + 5 px and the border) and of the column header row. A paged table
+// fills its page with empty rows of this height, so the pager below never moves.
+const BODY_ROW_HEIGHT_PX = 31
+const HEADER_ROW_HEIGHT_PX = 33
+const bodyRowClass = 'h-[31px]'
 const actionButtonClass =
   'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] [&_svg]:h-3.5 [&_svg]:w-3.5 border border-slate-400/15 bg-slate-400/5 text-[#738099] transition duration-150 hover:-translate-y-px hover:border-emerald-300/35 hover:bg-slate-400/10 hover:text-[#f5f7fb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50'
 const selectedRowClass =
@@ -60,6 +65,8 @@ type CustomTableProps<Row> = {
   onCheckedRowKeysChange?: (keys: Key[]) => void
   refreshKey?: number
   emptyDescription?: string
+  // Shown under the heading in every state (loading, empty, rows), e.g. filters.
+  toolbar?: ReactNode
   tableClassName?: string
   // Paged list: `url` requests one page and the API reports all rows in X-Total-Count.
   pagination?: Pagination
@@ -82,6 +89,7 @@ export default function CustomTable<Row>({
   onCheckedRowKeysChange,
   refreshKey = 0,
   emptyDescription,
+  toolbar,
   tableClassName = 'min-w-[780px]',
   pagination,
   onTotalChange,
@@ -157,6 +165,7 @@ export default function CustomTable<Row>({
     return (
       <>
         <TableHeader heading={tableHeading} statusLabel="Loading" />
+        {toolbar}
         <TableState title={`Loading ${normalizedLabel}`} />
       </>
     )
@@ -166,10 +175,23 @@ export default function CustomTable<Row>({
     return (
       <>
         <TableHeader heading={tableHeading} statusLabel={`0 ${normalizedLabel}`} />
-        <TableState
-          title={`No ${normalizedLabel} found`}
-          description={emptyDescription}
-        />
+        {toolbar}
+        <div
+          className="grid"
+          style={
+            pagination
+              ? { minHeight: HEADER_ROW_HEIGHT_PX + pagination.pageSize * BODY_ROW_HEIGHT_PX }
+              : undefined
+          }
+        >
+          <TableState
+            title={`No ${normalizedLabel} found`}
+            description={emptyDescription}
+          />
+        </div>
+        {pagination ? (
+          <TablePager pagination={pagination} total={0} label={normalizedLabel} />
+        ) : null}
       </>
     )
   }
@@ -178,6 +200,8 @@ export default function CustomTable<Row>({
   const isCheckable = Boolean(onCheckedRowKeysChange)
   const checkedKeySet = new Set(checkedRowKeys)
   const checkedCount = rows.filter((row) => checkedKeySet.has(getRowKey(row))).length
+  const columnCount = columns.length + (isCheckable ? 1 : 0) + (actions.length > 0 ? 1 : 0)
+  const fillerRowCount = pagination ? Math.max(0, pagination.pageSize - rows.length) : 0
 
   const toggleRow = (row: Row) => {
     const key = getRowKey(row)
@@ -194,6 +218,7 @@ export default function CustomTable<Row>({
         heading={tableHeading}
         statusLabel={`${total ?? rows.length} ${normalizedLabel}`}
       />
+      {toolbar}
       <div
         className={`overflow-x-auto transition-opacity duration-150 ${isStale ? 'opacity-50' : ''}`}
         aria-busy={isStale}
@@ -238,6 +263,7 @@ export default function CustomTable<Row>({
               <tr
                 key={getRowKey(row)}
                 className={[
+                  bodyRowClass,
                   '[&:last-child>td]:border-b-0',
                   getRowKey(row) === selectedRowKey ||
                   selectedKeySet.has(getRowKey(row)) ||
@@ -319,6 +345,11 @@ export default function CustomTable<Row>({
                     </div>
                   </td>
                 ) : null}
+              </tr>
+            ))}
+            {Array.from({ length: fillerRowCount }, (_, index) => (
+              <tr key={`filler-${index}`} className={bodyRowClass} aria-hidden="true">
+                <td colSpan={columnCount} />
               </tr>
             ))}
           </tbody>
