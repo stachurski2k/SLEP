@@ -5,7 +5,7 @@ from app.api.v1.datasets.schemas import AssignVideosRequest, DatasetRequest
 from app.crud.dataset import DatasetCrud
 from app.dependencies import get_current_user, get_db, get_s3, require_admin
 from app.models.user import User
-from app.schemas.dataset import DatasetSchema
+from app.schemas.dataset import DatasetSchema, DatasetStatsSchema
 from app.schemas.landmark_job import LandmarkJobSchema
 from app.services.dataset import (
     DatasetConflictError,
@@ -37,6 +37,15 @@ async def get_dataset(dataset_id: int, db: AsyncSession = Depends(get_db)):
     if not result:
         raise HTTPException(status_code=404, detail="Dataset not found")
     return result
+
+
+@router.get("/{dataset_id}/stats", response_model=DatasetStatsSchema)
+async def get_dataset_stats(dataset_id: int, db: AsyncSession = Depends(get_db)):
+    """Videos, clips and clips per gesture class of the dataset."""
+    crud = DatasetCrud(db)
+    if not await crud.read(dataset_id):
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    return await crud.read_stats(dataset_id)
 
 
 @router.patch("/{dataset_id}", response_model=DatasetSchema)

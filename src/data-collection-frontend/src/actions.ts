@@ -194,6 +194,28 @@ export function getDataset(datasetId: number) {
   return requestJson<Dataset>(`/api/v1/datasets/${datasetId}`)
 }
 
+export type ClassClipCount = {
+  id: number
+  name: string
+  clips_count: number
+}
+
+export type DatasetStats = {
+  videos_count: number
+  clips_count: number
+  videos_without_clips_count: number
+  // Bytes of the measured videos and landmark files; null when none is measured.
+  size_bytes: number | null
+  // Videos whose size is not measured yet (not in size_bytes).
+  unmeasured_videos_count: number
+  // Only the classes with clips in the dataset, fewest clips first.
+  classes: ClassClipCount[]
+}
+
+export function getDatasetStats(datasetId: number) {
+  return requestJson<DatasetStats>(`/api/v1/datasets/${datasetId}/stats`)
+}
+
 export function getVideos({
   page,
   limit,

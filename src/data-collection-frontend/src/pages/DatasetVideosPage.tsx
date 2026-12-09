@@ -15,6 +15,7 @@ import {
 } from '../actions'
 import type { ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import DatasetStats from '../components/DatasetStats'
 import ImportJobsTable from '../components/ImportJobsTable'
 import type { CustomTableAction } from '../components/CustomTable'
 import TrashIcon from '../components/icons/TrashIcon'
@@ -258,6 +259,7 @@ export default function DatasetVideosPage() {
   return (
     <>
       <section className="grid gap-[18px]">
+        <DatasetStats datasetId={parsedDatasetId} refreshKey={tableRefreshKey} />
         <div
           className={`${panelClass} lg:grid lg:grid-cols-[minmax(0,1fr)_30%] lg:items-start`}
         >
