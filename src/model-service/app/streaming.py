@@ -40,7 +40,7 @@ class SlidingWindowSession:
             return None
 
         result = self.inference.predict_sequence(np.asarray(self.frames, dtype=np.float32))
-        if result.score < 0.75 or result.margin < 0.03:
+        if result.score < 0.5 or result.margin < 0.03:
             self.votes.clear()
             self.switch_votes.clear()
             return None

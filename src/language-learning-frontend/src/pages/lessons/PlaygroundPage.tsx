@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useFrameStream } from './useFrameStream'
 
@@ -6,6 +6,15 @@ export default function PlaygroundPage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraRef = useRef<MediaStream | null>(null)
   const { start, stop, status, framesSent, handDetected, prediction } = useFrameStream()
+  const [gestureHistory, setGestureHistory] = useState<Array<{ id: number; label: string; score: number; margin: number }>>([])
+
+  useEffect(() => {
+    if (!prediction) return
+    setGestureHistory((history) => [
+      ...history,
+      { ...prediction, id: Date.now() + Math.random() },
+    ])
+  }, [prediction])
 
   useEffect(() => {
     let active = true
@@ -47,14 +56,53 @@ export default function PlaygroundPage() {
           {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? 'Backend connection failed' : 'Starting camera…'}
         </div>
       </div>
-      <div className="mt-3 rounded-xl border border-slate-400/15 bg-surface/80 p-4 text-sm text-foreground" aria-live="polite">
-        <p className="m-0">Frames analyzed: {framesSent}</p>
-        <p className="m-0 mt-1">Hand detected: {handDetected ? 'Yes' : 'No'}</p>
-        <p className="m-0 mt-2 font-semibold">
-          {prediction
-            ? `Gesture: ${prediction.label} · score ${prediction.score.toFixed(2)} · margin ${prediction.margin.toFixed(2)}`
-            : 'Gesture: waiting for a stable prediction…'}
-        </p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <div className="rounded-xl border border-slate-400/15 bg-surface/80 p-4 text-sm text-foreground" aria-live="polite">
+          <h2 className="m-0 mb-3 text-base font-semibold">Current analysis</h2>
+          <p className="m-0">Frames analyzed: {framesSent}</p>
+          <p className="m-0 mt-1">Hand detected: {handDetected ? 'Yes' : 'No'}</p>
+          <p className="m-0 mt-3 font-semibold">
+            {prediction
+              ? `Gesture: ${prediction.label} · score ${prediction.score.toFixed(2)} · margin ${prediction.margin.toFixed(2)}`
+              : 'Gesture: waiting for a stable prediction…'}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-400/15 bg-surface/80 p-4 text-sm text-foreground" aria-live="polite">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="m-0 text-base font-semibold">Recognized gestures ({gestureHistory.length})</h2>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={gestureHistory.length === 0}
+                className="rounded-lg border border-slate-400/20 px-3 py-1.5 text-xs font-medium text-muted enabled:hover:text-foreground disabled:opacity-40"
+                onClick={() => setGestureHistory((history) => history.slice(0, -1))}
+              >
+                Remove last
+              </button>
+              <button
+                type="button"
+                disabled={gestureHistory.length === 0}
+                className="rounded-lg border border-red-400/25 px-3 py-1.5 text-xs font-medium text-red-300 enabled:hover:bg-red-400/10 disabled:opacity-40"
+                onClick={() => setGestureHistory([])}
+              >
+                Clear all
+              </button>
+            </div>
+          </div>
+          {gestureHistory.length === 0 ? (
+            <p className="m-0 text-muted">No gestures recognized yet.</p>
+          ) : (
+            <ol className="m-0 max-h-56 list-decimal space-y-1 overflow-y-auto pl-5">
+              {gestureHistory.map((gesture) => (
+                <li key={gesture.id} className="py-0.5">
+                  <span className="font-semibold">{gesture.label}</span>
+                  <span className="text-muted"> · score {gesture.score.toFixed(2)} · margin {gesture.margin.toFixed(2)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </div>
     </section>
   )
