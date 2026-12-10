@@ -7,24 +7,30 @@ type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
 function createFrameStreamUrl() {
   const baseUrl = modelServiceUrl.replace(/\/$/, '')
   const url = new URL(`${baseUrl}/api/v1/frames/stream`, window.location.origin)
-  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:'
   return url.toString()
 }
 
-export function useFrameStream() {
+export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) {
   const socketRef = useRef<WebSocket | null>(null)
   const timerRef = useRef<number | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const onStatusChangeRef = useRef(onStatusChange)
   const [status, setStatus] = useState<StreamStatus>('idle')
   const [framesSent, setFramesSent] = useState(0)
   const [handDetected, setHandDetected] = useState(false)
   const [prediction, setPrediction] = useState<{ label: string; score: number; margin: number } | null>(null)
+
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange
+  }, [onStatusChange])
 
   const stop = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     timerRef.current = null
     socketRef.current?.close()
     socketRef.current = null
+    setStatus('idle')
   }, [])
 
   const start = useCallback((video: RefObject<HTMLVideoElement | null>) => {
@@ -50,6 +56,7 @@ export function useFrameStream() {
       const context = canvas.getContext('2d')
       if (!context) {
         setStatus('error')
+        onStatusChangeRef.current?.('error')
         socket.close()
         return
       }
@@ -61,6 +68,7 @@ export function useFrameStream() {
     }
 
     socket.onmessage = (event: MessageEvent<string>) => {
+      if (socketRef.current !== socket) return
       const message = JSON.parse(event.data) as {
         type?: string
         hand_detected?: boolean
@@ -68,6 +76,7 @@ export function useFrameStream() {
       }
       if (message.type === 'ready') {
         setStatus('streaming')
+        onStatusChangeRef.current?.('streaming')
         sendFrame()
       } else if (message.type === 'frame_received') {
         setFramesSent((count) => count + 1)
@@ -79,10 +88,12 @@ export function useFrameStream() {
     socket.onerror = () => setStatus('error')
     socket.onclose = (event) => {
       active = false
-      if (socketRef.current === socket) socketRef.current = null
+      if (socketRef.current !== socket) return
+      socketRef.current = null
       if (timerRef.current !== null) window.clearTimeout(timerRef.current)
       timerRef.current = null
       setStatus(event.code === 1000 ? 'idle' : 'error')
+      onStatusChangeRef.current?.(event.code === 1000 ? 'idle' : 'error')
     }
   }, [])
 

@@ -51,7 +51,7 @@ export default function PlaygroundPage() {
         </div>
       </div>
       <div className="relative aspect-video overflow-hidden rounded-[28px] border border-slate-400/30 bg-[#0a1018] shadow-2xl">
-        <video ref={videoRef} className="absolute inset-0 size-full object-cover [-webkit-transform:scaleX(-1)]" aria-label="Camera preview" autoPlay muted playsInline />
+        <video ref={videoRef} className="absolute inset-0 size-full object-cover" aria-label="Camera preview" autoPlay muted playsInline />
         <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite">
           {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? 'Backend connection failed' : 'Starting camera…'}
         </div>

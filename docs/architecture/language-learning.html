@@ -210,7 +210,7 @@ const DATA = {
       "y": 220,
       "group": "klient",
       "conf": "kod",
-      "desc": "Aplikacja dla uczących się i administratora. Ekrany: logowanie i rejestracja, lista lekcji, lekcja z kamerą, statystyki, ustawienia, panel admina. Sesję (tokeny i rolę) trzyma w localStorage, a przy odpowiedzi 401 sama odświeża token. Nagranie wysyła do model-service, a testowy tryb strumienia wysyła klatki JPEG przez WebSocket.",
+      "desc": "Aplikacja dla uczących się i administratora. Ekrany: logowanie i rejestracja, lista lekcji, lekcja z kamerą, statystyki, ustawienia, panel admina. Sesję (tokeny i rolę) trzyma w localStorage, a przy odpowiedzi 401 sama odświeża token. W lekcji i Playground wysyła klatki JPEG do model-service przez WebSocket.",
       "src": "router/AppRoutes.tsx:12-40; api/client.ts:45-77; auth/storage.ts:3-31"
     },
     {
@@ -797,91 +797,36 @@ const DATA = {
         },
         {
           "phase": "Pokazanie znaku",
-          "title": "Nagranie z kamery",
-          "text": "Po kliknięciu przeglądarka włącza kamerę (dlatego strona działa na HTTPS) i nagrywa dokładnie 3 sekundy, bez odliczania.",
-          "nodes": [
-            "browser"
-          ],
-          "edges": [],
-          "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:17,191-203,297-336"
-        },
-        {
-          "phase": "Transport klatek",
-          "title": "Ciągły strumień kamery",
-          "text": "Po wejściu do Playground kamera uruchamia się automatycznie. Przeglądarka wysyła klatki JPEG przez WebSocket co około 100 ms, a model-service wykrywa dłonie i analizuje kolejne okna przesuwne.",
+          "title": "Kamera i strumień",
+          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/useFrameStream.ts:1-100; app/main.py:130-154"
-        },
-        {
-          "phase": "Transport klatek",
-          "title": "Wynik rozpoznania",
-          "text": "Po każdej klatce backend odsyła potwierdzenie, informację o wykryciu dłoni i ewentualną stabilną predykcję. Playground pokazuje liczbę analizowanych klatek i ostatni rozpoznany gest. Kamera wyłącza się po opuszczeniu widoku.",
-          "nodes": [],
-          "edges": [
-            "model>nginx",
-            "nginx>browser"
-          ],
-          "conf": "kod",
-          "src": "app/main.py:130-154; pages/lessons/useFrameStream.ts:1-100"
+          "src": "pages/lessons/LessonPage.tsx:170-288; pages/lessons/useFrameStream.ts:40-95; pages/lessons/PlaygroundPage.tsx:19-40"
         },
         {
           "phase": "Rozpoznanie",
-          "title": "Wysłanie do model-service",
-          "text": "Nagranie trafia przez nginx do usługi rozpoznawania (POST /model-service/api/v1/predict). Bez tokenu, więc usługa nie wie, kto pyta. Gdy oba detektory są zajęte dłużej niż 30 s, usługa zwraca 503.",
-          "nodes": [],
-          "edges": [
-            "browser>nginx",
-            "nginx>model"
-          ],
-          "conf": "kod",
-          "src": "api/prediction.ts:4-31; app/main.py:100-127; app/inference.py:50-59"
-        },
-        {
-          "phase": "Rozpoznanie",
-          "title": "Odczyt ruchu",
-          "text": "Detektory MediaPipe wyznaczają w każdej klatce położenie dłoni i ramion. Gdy użytecznych klatek jest mniej niż 8, usługa zwraca 422 („nie wykryto gestu”).",
+          "title": "Analiza ruchu",
+          "text": "Usługa wykrywa dłonie i ramiona w kolejnych klatkach, analizuje przesuwne okno ruchu i stabilizuje wyniki. Po każdej klatce odsyła potwierdzenie oraz ewentualną rozpoznaną etykietę.",
           "nodes": [],
           "edges": [
             "model>mediapipe",
-            "mediapipe>model"
-          ],
-          "conf": "kod",
-          "src": "app/landmarks.py:84-190; app/inference.py:206-215"
-        },
-        {
-          "phase": "Rozpoznanie",
-          "title": "Porównanie z wzorcami",
-          "text": "Sekwencja jest oczyszczana (uzupełnienie braków, wygładzenie, usunięcie bezruchu, normalizacja względem barków, 60 klatek). Enkoder zamienia ją na wektor, a FAISS szuka najbliższego wzorca treningowego.",
-          "nodes": [],
-          "edges": [
+            "mediapipe>model",
             "model>encoder",
-            "encoder>model"
-          ],
-          "conf": "kod",
-          "src": "app/landmarks.py:317-324; app/inference.py:217-224,134-157"
-        },
-        {
-          "phase": "Rozpoznanie",
-          "title": "Wynik rozpoznania",
-          "text": "Przeglądarka dostaje etykietę, podobieństwo i przewagę nad drugą etykietą. Korzysta tylko z etykiety; ocena pewności nie wpływa na wynik.",
-          "nodes": [],
-          "edges": [
+            "encoder>model",
             "model>nginx",
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "app/main.py:30-33,127; pages/lessons/LessonPage.tsx:211-235"
+          "src": "app/main.py:135-205; app/inference.py:230-310"
         },
         {
           "phase": "Ocena",
           "title": "Sprawdzenie odpowiedzi",
-          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznaną etykietę do POST /api/v1/exercises/{id}/validate. API porównuje ją z poprawną odpowiedzią i po błędzie zdradza w komunikacie, jaki znak był oczekiwany. Lekcje wbudowane porównuje sama przeglądarka.",
+          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznane etykiety do POST /api/v1/exercises/{id}/validate. Lekcje wbudowane porównuje sama. Błędne etykiety nie przerywają strumienia.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -889,18 +834,18 @@ const DATA = {
             "postgres>api"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:214-235; modules/learning/application/services/exercise.py:106-123"
+          "src": "pages/lessons/LessonPage.tsx:199-225; modules/learning/application/services/exercise.py:106-123"
         },
         {
           "phase": "Ocena",
-          "title": "Kolejne ćwiczenie",
-          "text": "Przez 2 s widać informację „dobrze” lub „źle”. Poprawny znak przesuwa do następnego ćwiczenia i dolicza punkty, a błędny pozwala spróbować ponownie.",
+          "title": "Informacja zwrotna",
+          "text": "Poprawny gest od razu zatrzymuje analizę, pokazuje znacznik sukcesu i po 2 s przechodzi do następnego ćwiczenia. Po 30 s bez poprawnego gestu analiza zatrzymuje się i na 2 s pojawia się czerwony krzyżyk. Podgląd kamery pozostaje włączony, a następną próbę uruchamia przycisk „Start recording”.",
           "nodes": [
             "browser"
           ],
           "edges": [],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:18,237-287"
+          "src": "pages/lessons/LessonPage.tsx:185-260"
         },
         {
           "phase": "Zakończenie",
@@ -1258,7 +1203,7 @@ const DATA = {
       "conf": "domysl"
     },
     {
-      "text": "Jaka jest realna trafność modelu na nagraniach 3-sekundowych z kamerki internetowej.",
+      "text": "Jaka jest realna trafność modelu przy ciągłej analizie obrazu z kamerki internetowej.",
       "conf": "domysl"
     }
   ]

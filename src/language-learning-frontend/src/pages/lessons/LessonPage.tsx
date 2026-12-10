@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { fetchLessonDetails, validateExerciseAnswer } from '../../api/learning'
-import { predictGesture } from '../../api/prediction'
 import { completeLessonProgress, startLessonProgress } from '../../api/progress'
 import { recordDailyActivity } from '../../api/statistics'
 import { panelClass, primaryButtonClass } from '../../components/ui/classes'
@@ -13,11 +12,12 @@ import type { Lesson as StaticLesson } from '../../types/lesson'
 import type { LessonCompletionResult } from '../../types/progress'
 
 import { parseMediaUrl } from '../../utils/media'
+import { useFrameStream } from './useFrameStream'
 
-const recordingDurationMs = 3_000
+const attemptDurationMs = 30_000
 const feedbackDurationMs = 2_000
 
-type LessonState = 'ready' | 'loading' | 'recording' | 'checking' | 'correct' | 'incorrect'
+type LessonState = 'ready' | 'loading' | 'recording' | 'correct' | 'incorrect'
 
 type SessionExercise = {
   id?: string
@@ -124,13 +124,23 @@ function LessonSession({
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const recordingTimeoutRef = useRef<number | null>(null)
+  const successRef = useRef(false)
+  const exerciseGenerationRef = useRef(0)
+  const pendingPredictionsRef = useRef(new Set<string>())
   const feedbackTimeoutRef = useRef<number | null>(null)
-  const predictionRequestRef = useRef<AbortController | null>(null)
+  const [lessonState, setLessonState] = useState<LessonState>('ready')
+  const { start, stop, status, prediction } = useFrameStream((streamStatus) => {
+    if (streamStatus === 'streaming') {
+      setLessonState((state) => state === 'loading' ? 'recording' : state)
+    } else if (streamStatus === 'error') {
+      exerciseGenerationRef.current += 1
+      toast.error('Connection to the gesture recognition service failed.')
+      setLessonState('ready')
+    }
+  })
+  const lastPredictionRef = useRef<typeof prediction>(null)
   const isMountedRef = useRef(false)
 
-  const [lessonState, setLessonState] = useState<LessonState>('ready')
   const [isComplete, setIsComplete] = useState(false)
   const [exerciseIndex, setExerciseIndex] = useState(0)
   const [activeMediaIndex, setActiveMediaIndex] = useState(0)
@@ -152,18 +162,129 @@ function LessonSession({
     }
     return () => {
       isMountedRef.current = false
-      if (recordingTimeoutRef.current !== null) window.clearTimeout(recordingTimeoutRef.current)
+      exerciseGenerationRef.current += 1
       if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
-      predictionRequestRef.current?.abort()
-      const recorder = recorderRef.current
-      if (recorder) {
-        recorder.onstop = null
-        recorder.onerror = null
-        if (recorder.state !== 'inactive') recorder.stop()
-      }
+      stop()
       stopStream(streamRef.current)
     }
-  }, [dynamicLesson?.id, exercises.length])
+  }, [dynamicLesson?.id, exercises.length, stop])
+
+  const enableCamera = async () => {
+    const stream =
+      streamRef.current ??
+      (await navigator.mediaDevices.getUserMedia({ video: true, audio: false }))
+    if (!isMountedRef.current || !videoRef.current) {
+      stopStream(stream)
+      return null
+    }
+    streamRef.current = stream
+    if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream
+    await videoRef.current.play()
+    return isMountedRef.current ? stream : null
+  }
+
+  useEffect(() => {
+    if (status !== 'streaming' || isComplete) return
+    const timer = window.setTimeout(() => {
+      if (successRef.current) return
+      exerciseGenerationRef.current += 1
+      stop()
+      setLessonState('incorrect')
+      feedbackTimeoutRef.current = window.setTimeout(() => {
+        feedbackTimeoutRef.current = null
+        setLessonState('ready')
+      }, feedbackDurationMs)
+    }, attemptDurationMs)
+    return () => window.clearTimeout(timer)
+  }, [status, exerciseIndex, isComplete, stop])
+
+  useEffect(() => {
+    if (!prediction || prediction === lastPredictionRef.current) return
+    lastPredictionRef.current = prediction
+    if (status !== 'streaming' || successRef.current || !currentExercise) return
+    const generation = exerciseGenerationRef.current
+    const predictionKey = `${generation}:${prediction.label}`
+    if (pendingPredictionsRef.current.has(predictionKey)) return
+    pendingPredictionsRef.current.add(predictionKey)
+    const evaluate = async () => {
+      let isCorrect = false
+      try {
+        if (currentExercise.id) {
+          isCorrect = (await validateExerciseAnswer(currentExercise.id, prediction.label)).isCorrect
+        } else if (currentExercise.expectedLabel) {
+          isCorrect = prediction.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
+        }
+      } catch {
+        if (currentExercise.expectedLabel) {
+          isCorrect = prediction.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
+        } else if (isMountedRef.current && generation === exerciseGenerationRef.current) {
+          exerciseGenerationRef.current += 1
+          stop()
+          setLessonState('ready')
+          toast.error('Could not validate the gesture. Please try again.')
+        }
+      } finally {
+        pendingPredictionsRef.current.delete(predictionKey)
+      }
+      if (!isCorrect || !isMountedRef.current || generation !== exerciseGenerationRef.current || successRef.current) return
+
+      successRef.current = true
+      exerciseGenerationRef.current += 1
+      stop()
+      if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
+      const nextTotalPoints = earnedPointsTotal + currentExercise.points
+      setEarnedPointsTotal(nextTotalPoints)
+      setLessonState('correct')
+      feedbackTimeoutRef.current = window.setTimeout(() => {
+        feedbackTimeoutRef.current = null
+        if (exerciseIndex === exercises.length - 1) {
+          stopStream(streamRef.current)
+          streamRef.current = null
+          const finalizeLesson = async () => {
+            if (dynamicLesson?.id) {
+              try {
+                const res = await completeLessonProgress(dynamicLesson.id, Math.max(nextTotalPoints, 10))
+                if (isMountedRef.current) setCompletionResult(res)
+              } catch {
+                // Ignore if offline
+              }
+            } else {
+              await recordDailyActivity({ xp: Math.max(nextTotalPoints, 10), lessonsCompleted: 1 }).catch(() => null)
+            }
+            if (isMountedRef.current) setIsComplete(true)
+          }
+          void finalizeLesson()
+          return
+        }
+        successRef.current = false
+        setExerciseIndex((index) => index + 1)
+        setActiveMediaIndex(0)
+        setMediaLoadError(false)
+        setIsMiniPlayerVisible(true)
+        setLessonState('ready')
+      }, feedbackDurationMs)
+    }
+    void evaluate()
+  }, [prediction, status, currentExercise, earnedPointsTotal, exerciseIndex, exercises.length, dynamicLesson?.id, stop])
+
+  const recordGesture = async () => {
+    if (lessonState !== 'ready') return
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error('Your browser does not support camera access.')
+      return
+    }
+    setLessonState('loading')
+    try {
+      const stream = await enableCamera()
+      if (stream) start(videoRef)
+    } catch (error) {
+      if (!isMountedRef.current) return
+      toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'Camera access is required to verify your sign.'
+        : 'Could not start camera.')
+      setLessonState('ready')
+    }
+  }
 
   if (exercises.length === 0) {
     return (
@@ -186,163 +307,6 @@ function LessonSession({
         </div>
       </section>
     )
-  }
-
-  const enableCamera = async () => {
-    const stream =
-      streamRef.current ??
-      (await navigator.mediaDevices.getUserMedia({ video: true, audio: false }))
-    if (!isMountedRef.current || !videoRef.current) {
-      stopStream(stream)
-      return null
-    }
-    streamRef.current = stream
-    if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream
-    await videoRef.current.play()
-    return isMountedRef.current ? stream : null
-  }
-
-  const evaluateRecording = async (recording: Blob) => {
-    setLessonState('checking')
-    const request = new AbortController()
-    predictionRequestRef.current = request
-
-    try {
-      const result = await predictGesture(recording, request.signal)
-      if (!isMountedRef.current) return
-
-      let isCorrect = false
-
-      if (currentExercise.id) {
-        // Dynamic exercise: validate against backend endpoint
-        try {
-          const valRes = await validateExerciseAnswer(currentExercise.id, result.label)
-          isCorrect = valRes.isCorrect
-          if (valRes.feedback) {
-            toast.info(valRes.feedback)
-          }
-        } catch {
-          // Fallback if API fails
-          if (currentExercise.expectedLabel) {
-            isCorrect =
-              result.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
-          }
-        }
-      } else if (currentExercise.expectedLabel) {
-        // Static lesson: compare predicted label directly
-        isCorrect =
-          result.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
-      }
-
-      const nextTotalPoints = isCorrect
-        ? earnedPointsTotal + currentExercise.points
-        : earnedPointsTotal
-
-      if (isCorrect) {
-        setEarnedPointsTotal(nextTotalPoints)
-      }
-
-      setLessonState(isCorrect ? 'correct' : 'incorrect')
-
-      feedbackTimeoutRef.current = window.setTimeout(() => {
-        feedbackTimeoutRef.current = null
-        if (isCorrect && exerciseIndex === exercises.length - 1) {
-          stopStream(streamRef.current)
-          streamRef.current = null
-
-          const finalizeLesson = async () => {
-            if (dynamicLesson?.id) {
-              try {
-                const res = await completeLessonProgress(
-                  dynamicLesson.id,
-                  Math.max(nextTotalPoints, 10),
-                )
-                if (isMountedRef.current) {
-                  setCompletionResult(res)
-                }
-              } catch {
-                // Ignore if offline
-              }
-            } else {
-              await recordDailyActivity({
-                xp: Math.max(nextTotalPoints, 10),
-                lessonsCompleted: 1,
-              }).catch(() => null)
-            }
-            if (isMountedRef.current) {
-              setIsComplete(true)
-            }
-          }
-
-          void finalizeLesson()
-          return
-        }
-        if (isCorrect) {
-          setExerciseIndex((index) => index + 1)
-          setActiveMediaIndex(0)
-          setMediaLoadError(false)
-          setIsMiniPlayerVisible(true)
-        }
-        setLessonState('ready')
-      }, feedbackDurationMs)
-    } catch (error) {
-      if (!isMountedRef.current) return
-      toast.error(error instanceof Error ? error.message : 'Could not recognize gesture.')
-      setLessonState('ready')
-    } finally {
-      predictionRequestRef.current = null
-    }
-  }
-
-  const recordGesture = async () => {
-    if (lessonState !== 'ready') return
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      toast.error('Your browser does not support camera recording.')
-      return
-    }
-
-    setLessonState('loading')
-    try {
-      const stream = await enableCamera()
-      if (!stream) return
-      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
-      recorderRef.current = recorder
-      const chunks: BlobPart[] = []
-
-      recorder.addEventListener('dataavailable', (event) => {
-        if (event.data.size > 0) chunks.push(event.data)
-      })
-
-      recorder.onstop = () => {
-        recorderRef.current = null
-        if (isMountedRef.current) void evaluateRecording(new Blob(chunks, { type: 'video/webm' }))
-      }
-
-      recorder.onerror = () => {
-        recorder.onstop = null
-        if (recordingTimeoutRef.current !== null) window.clearTimeout(recordingTimeoutRef.current)
-        recordingTimeoutRef.current = null
-        recorderRef.current = null
-        if (!isMountedRef.current) return
-        toast.error('Video recording failed. Please try again.')
-        setLessonState('ready')
-      }
-
-      recorder.start()
-      setLessonState('recording')
-      recordingTimeoutRef.current = window.setTimeout(() => {
-        recordingTimeoutRef.current = null
-        if (recorder.state !== 'inactive') recorder.stop()
-      }, recordingDurationMs)
-    } catch (error) {
-      if (!isMountedRef.current) return
-      toast.error(
-        error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'Camera access is required to verify your sign.'
-          : 'Could not start camera.',
-      )
-      setLessonState('ready')
-    }
   }
 
   if (isComplete) {
@@ -399,7 +363,7 @@ function LessonSession({
     )
   }
 
-  const isLoading = lessonState === 'loading' || lessonState === 'checking'
+  const isLoading = lessonState === 'loading'
   const isFeedback = lessonState === 'correct' || lessonState === 'incorrect'
   const isCorrect = lessonState === 'correct'
 
@@ -493,7 +457,7 @@ function LessonSession({
         <div data-theme="dark" className="relative mx-auto aspect-video w-full overflow-hidden rounded-[28px] border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] shadow-2xl">
           <video
             ref={videoRef}
-            className="absolute inset-0 h-full w-full object-cover [-webkit-transform:scaleX(-1)]"
+            className="absolute inset-0 h-full w-full object-cover"
             aria-label="Camera preview"
             autoPlay
             muted
@@ -536,7 +500,7 @@ function LessonSession({
                   className="size-2.5 rounded-full bg-red-400 motion-safe:animate-pulse"
                   aria-hidden="true"
                 />
-                Recording...
+                Live analysis...
               </div>
             )}
 
