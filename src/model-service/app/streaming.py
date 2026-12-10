@@ -15,7 +15,7 @@ class SlidingWindowSession:
         self.step_frames = step_frames
         self.frames: deque[np.ndarray] = deque(maxlen=window_frames)
         self.hand_flags: deque[bool] = deque(maxlen=window_frames)
-        self.votes: deque[RecognitionResult] = deque(maxlen=3)
+        self.votes: deque[RecognitionResult] = deque(maxlen=2)
         self.active_streak = 0
         self.inactive_streak = 0
         self.frame_count = 0
@@ -40,7 +40,7 @@ class SlidingWindowSession:
             return None
 
         result = self.inference.predict_sequence(np.asarray(self.frames, dtype=np.float32))
-        if result.score < 0.5 or result.margin < 0.03:
+        if result.score < 0.75 or result.margin < 0.03:
             self.votes.clear()
             self.switch_votes.clear()
             return None

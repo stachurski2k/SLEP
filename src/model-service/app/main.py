@@ -31,7 +31,14 @@ except ImportError:
     pass
 
 ALLOWED_CONTENT_TYPES = {"video/mp4", "video/quicktime", "video/x-msvideo", "video/webm"}
-
+ALLOWED_ORIGINS = [
+    "https://localhost:3443",
+    "https://127.0.0.1:3443",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+]
 
 class PredictionResponse(BaseModel):
     label: str
@@ -84,15 +91,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-        "*",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -136,6 +135,10 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
 @app.websocket("/api/v1/frames/stream")
 async def receive_frame_stream(websocket: WebSocket) -> None:
     """Analyze browser JPEG frames in an isolated MediaPipe/sliding-window session."""
+    if websocket.headers.get("origin") not in ALLOWED_ORIGINS:
+        await websocket.close(code=1008)
+        return
+
     await websocket.accept()
     settings = websocket.app.state.settings
     inference = websocket.app.state.inference_service

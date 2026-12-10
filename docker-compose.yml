@@ -109,18 +109,18 @@ services:
     ports:
       - 5001:5001
     volumes:
-      #- model-service-storage:/app/storage
-      - ./src/model-service/storage:/app/storage #jeśli nie działa google drive dodaj model ręcznie i odhaszuj ścieżkę
+      - model-service-storage:/app/storage
+      #- ./src/model-service/storage:/app/storage #jeśli nie działa google drive dodaj model ręcznie i odhaszuj ścieżkę
     networks:
       - slep-network
       # GPU wymaga nvidia-container-toolkit na hoście
-      # - deploy:
-      #   resources:
-      #   reservations:
-      #   devices:
-      #   - driver: nvidia
-      #   count: 1
-      #   capabilities: [ gpu ]
+      - deploy:
+          resources:
+          reservations:
+          devices:
+            - driver: nvidia
+          count: 1
+          capabilities: [ gpu ]
 
   data-collection-api:
     build:
