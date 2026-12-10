@@ -109,18 +109,18 @@ services:
     ports:
       - 5001:5001
     volumes:
-      #- model-service-storage:/app/storage
-      - ./src/model-service/storage:/app/storage
+      - model-service-storage:/app/storage
+      #- ./src/model-service/storage:/app/storage
     networks:
       - slep-network
       # GPU wymaga nvidia-container-toolkit na hoście
-      #deploy:
-      # resources:
+      #- deploy:
+      #  resources:
       # reservations:
-      #  devices:
-      #    - driver: nvidia
-      #    count: 1
-      #     capabilities: [gpu]
+      # devices:
+      #- driver: nvidia
+      # count: 1
+      # capabilities: [ gpu ]
 
   data-collection-api:
     build:

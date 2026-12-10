@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { modelServiceUrl } from '../../api/client'
 
 type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
@@ -11,25 +12,80 @@ function createFrameStreamUrl() {
 }
 
 export function useFrameStream() {
+  const socketRef = useRef<WebSocket | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [status, setStatus] = useState<StreamStatus>('idle')
-  const testConnection = useCallback(() => {
+  const [framesSent, setFramesSent] = useState(0)
+  const [handDetected, setHandDetected] = useState(false)
+  const [prediction, setPrediction] = useState<{ label: string; score: number; margin: number } | null>(null)
+
+  const stop = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    socketRef.current?.close()
+    socketRef.current = null
+  }, [])
+
+  const start = useCallback((video: RefObject<HTMLVideoElement | null>) => {
+    if (socketRef.current) return
+    setFramesSent(0)
+    setPrediction(null)
     setStatus('connecting')
     const socket = new WebSocket(createFrameStreamUrl())
+    socketRef.current = socket
+    let active = true
+
+    const sendFrame = () => {
+      const source = video.current
+      if (!active || socket.readyState !== WebSocket.OPEN) return
+      if (!source || source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        timerRef.current = window.setTimeout(sendFrame, 100)
+        return
+      }
+      const canvas = canvasRef.current ?? document.createElement('canvas')
+      canvasRef.current = canvas
+      canvas.width = 640
+      canvas.height = 360
+      const context = canvas.getContext('2d')
+      if (!context) {
+        setStatus('error')
+        socket.close()
+        return
+      }
+      context.drawImage(source, 0, 0, canvas.width, canvas.height)
+      canvas.toBlob((blob) => {
+        if (!blob || socket.readyState !== WebSocket.OPEN) return
+        socket.send(blob)
+      }, 'image/jpeg', 0.7)
+    }
+
     socket.onmessage = (event: MessageEvent<string>) => {
-      const message = JSON.parse(event.data) as { type?: string }
+      const message = JSON.parse(event.data) as {
+        type?: string
+        hand_detected?: boolean
+        prediction?: { label: string; score: number; margin: number } | null
+      }
       if (message.type === 'ready') {
-        socket.send(JSON.stringify({ type: 'connection_test', payload: 'playground' }))
-      } else if (message.type === 'connection_test_ok') {
         setStatus('streaming')
-        socket.close(1000)
+        sendFrame()
+      } else if (message.type === 'frame_received') {
+        setFramesSent((count) => count + 1)
+        setHandDetected(Boolean(message.hand_detected))
+        if (message.prediction) setPrediction(message.prediction)
+        timerRef.current = window.setTimeout(sendFrame, 100)
       }
     }
     socket.onerror = () => setStatus('error')
     socket.onclose = (event) => {
-      setStatus((current) => current === 'streaming' && event.code === 1000
-        ? current
-        : current === 'error' || event.code !== 1000 ? 'error' : 'idle')
+      active = false
+      if (socketRef.current === socket) socketRef.current = null
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = null
+      setStatus(event.code === 1000 ? 'idle' : 'error')
     }
   }, [])
-  return { testConnection, status }
+
+  useEffect(() => stop, [stop])
+  return { start, stop, status, framesSent, handDetected, prediction }
 }

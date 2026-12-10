@@ -276,7 +276,7 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę z oceną pewności. Testowy WebSocket /api/v1/frames/stream odbiera klatki JPEG i potwierdza ich odbiór; analiza strumienia zostanie dodana później. Udostępnia też listę znanych znaków. Bez uwierzytelniania.",
+      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia też listę znanych znaków. Bez uwierzytelniania.",
       "src": "app/main.py:60-160; docker-compose.yml:98-116"
     },
     {
@@ -808,8 +808,8 @@ const DATA = {
         },
         {
           "phase": "Transport klatek",
-          "title": "Test strumienia z kamery",
-          "text": "Osobny przycisk wysyła klatki JPEG przez WebSocket co około 100 ms. model-service sprawdza format i rozmiar, po czym potwierdza odbiór. Na tym etapie serwer jeszcze nie analizuje obrazu.",
+          "title": "Ciągły strumień kamery",
+          "text": "Po wejściu do Playground kamera uruchamia się automatycznie. Przeglądarka wysyła klatki JPEG przez WebSocket co około 100 ms, a model-service wykrywa dłonie i analizuje kolejne okna przesuwne.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -820,8 +820,8 @@ const DATA = {
         },
         {
           "phase": "Transport klatek",
-          "title": "Potwierdzenie odbioru",
-          "text": "Po odebraniu poprawnej klatki usługa odsyła jej numer sekwencyjny. Przeglądarka czeka na potwierdzenie przed wysłaniem następnej klatki, ograniczając kolejkę i tempo transferu.",
+          "title": "Wynik rozpoznania",
+          "text": "Po każdej klatce backend odsyła potwierdzenie, informację o wykryciu dłoni i ewentualną stabilną predykcję. Playground pokazuje liczbę analizowanych klatek i ostatni rozpoznany gest. Kamera wyłącza się po opuszczeniu widoku.",
           "nodes": [],
           "edges": [
             "model>nginx",

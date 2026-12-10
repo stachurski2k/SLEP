@@ -1,15 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { primaryButtonClass } from '../../components/ui/classes'
-import { routes } from '../../router/routes'
 import { useFrameStream } from './useFrameStream'
 
 export default function PlaygroundPage() {
-  const navigate = useNavigate()
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraRef = useRef<MediaStream | null>(null)
-  const { testConnection, status } = useFrameStream()
+  const { start, stop, status, framesSent, handDetected, prediction } = useFrameStream()
 
   useEffect(() => {
     let active = true
@@ -22,6 +18,7 @@ export default function PlaygroundPage() {
       if (videoRef.current) {
         videoRef.current.srcObject = camera
         await videoRef.current.play().catch(() => undefined)
+        start(videoRef)
       }
     }).catch((error: unknown) => {
       if (active) toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
@@ -30,30 +27,34 @@ export default function PlaygroundPage() {
     })
     return () => {
       active = false
+      stop()
       cameraRef.current?.getTracks().forEach((track) => track.stop())
       cameraRef.current = null
     }
-  }, [])
+  }, [start, stop])
 
   return (
     <section className="mx-auto w-full max-w-4xl py-2">
       <div className="mb-6 flex items-center gap-4">
-        <button type="button" className="grid size-10 place-items-center rounded-xl border border-slate-400/15 bg-slate-400/5 text-xl text-muted" onClick={() => navigate(routes.lessons)} aria-label="Back to lessons">×</button>
         <div>
           <h1 className="m-0 text-3xl font-bold text-foreground">Playground</h1>
-          <p className="m-0 mt-1 text-sm text-muted">Test sending live camera frames to the model service.</p>
+          <p className="m-0 mt-1 text-sm text-muted">Live camera analysis. Keep showing gestures to see recognized results.</p>
         </div>
-      </div>
-      <div className="mb-3 flex flex-wrap justify-center gap-2">
-        <button type="button" className={primaryButtonClass} disabled={status === 'connecting'} onClick={testConnection}>
-          {status === 'connecting' ? 'Testing connection…' : 'Send test packet'}
-        </button>
       </div>
       <div className="relative aspect-video overflow-hidden rounded-[28px] border border-slate-400/30 bg-[#0a1018] shadow-2xl">
         <video ref={videoRef} className="absolute inset-0 size-full object-cover [-webkit-transform:scaleX(-1)]" aria-label="Camera preview" autoPlay muted playsInline />
         <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite">
-          {status === 'streaming' ? 'Backend connection confirmed' : status === 'connecting' ? 'Waiting for backend…' : status === 'error' ? 'Backend connection failed' : 'Camera active'}
+          {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? 'Backend connection failed' : 'Starting camera…'}
         </div>
+      </div>
+      <div className="mt-3 rounded-xl border border-slate-400/15 bg-surface/80 p-4 text-sm text-foreground" aria-live="polite">
+        <p className="m-0">Frames analyzed: {framesSent}</p>
+        <p className="m-0 mt-1">Hand detected: {handDetected ? 'Yes' : 'No'}</p>
+        <p className="m-0 mt-2 font-semibold">
+          {prediction
+            ? `Gesture: ${prediction.label} · score ${prediction.score.toFixed(2)} · margin ${prediction.margin.toFixed(2)}`
+            : 'Gesture: waiting for a stable prediction…'}
+        </p>
       </div>
     </section>
   )
