@@ -214,6 +214,12 @@ class InferenceService:
                 f"Video produced no usable landmark sequence (need >= {self.min_gesture_frames} frames)"
             )
 
+        return self.predict_sequence(sequence)
+
+    def predict_sequence(self, sequence: np.ndarray) -> RecognitionResult:
+        """Classify an already extracted landmark sequence (used by live sessions)."""
+        if sequence.shape[0] < self.min_gesture_frames:
+            raise NoGestureDetectedError("Landmark window is too short")
         processed = preprocess(sequence, target_len=self.target_len)
 
         with self._forward_lock:
