@@ -30,6 +30,21 @@ export default function Sidebar() {
         </NavLink>
 
         <NavLink
+          to={routes.playground}
+          className={({ isActive }) =>
+            [
+              'flex items-center gap-3 rounded-[14px] border px-4 py-3.5 text-sm font-medium no-underline transition-colors',
+              isActive
+                ? 'border-emerald-300/30 bg-[linear-gradient(180deg,rgba(61,217,179,0.18),rgba(75,123,255,0.12))] text-foreground'
+                : 'border-transparent text-subtle hover:border-slate-400/20 hover:bg-slate-400/5 hover:text-foreground',
+            ].join(' ')
+          }
+        >
+          <span className="grid size-6 place-items-center rounded-lg bg-foreground/8 text-xs text-info" aria-hidden="true">◉</span>
+          Playground
+        </NavLink>
+
+        <NavLink
           to={routes.statistics}
           className={({ isActive }) =>
             [
