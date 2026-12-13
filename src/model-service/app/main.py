@@ -6,16 +6,22 @@ os.environ.setdefault("GLOG_minloglevel", "2")
 os.environ.setdefault("ABSL_LOGGING_MIN_LEVEL", "2")
 
 import asyncio
+from contextlib import suppress
+import cv2
+import mediapipe as mp
+import numpy as np
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.config import Settings, get_settings
 from app.inference import InferenceService, NoGestureDetectedError, PoolExhaustedError
+from app.landmarks import create_landmarkers, extract_landmarks
+from app.streaming import SlidingWindowSession
 
 try:
     from absl import logging as absl_logging
@@ -25,7 +31,14 @@ except ImportError:
     pass
 
 ALLOWED_CONTENT_TYPES = {"video/mp4", "video/quicktime", "video/x-msvideo", "video/webm"}
-
+ALLOWED_ORIGINS = [
+    "https://localhost:3443",
+    "https://127.0.0.1:3443",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+]
 
 class PredictionResponse(BaseModel):
     label: str
@@ -78,15 +91,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-        "*",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -125,6 +130,87 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
         tmp_path.unlink(missing_ok=True)
 
     return PredictionResponse(label=result.label, score=result.score, margin=result.margin)
+
+
+@app.websocket("/api/v1/frames/stream")
+async def receive_frame_stream(websocket: WebSocket) -> None:
+    """Analyze browser JPEG frames in an isolated MediaPipe/sliding-window session."""
+    if websocket.headers.get("origin") not in ALLOWED_ORIGINS:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    settings = websocket.app.state.settings
+    inference = websocket.app.state.inference_service
+    hands = pose = session = None
+    await websocket.send_json({"type": "ready"})
+    sequence = 0
+
+    try:
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                return
+            packet = message.get("text")
+            if packet:
+                try:
+                    payload = __import__("json").loads(packet)
+                except ValueError:
+                    await websocket.close(code=1003, reason="Expected JSON test packet")
+                    return
+                if payload.get("type") == "connection_test":
+                    await websocket.send_json({"type": "connection_test_ok", "received": payload.get("payload")})
+                    return
+                await websocket.close(code=1003, reason="Unsupported text packet")
+                return
+            frame = message.get("bytes")
+            if frame is None:
+                continue
+            if len(frame) > 512 * 1024:
+                await websocket.close(code=1009, reason="Frame exceeds 512 KB")
+                return
+            if len(frame) < 4 or frame[:2] != b"\xff\xd8" or frame[-2:] != b"\xff\xd9":
+                await websocket.close(code=1003, reason="Expected a JPEG frame")
+                return
+
+            sequence += 1
+            if hands is None:
+                hands, pose = create_landmarkers(settings.hand_model_path, settings.pose_model_path)
+                session = SlidingWindowSession(inference)
+            bgr = cv2.imdecode(np.frombuffer(frame, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if bgr is None:
+                await websocket.close(code=1003, reason="Invalid JPEG frame")
+                return
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+            timestamp_ms = sequence * 100
+            hands_result = await asyncio.to_thread(hands.detect_for_video, image, timestamp_ms)
+            pose_result = await asyncio.to_thread(pose.detect_for_video, image, timestamp_ms)
+            hand_detected = bool(hands_result.hand_landmarks)
+            prediction = None
+            try:
+                result = await asyncio.to_thread(
+                    session.update, extract_landmarks(hands_result, pose_result), hand_detected
+                )
+                if result:
+                    prediction = {"label": result.label, "score": result.score, "margin": result.margin}
+            except NoGestureDetectedError:
+                pass
+            await websocket.send_json({
+                "type": "frame_received",
+                "sequence": sequence,
+                "hand_detected": hand_detected,
+                "prediction": prediction,
+            })
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if hands is not None:
+            with suppress(Exception):
+                hands.close()
+        if pose is not None:
+            with suppress(Exception):
+                pose.close()
 
 
 @app.get("/api/v1/health", response_model=HealthResponse)
