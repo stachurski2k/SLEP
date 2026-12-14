@@ -44,7 +44,13 @@ wizualizacji t-SNE oraz śledzenia odległości w parach pozytywnych i negatywny
 wewnątrzklasowa wynikająca z różnic w wykonywaniu znaków przez poszczególne osoby
 migające. Osoby niewidziane podczas trenowania generują bardziej rozproszone
 osadzenia niż osoby widziane, mimo że ogólna struktura klastrów zachowuje zdolność
-uogólniania. Obecne porównanie modeli jest ponadto ograniczone do podzbioru
+uogólniania. Dodatkowym ograniczeniem jest rozpoznawanie gestów podobnych
+wizualnie lub ruchowo: ich embeddingi mogą znaleźć się bardzo blisko siebie
+w wielowymiarowej przestrzeni embeddingów indeksowanej przez FAISS, co zwiększa
+ryzyko pomylenia klas.
+Podmiana bazy pozwala zmieniać jej słownik bez ponownego trenowania enkodera,
+lecz sama nie poprawia rozdzielności takich klas. Obecne porównanie modeli
+jest ponadto ograniczone do podzbioru
 ASL Citizen obejmującego 32 glosy oraz do izolowanych, uprzednio wyodrębnionych
 znaków, a nie ciągłych wypowiedzi migowych.
 
@@ -69,18 +75,19 @@ rozszerzeń systemu rozpoznawania izolowanych glos: zastąpienie lub uzupełnien
 klasyfikatora KNN dopasowaniem sekwencji opartym na dynamicznym dopasowaniu czasu
 (Dynamic Time Warping, DTW) na etapie wyszukiwania; zastąpienie funkcji straty
 rekonstrukcji MSE metodą soft-DTW jako różniczkowalną funkcją celu uczenia;
-zastosowanie FAISS do skalowalnego, przybliżonego wyszukiwania najbliższych
-sąsiadów poza obecnym benchmarkiem obejmującym 32 glosy; wprowadzenie grafowych
+ocenę skalowalnych, przybliżonych indeksów FAISS poza obecnym dokładnym
+indeksem \texttt{IndexFlatIP} i benchmarkiem obejmującym 32 glosy; wprowadzenie
+grafowych
 sieci splotowych w celu jawnego kodowania topologii grafu szkieletu zamiast
 polegania na spłaszczonych wektorach punktów charakterystycznych; ocenę sieci
 LSTM operujących na kwaternionach do kodowania zależności czasowych
 z uwzględnieniem rotacji; oraz rozszerzenie systemu z rozpoznawania izolowanego
 na ciągłe za pomocą CTC, stanowiące podstawę potoku przetwarzania na poziomie
-zdań opisanego w rozdziale~\ref{chap:sentence-level-translation}. Warto zaznaczyć,
-że od czasu sporządzenia raportu badawczego stanowiącego podstawę niniejszej pracy
-w repozytorium projektu zaimplementowano już demonstrację rozpoznawania na żywo
-z kamery internetowej, łączącą enkoder Transformer z wyszukiwaniem za pomocą
-FAISS, zanim część powyższych rozszerzeń została formalnie opisana.
+zdań opisanego w rozdziale~\ref{chap:sentence-level-translation}. Wdrożone
+wyszukiwanie FAISS wspiera także elastyczne zmienianie słownika przez
+przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
+rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
+podobne.
 
 W przypadku platformy do anotacji dalsze prace powinny obejmować ukończenie
 potoku przetwarzania eksportu zbiorów danych, usprawnienie śledzenia statusów

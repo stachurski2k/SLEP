@@ -170,9 +170,16 @@ embeddingu zapytania i wektorów zapisanych w bazie. Ponieważ wektory są
 znormalizowane, iloczyn skalarny odpowiada podobieństwu cosinusowemu.
 Etykieta gestu jest przypisywana na podstawie etykiety zapisanej przy
 znalezionym wektorze. Klasyfikacja odbywa się zatem przez porównanie
-embeddingów, bez dodatkowej warstwy klasyfikacyjnej typu softmax.
-Dzięki takiemu rozwiązaniu nie trzeba trenować ponownie modelu, gdy chcemy dokonać zmian w zbiorze glosów, wystarczy stworzyć nową bazę wektorową opartą o filmy mp4 uporządkowane w folderach pod odpowiednimi nazwami.
-Tak przygotowany model jest też w stanie rozpoznawać gestu których wcześniej nie widział w treningu, co bardzo pomaga w rozbudowie.
+embeddingów, bez dodatkowej warstwy klasyfikacyjnej typu softmax. Rozdzielenie
+enkodera od etykiet referencyjnych jest uzasadnione tym, że enkoder uczy się
+reprezentować ruch, a decyzję o nazwie gestu podejmuje wyszukiwanie w bazie.
+Aby zmienić wykrywany słownik gestów, można przepuścić nowe nagrania przez ten
+sam, wcześniej wytrenowany enkoder, przypisać embeddingom etykiety i zbudować
+z nich nowy indeks FAISS; do samej zmiany słownika nie jest konieczne ponowne
+trenowanie enkodera. Wymaga to zgodnego formatu danych i identycznego potoku
+przetwarzania oraz użycia tych samych wag modelu. Jest to rozszerzenie zbioru
+referencyjnego, a nie gwarancja rozpoznawania dowolnego gestu: skuteczność
+zależy od jakości nagrań i geometrii embeddingów.
 
 \begin{figure}[htbp]
   \centering
@@ -672,13 +679,20 @@ celem dekodera, trenując dekoder -- a przez niego również enkoder --
 z wykorzystaniem funkcji straty jawnie niezmiennej względem przesunięć
 czasowych i zmian prędkości.
 
-\textbf{FAISS dla wyszukiwania wektorowego.} Bazowy klasyfikator KNN wykonuje
-dokładne wyszukiwanie najbliższych sąsiadów w całym zbiorze referencyjnych
-osadzeń. W zaimplementowanym systemie etap wyszukiwania realizuje biblioteka
+\textbf{FAISS dla wyszukiwania wektorowego.} Wyszukiwanie najbliższych
+sąsiadów jest naturalnym wyborem dla przyjętego uczenia metrycznego: enkoder
+kształtuje przestrzeń tak, aby podobne przykłady miały bliskie embeddingi,
+a etykieta może być odczytana z najbliższego wektora referencyjnego bez
+osobnej głowicy softmax. W zaimplementowanym systemie etap wyszukiwania
+realizuje biblioteka
 FAISS (Facebook AI Similarity Search) \cite{johnson2019faiss}. Indeks jest
 budowany z embeddingów nagrań referencyjnych i zapisywany w pliku
 \texttt{index.faiss}; odpowiadające im etykiety oraz mapowanie identyfikatorów
-na nazwy glos są przechowywane w pliku \texttt{index\_labels.npz}.
+na nazwy glos są przechowywane w pliku \texttt{index\_labels.npz}. Dzięki
+oddzieleniu indeksu od wag enkodera słownik można zmienić przez ponowne
+zakodowanie przykładów nowych gestów tym samym modelem i podmianę indeksu wraz
+z etykietami. Nie wymaga to trenowania modelu na nowych danych, o ile
+przykłady przechodzą zgodny potok ekstrakcji i przetwarzania wstępnego.
 
 Obecna implementacja używa indeksu \texttt{IndexFlatIP}, czyli dokładnego
 wyszukiwania według iloczynu skalarnego. Przed dodaniem do indeksu embeddingi
@@ -692,7 +706,13 @@ a dodatkowo obliczane są podobieństwo \emph{score} oraz margines
 \emph{margin}. Margines oznacza różnicę między wynikiem najlepszego kandydata
 a wynikiem najwyżej sklasyfikowanego kandydata należącego do innej klasy.
 Wartości te są wykorzystywane w trybie ciągłego rozpoznawania do odrzucania
-niepewnych predykcji.
+niepewnych predykcji. Ograniczeniem pozostaje rozróżnianie gestów wizualnie
+lub ruchowo podobnych: enkoder może umieścić ich przykłady bardzo blisko siebie
+w wielowymiarowej przestrzeni embeddingów. Wówczas najbliższy sąsiad może
+należeć do niewłaściwej klasy, a sama podmiana lub rozbudowa bazy nie usuwa
+tej niejednoznaczności. Może być potrzebny dokładniejszy zbiór referencyjny,
+zmiana sposobu rozpoznawania albo ponowne trenowanie modelu z danymi
+pomagającymi rozdzielić te klasy.
 
 \textbf{Sieci splotowe grafów dla kodowania przestrzennego.} Obecny potok
 przetwarzania wstępnego spłaszcza zestawy punktów charakterystycznych
