@@ -50,3 +50,6 @@ dist-ssr/
 /docs/engineering-project-latex/*.lot
 postgres-backup-*.sql
 ll-backup-*.sql
+
+# Kopie zapasowe z scripts/backup-s3.sh
+s3-backup-*/

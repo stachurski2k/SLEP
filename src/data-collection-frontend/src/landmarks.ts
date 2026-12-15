@@ -58,14 +58,54 @@ function getLayerParts(layer: LandmarkLayerId, rowSize: number): LandmarkPart[] 
   ]
 }
 
-// Frame shown at `seconds`: frame i covers [i / fps, (i + 1) / fps). The small tolerance keeps
-// a time stepped to exactly i / fps (float error) on frame i.
-export function frameIndexAt(seconds: number, fps: number) {
-  return Math.max(0, Math.floor(seconds * fps + 1e-3))
+// When each landmark row (video frame) is shown. `times` are the frame times the worker stored
+// with the landmarks (seconds from 0, increasing, not evenly spaced in a variable-rate video);
+// null for landmarks computed before frame times were stored, whose row i is at i / fps.
+// `fps` is the average frame rate (display, and the spacing after the last stored time).
+export type FrameTimes = {
+  times: Float64Array | null
+  fps: number
 }
 
-// Minimal reader of the NumPy .npy format for a C-ordered 2-D float32 array.
-export function parseNpy(buffer: ArrayBuffer): LandmarkFrames {
+// Tolerance for float error between a frame time and the player's time of that frame.
+const TIME_TOLERANCE = 1e-3
+
+export function frameTimesFromArray(times: Float64Array, fallbackFps: number): FrameTimes {
+  const span = times.length > 1 ? times[times.length - 1] - times[0] : 0
+  return { times, fps: span > 0 ? (times.length - 1) / span : fallbackFps }
+}
+
+// When frame `index` starts to be shown.
+export function frameStart({ times, fps }: FrameTimes, index: number) {
+  if (!times || times.length === 0) {
+    return index / fps
+  }
+  const last = times.length - 1
+  return index <= last ? times[Math.max(0, index)] : times[last] + (index - last) / fps
+}
+
+// Frame shown at `seconds`: the last one starting at or before it.
+export function frameIndexAt({ times, fps }: FrameTimes, seconds: number) {
+  if (!times || times.length === 0) {
+    return Math.max(0, Math.floor(seconds * fps + TIME_TOLERANCE))
+  }
+  let low = 0
+  let high = times.length - 1
+  while (low < high) {
+    const middle = (low + high + 1) >> 1
+    if (times[middle] <= seconds + TIME_TOLERANCE) {
+      low = middle
+    } else {
+      high = middle - 1
+    }
+  }
+  return low
+}
+
+type NpyArray = { header: string; shape: number[]; buffer: ArrayBuffer; dataStart: number }
+
+// Minimal reader of the NumPy .npy format (C order).
+function readNpy(buffer: ArrayBuffer): NpyArray {
   const bytes = new Uint8Array(buffer)
   const magic = String.fromCharCode(...bytes.subarray(1, 6))
   if (bytes[0] !== 0x93 || magic !== 'NUMPY') {
@@ -79,26 +119,49 @@ export function parseNpy(buffer: ArrayBuffer): LandmarkFrames {
   const header = new TextDecoder('latin1').decode(
     bytes.subarray(headerStart, headerStart + headerLength),
   )
-
-  if (!/'descr':\s*'<f4'/.test(header) || /'fortran_order':\s*True/.test(header)) {
+  if (/'fortran_order':\s*True/.test(header)) {
     throw new Error(`Unsupported .npy layout: ${header}`)
   }
-  const shape = /'shape':\s*\((\d+),\s*(\d+)\)/.exec(header)
+  const shape = /'shape':\s*\(([^)]*)\)/.exec(header)
   if (!shape) {
     throw new Error(`Unsupported .npy shape: ${header}`)
   }
 
-  const frameCount = Number(shape[1])
-  const rowSize = Number(shape[2])
-  const dataStart = headerStart + headerLength
+  return {
+    header,
+    shape: shape[1].split(',').filter((part) => part.trim()).map(Number),
+    buffer,
+    // NumPy pads the header to a multiple of 64 bytes, so the data is aligned.
+    dataStart: headerStart + headerLength,
+  }
+}
+
+// The landmarks: a 2-D float32 array.
+export function parseNpy(buffer: ArrayBuffer): LandmarkFrames {
+  const array = readNpy(buffer)
+  if (!/'descr':\s*'<f4'/.test(array.header) || array.shape.length !== 2) {
+    throw new Error(`Unsupported landmarks .npy: ${array.header}`)
+  }
+  const [frameCount, rowSize] = array.shape
   const length = frameCount * rowSize
-  // NumPy pads the header to a multiple of 64 bytes, so the data is float32-aligned.
   const data =
-    dataStart % 4 === 0
-      ? new Float32Array(buffer, dataStart, length)
-      : new Float32Array(buffer.slice(dataStart, dataStart + length * 4))
+    array.dataStart % 4 === 0
+      ? new Float32Array(array.buffer, array.dataStart, length)
+      : new Float32Array(array.buffer.slice(array.dataStart, array.dataStart + length * 4))
 
   return { frameCount, rowSize, data }
+}
+
+// The frame times: a 1-D float64 array (seconds).
+export function parseNpyTimes(buffer: ArrayBuffer): Float64Array {
+  const array = readNpy(buffer)
+  if (!/'descr':\s*'<f8'/.test(array.header) || array.shape.length !== 1) {
+    throw new Error(`Unsupported frame times .npy: ${array.header}`)
+  }
+  const [count] = array.shape
+  return array.dataStart % 8 === 0
+    ? new Float64Array(array.buffer, array.dataStart, count)
+    : new Float64Array(array.buffer.slice(array.dataStart, array.dataStart + count * 8))
 }
 
 export type ContentRect = { x: number; y: number; width: number; height: number }

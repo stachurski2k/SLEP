@@ -17,9 +17,13 @@ class Video(Base):
     description: Mapped[str] = mapped_column(String, default="", server_default="")
 
     # backend processed properties
-    # Real (not rounded) rate: landmark row i belongs to i / fps seconds of the video.
+    # Average frame rate, for display. The landmarks' frame times place the frames; for landmarks
+    # computed before those were stored, row i belongs to i / fps seconds of the video.
     fps: Mapped[float] = mapped_column(Double, default=0, server_default="0")
     total_length_seconds: Mapped[float] = mapped_column(Double, default=0,server_default="0")
+    # The file is in the normalized format (H.264 MP4, see services/video_normalization.py);
+    # False for videos imported before normalization, until their landmarks are recomputed.
+    normalized: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Bytes of the video file in S3; NULL until measured by an import or a landmark recomputation.
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 

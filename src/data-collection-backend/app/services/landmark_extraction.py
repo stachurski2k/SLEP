@@ -1,8 +1,8 @@
 import logging
-import math
 from contextlib import ExitStack
+from dataclasses import dataclass
 
-import imageio
+import av
 import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python as mp_python
@@ -73,14 +73,9 @@ def to_training_features(landmarks: np.ndarray) -> np.ndarray:
     return features
 
 
-FFMPEG_PASSTHROUGH = ["-fps_mode", "passthrough"]
-
-
 MODELS_DIR = "/app/models"
 POSE_LEFT_WRIST = 15
 POSE_RIGHT_WRIST = 16
-DEFAULT_FPS = 30.0
-MAX_TIMESTAMP_FPS = 240
 
 
 def _coords(landmarks) -> np.ndarray:
@@ -157,47 +152,49 @@ class LandmarkExtractionService:
         ))
         return hands, pose
 
-    def read_timing(self, video_path: str) -> tuple[float, float]:
-        """Return the frame rate and duration in seconds stored in the container (0 when unknown)."""
-        with imageio.get_reader(video_path) as reader:
-            meta = reader.get_meta_data()
-        fps = meta.get("fps") or 0
-        duration = meta.get("duration") or 0
-        if not math.isfinite(duration):
-            duration = 0
-        return float(fps), float(duration)
-
-    def extract_from_video(self, video_path: str) -> np.ndarray:
-        """
-        Process a video file and return a NumPy array of landmarks.
-        Shape: (num_frames, LANDMARK_ROW_SIZE)
-        """
-        container_fps, _ = self.read_timing(video_path)
-        # Video mode tracks the landmarks between frames and needs increasing timestamps. Like the
-        # training: frame i at i / fps, with 30 fps when the container rate is implausible (browser
-        # recordings report their 1 ms timebase).
-        fps = container_fps if 0 < container_fps <= MAX_TIMESTAMP_FPS else DEFAULT_FPS
-        all_frames_data = []
-
+    def extract_from_video(self, video_path: str) -> "ExtractedLandmarks":
+        """Landmarks of every decoded frame with the frame times stored in the video."""
+        rows = []
+        times = []
         with ExitStack() as stack:
             hands, pose = self._create_landmarkers()
             stack.enter_context(hands)
             stack.enter_context(pose)
-            # Decode the frames as stored. Without passthrough ffmpeg resamples to a constant rate:
-            # browser recordings (webm, 1 ms timebase) come out at 1000 fps with duplicated frames.
-            reader = stack.enter_context(
-                imageio.get_reader(video_path, "ffmpeg", output_params=FFMPEG_PASSTHROUGH)
-            )
-
-            for frame_idx, frame in enumerate(reader):
-                mp_frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
-                timestamp_ms = int(frame_idx * 1000 / fps)
-                all_frames_data.append(landmark_row(
+            container = stack.enter_context(av.open(video_path))
+            stream = container.streams.video[0]
+            stream.thread_type = "AUTO"
+            # Video mode tracks the landmarks between frames and needs strictly increasing
+            # timestamps (ms): the real frame times, as the browser player presents them.
+            last_ms = -1
+            for frame_idx, frame in enumerate(container.decode(stream)):
+                seconds = float(frame.time or 0.0)
+                timestamp_ms = max(round(seconds * 1000), last_ms + 1)
+                last_ms = timestamp_ms
+                mp_frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame.to_ndarray(format="rgb24"))
+                rows.append(landmark_row(
                     hands.detect_for_video(mp_frame, timestamp_ms),
                     pose.detect_for_video(mp_frame, timestamp_ms),
                 ))
-
+                times.append(seconds)
                 if frame_idx % 50 == 0:
                     logger.info(f"Processed {frame_idx} frames")
+            duration = container.duration / av.time_base if container.duration else 0.0
 
-        return np.array(all_frames_data, dtype=np.float32).reshape(-1, LANDMARK_ROW_SIZE)
+        landmarks = np.array(rows, dtype=np.float32).reshape(-1, LANDMARK_ROW_SIZE)
+        timestamps = np.array(times, dtype=np.float64)
+        return ExtractedLandmarks(landmarks, timestamps, max(duration, timestamps[-1] if len(times) else 0.0))
+
+
+@dataclass
+class ExtractedLandmarks:
+    # (frames, LANDMARK_ROW_SIZE); row i is frame i of the video.
+    landmarks: np.ndarray
+    # Seconds at which frame i is shown (from 0, increasing; not evenly spaced in a variable-rate video).
+    timestamps: np.ndarray
+    length_seconds: float
+
+    @property
+    def fps(self) -> float:
+        """Average frame rate, for display only: the frame times place the frames."""
+        span = self.timestamps[-1] - self.timestamps[0] if len(self.timestamps) > 1 else 0.0
+        return (len(self.timestamps) - 1) / span if span > 0 else 0.0

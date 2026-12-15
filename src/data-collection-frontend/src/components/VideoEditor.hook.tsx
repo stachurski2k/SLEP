@@ -8,11 +8,10 @@ import {
   getGestureTypes,
 } from '../actions'
 import type { GestureClass, GestureType, Video } from '../actions'
-import { LANDMARK_LAYER_IDS, frameIndexAt } from '../landmarks'
-import type { LandmarkLayerId } from '../landmarks'
+import { LANDMARK_LAYER_IDS, frameIndexAt, frameStart } from '../landmarks'
+import type { FrameTimes, LandmarkLayerId } from '../landmarks'
 
 // Only for videos whose frame rate the import could not determine.
-const DEFAULT_FPS = 30
 export const MIN_ZOOM = 80
 export const MAX_ZOOM = 320
 export const TIMELINE_PADDING = 24
@@ -60,20 +59,12 @@ function formatTime(seconds: number) {
     .join(':')
 }
 
-function formatFrameTime(seconds: number, fps: number) {
-  if (!Number.isFinite(seconds)) {
-    return '00:00:00:00'
-  }
+// Time with milliseconds and the frame shown then (frames are not evenly spaced in every video).
+function formatFrameTime(seconds: number, frameIndex: number) {
+  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+  const milliseconds = Math.floor((safeSeconds % 1) * 1000)
 
-  const safeSeconds = Math.max(0, seconds)
-  const hours = Math.floor(safeSeconds / 3600)
-  const minutes = Math.floor((safeSeconds % 3600) / 60)
-  const secs = Math.floor(safeSeconds % 60)
-  const frame = Math.floor((safeSeconds % 1) * fps)
-
-  return [hours, minutes, secs, frame]
-    .map((part) => part.toString().padStart(2, '0'))
-    .join(':')
+  return `${formatTime(safeSeconds)}.${milliseconds.toString().padStart(3, '0')} · frame ${frameIndex}`
 }
 
 function getRulerStep(zoom: number) {
@@ -131,7 +122,8 @@ function readCachedValue(key: string) {
   return window.localStorage.getItem(key) ?? ''
 }
 
-export function useVideoEditor(video: Video | null) {
+// frameTimes: when each landmark row (video frame) is shown, from useVideoLandmarks.
+export function useVideoEditor(video: Video | null, frameTimes: FrameTimes) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const timelineRef = useRef<HTMLDivElement | null>(null)
   const [loadedAsset, setLoadedAsset] = useState<VideoAsset | null>(null)
@@ -156,11 +148,11 @@ export function useVideoEditor(video: Video | null) {
 
   const asset =
     video && loadedAsset?.filepath === video.filepath ? loadedAsset : null
-  const fps = video && video.fps > 0 ? video.fps : DEFAULT_FPS
-  const secondsPerFrame = 1 / fps
   const activeDuration = asset ? duration : 0
   const activeCurrentTime = asset ? currentTime : 0
-  const maxFrameIndex = Math.max(0, Math.floor(activeDuration * fps))
+  const maxFrameIndex = frameTimes.times
+    ? Math.max(0, frameTimes.times.length - 1)
+    : Math.max(0, Math.floor(activeDuration * frameTimes.fps))
   const timelineWidth = Math.max(
     activeDuration * zoom + TIMELINE_PADDING * 2,
     720,
@@ -204,9 +196,9 @@ export function useVideoEditor(video: Video | null) {
         )
         .map((point) => ({
           ...point,
-          left: TIMELINE_PADDING + (point.frameIndex / fps) * zoom,
+          left: TIMELINE_PADDING + frameStart(frameTimes, point.frameIndex) * zoom,
         })),
-    [endFrameIndex, fps, startFrameIndex, zoom],
+    [endFrameIndex, frameTimes, startFrameIndex, zoom],
   )
 
   const clipSelection = useMemo(() => {
@@ -217,11 +209,12 @@ export function useVideoEditor(video: Video | null) {
     const firstFrame = Math.min(startFrameIndex, endFrameIndex)
     const lastFrame = Math.max(startFrameIndex, endFrameIndex)
 
+    const firstStart = frameStart(frameTimes, firstFrame)
     return {
-      left: TIMELINE_PADDING + (firstFrame / fps) * zoom,
-      width: Math.max(((lastFrame - firstFrame) / fps) * zoom, 2),
+      left: TIMELINE_PADDING + firstStart * zoom,
+      width: Math.max((frameStart(frameTimes, lastFrame) - firstStart) * zoom, 2),
     }
-  }, [endFrameIndex, fps, startFrameIndex, zoom])
+  }, [endFrameIndex, frameTimes, startFrameIndex, zoom])
 
   const resetPlaybackState = useCallback(() => {
     setCurrentTime(0)
@@ -257,6 +250,22 @@ export function useVideoEditor(video: Video | null) {
     setIsPlaying(false)
   }, [asset])
 
+  // Shows the frame: the middle of its time span, so float error cannot land on a neighbour.
+  const seekToFrame = useCallback(
+    (frameIndex: number) => {
+      if (!videoRef.current || !duration) {
+        return
+      }
+
+      const start = frameStart(frameTimes, frameIndex)
+      const nextTime = clamp((start + frameStart(frameTimes, frameIndex + 1)) / 2, 0, duration)
+      videoRef.current.currentTime = nextTime
+      setCurrentTime(nextTime)
+    },
+    [duration, frameTimes],
+  )
+
+  // Moves to the previous or next frame by the frame times, so no frame is skipped or repeated.
   const stepFrame = useCallback(
     (direction: 1 | -1) => {
       if (!videoRef.current || !duration) {
@@ -265,38 +274,17 @@ export function useVideoEditor(video: Video | null) {
 
       videoRef.current.pause()
       setIsPlaying(false)
-
-      const nextTime = clamp(
-        videoRef.current.currentTime + direction * secondsPerFrame,
-        0,
-        duration,
-      )
-
-      videoRef.current.currentTime = nextTime
-      setCurrentTime(nextTime)
+      const frameIndex = frameIndexAt(frameTimes, videoRef.current.currentTime)
+      seekToFrame(clamp(frameIndex + direction, 0, maxFrameIndex))
     },
-    [duration, secondsPerFrame],
-  )
-
-  // Shows the frame: the middle of its time span, so float error cannot land on the previous one.
-  const seekToFrame = useCallback(
-    (frameIndex: number) => {
-      if (!videoRef.current || !duration) {
-        return
-      }
-
-      const nextTime = clamp((frameIndex + 0.5) / fps, 0, duration)
-      videoRef.current.currentTime = nextTime
-      setCurrentTime(nextTime)
-    },
-    [duration, fps],
+    [duration, frameTimes, maxFrameIndex, seekToFrame],
   )
 
   const getCurrentFrameIndex = useCallback(() => {
     const time = videoRef.current?.currentTime ?? activeCurrentTime
 
-    return clamp(frameIndexAt(time, fps), 0, maxFrameIndex)
-  }, [activeCurrentTime, fps, maxFrameIndex])
+    return clamp(frameIndexAt(frameTimes, time), 0, maxFrameIndex)
+  }, [activeCurrentTime, frameTimes, maxFrameIndex])
 
   const setClipPoint = useCallback(
     (point: 'start' | 'end') => {
@@ -392,9 +380,10 @@ export function useVideoEditor(video: Video | null) {
 
   const handleLoadedMetadata = (event: SyntheticEvent<HTMLVideoElement>) => {
     const elementDuration = event.currentTarget.duration
-    // A browser recording not yet remuxed by the worker stores no duration, and the player
-    // reports Infinity (seeking past the end only yields the part buffered so far, so the
-    // video would look cut). The length the worker measured from the frames is used instead.
+    // Normalized videos store their length. A browser recording imported before normalization
+    // may store none, and the player reports Infinity (seeking past the end only yields the
+    // part buffered so far, so the video would look cut); the length the worker measured is
+    // used instead.
     setDuration(
       Number.isFinite(elementDuration) ? elementDuration : (video?.total_length_seconds ?? 0),
     )
@@ -562,10 +551,12 @@ export function useVideoEditor(video: Video | null) {
     clipSelection,
     clipsRefreshKey,
     clipWidth,
-    currentFrameTimeLabel: formatFrameTime(activeCurrentTime, fps),
+    currentFrameTimeLabel: formatFrameTime(
+      activeCurrentTime,
+      clamp(frameIndexAt(frameTimes, activeCurrentTime), 0, maxFrameIndex),
+    ),
     endFrameLabel: formatFrameIndex(endFrameIndex),
-    fps,
-    fpsLabel: formatFps(fps),
+    fpsLabel: formatFps(frameTimes.fps),
     gestureClasses,
     gestureTypes,
     handleLoadedMetadata,

@@ -157,7 +157,7 @@
 
       <section id="import">
         <h2>Import wideo<a class="anchor" href="#import" aria-label="Odnośnik do sekcji Import wideo">#</a></h2>
-        <p>Import wgrywa gotowy plik wideo do zbioru. Aplikacja przyjmuje tylko pliki <strong>MP4</strong>. Zaimportowane wideo nie ma jeszcze klipów: gesty zaznacza się później w edytorze.</p>
+        <p>Import wgrywa gotowy plik wideo do zbioru. Aplikacja przyjmuje tylko pliki <strong>MP4</strong>. Serwer zapisuje każde wideo (także nagrania z przeglądarki) w jednym formacie: MP4 H.264, najwyżej 720p, bez dźwięku, z wszystkimi klatkami oryginału; przesłanego pliku nie zachowuje. Zaimportowane wideo nie ma jeszcze klipów: gesty zaznacza się później w edytorze.</p>
         <ol class="steps">
           <li>Otwórz stronę zbioru i kliknij „Import Video”.</li>
           <li>Przeciągnij plik MP4 na pole „Drop video here” albo kliknij je i wybierz plik. Inny format zostanie odrzucony komunikatem „Only MP4 videos can be imported”.</li>
@@ -233,7 +233,7 @@
         <ul>
           <li>Przycisk odtwarzania (albo Spacja) uruchamia i zatrzymuje wideo; przyciski obok (albo A i D) cofają i przesuwają o jedną klatkę.</li>
           <li>Kliknięcie osi czasu przenosi pomarańczowy znacznik odtwarzania w to miejsce. Suwak „Zoom” pod osią ją rozciąga.</li>
-          <li>Po prawej stronie paska widać bieżący czas w formacie godziny:minuty:sekundy:klatka, liczbę klatek na sekundę wideo („fps step”) oraz ustawione „Start” i „End”.</li>
+          <li>Po prawej stronie paska widać bieżący czas (godziny:minuty:sekundy.milisekundy) z numerem wyświetlanej klatki, średnią liczbę klatek na sekundę wideo („~30 fps”) oraz ustawione „Start” i „End”. Klatki nie zawsze są w równych odstępach (kamera zwalnia przy słabym świetle), dlatego krok o klatkę przechodzi zawsze do następnej klatki nagrania, a nie o stały czas.</li>
         </ul>
         <h3>Tworzenie klipu</h3>
         <ol class="steps">
@@ -277,6 +277,7 @@
           <li>Kolumna „Landmarks” pokaże „Queued”, potem „Recomputing”. Gdy napis zniknie, landmarki są aktualne. „Failed” oznacza błąd (przyczyna po najechaniu myszą).</li>
         </ol>
         <p>Klipy zostają w tym samym miejscu na osi czasu. Przeliczenie mierzy też rozmiar wideo, więc uzupełnia puste wartości w kolumnie „Size”.</p>
+        <p>Wideo zaimportowane przed wprowadzeniem jednolitego formatu przeliczenie najpierw zamienia na MP4 (H.264, najwyżej 720p, bez dźwięku; tak serwer zapisuje każde nowe wideo), a dopiero potem liczy landmarki. Po tym przewijanie w edytorze jest szybsze, a szkielet trafia dokładnie w klatki obrazu. Oryginalny plik jest usuwany.</p>
       </section>
 
       <section id="klasy">

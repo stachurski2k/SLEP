@@ -129,7 +129,7 @@ npm run dev</code></pre>
           <tbody>
             <tr><td>GET</td><td><code>/videos/</code></td><td>zalogowany</td><td>Strona wideo od najstarszego (<code>limit</code> do 200), liczba wszystkich w nagłówku <code>X-Total-Count</code>. Filtry: <code>dataset_id</code> albo <code>unassigned=true</code> (bez zbioru), <code>name</code>, <code>gesture_class</code> (fragment nazwy klasy któregoś klipu), <code>author</code> (fragment e-maila), <code>unlabeled=true</code> (bez klipów). Wszystkie filtry muszą być spełnione.</td></tr>
             <tr><td>GET</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Szczegóły wideo.</td></tr>
-            <tr><td>PATCH</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Nadpisuje nazwę, opis, fps, długość i <code>dataset_id</code> (brak pola ustawia brak zbioru). Frontend z tego nie korzysta.</td></tr>
+            <tr><td>PATCH</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Nadpisuje nazwę, opis i <code>dataset_id</code> (brak pola ustawia brak zbioru). fps i długość ustawia tylko worker. Frontend z tego nie korzysta.</td></tr>
             <tr><td>DELETE</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Usuwa wideo z klipami, danymi o ruchu i plikami w MinIO.</td></tr>
             <tr><td>POST</td><td><code>/videos/bulk-delete</code></td><td>zalogowany</td><td>Usuwa kilka wideo (<code>video_ids</code>); wszystkie albo żadne (brak któregoś → 404).</td></tr>
             <tr><td>POST</td><td><code>/videos/recompute-landmarks</code></td><td>zalogowany</td><td>Kolejkuje ponowne liczenie danych o ruchu wskazanych wideo (202). Brak wideo → 404, wideo już w kolejce → 409; wszystkie albo żadne.</td></tr>
@@ -197,41 +197,53 @@ npm run dev</code></pre>
         <ul>
           <li>API najpierw zapisuje (commit) zlecenie, a dopiero potem publikuje zadanie, żeby worker nie szukał rekordu, którego jeszcze nie widać. Gdy publikacja się nie uda, zlecenie dostaje <code>error</code>, a API zwraca 503.</li>
           <li>Każde zadanie ma do 3 ponowień co 5 s. Po błędzie chwilowym zlecenie wraca do <code>in_queue</code> z notatką „Attempt N failed, retrying: …”.</li>
-          <li>Od razu kończą się statusem <code>error</code>: błędy trwałe (brak zlecenia, zbioru lub wideo, wideo bez klatek, eksport bez klipów), naruszenie ograniczenia bazy i brak obiektu w MinIO (<code>404</code>/<code>NoSuchKey</code>). Status <code>error</code> dostaje też ostatnia nieudana próba.</li>
+          <li>Od razu kończą się statusem <code>error</code>: błędy trwałe (brak zlecenia, zbioru lub wideo, wideo bez klatek, wideo, którego ffmpeg nie umie przekonwertować, eksport bez klipów), naruszenie ograniczenia bazy i brak obiektu w MinIO (<code>404</code>/<code>NoSuchKey</code>). Status <code>error</code> dostaje też ostatnia nieudana próba.</li>
           <li>Worker trzyma jedną pętlę zdarzeń na proces, bo pula połączeń <code>asyncpg</code> jest z nią związana.</li>
         </ul>
         <h3><code>process_video</code>: import wideo</h3>
         <ol>
           <li>Czyta zlecenie importu i sprawdza, czy docelowy zbiór nadal istnieje; potem ustawia <code>processing</code>.</li>
-          <li>Pobiera wideo z MinIO do <code>TMP_DIR</code> i czyta z kontenera fps i długość. Gdy plik nie ma zapisanej długości (nagranie webm z przeglądarki), przepakowuje go bez ponownego kodowania (<a href="#s3">make_seekable</a>) i nadpisuje w MinIO pod tym samym kluczem.</li>
-          <li>Liczy dane o ruchu (<a href="#landmarki">MediaPipe</a>), wybiera fps i zapisuje <code>.npy</code> w MinIO pod nowym kluczem.</li>
-          <li>W jednej transakcji: ponownie sprawdza zbiór, tworzy wideo (fps, długość, rozmiar pliku, autor ze zlecenia), rekord pliku <code>.npy</code> i opcjonalny klip, a zlecenie dostaje <code>done</code> i <code>video_id</code>. Sekundy klipu zamieniają się na klatki tak: start <code>floor(start × fps)</code>, koniec <code>ceil(end × fps) − 1</code>, obie przycięte do zakresu wideo. Klip przy nieznanym fps kończy zadanie błędem.</li>
-          <li>Gdy zapis się nie uda, wgrany <code>.npy</code> jest usuwany (ponowienie wgra go znowu). Po ostatecznej porażce usuwany jest też plik źródłowy, jeśli nie używa go żadne wideo ani inny import, który się nie zakończył błędem.</li>
+          <li>Pobiera wideo z MinIO do <code>TMP_DIR</code> i <a href="#normalizacja">normalizuje</a> je do H.264 MP4 z zachowaniem klatek i ich czasów.</li>
+          <li>Liczy dane o ruchu (<a href="#landmarki">MediaPipe</a>) ze znormalizowanego pliku i zapisuje w MinIO pod nowymi kluczami: wideo <code>.mp4</code>, punkty <code>_landmarks.npy</code> i czasy klatek <code>_timestamps.npy</code>.</li>
+          <li>W jednej transakcji: ponownie sprawdza zbiór, tworzy wideo (znormalizowany plik, średni fps, długość pliku, rozmiar, autor ze zlecenia), rekord danych o ruchu i opcjonalny klip, a zlecenie dostaje <code>done</code> i <code>video_id</code>. Sekundy klipu zamieniają się na klatki według czasów klatek: start to klatka wyświetlana w chwili <code>start</code>, koniec to ostatnia klatka, która zaczyna się przed <code>end</code>; obie przycięte do zakresu wideo.</li>
+          <li>Po commicie usuwa przesłany oryginał, chyba że czyta go jeszcze inny import w kolejce albo w trakcie.</li>
+          <li>Gdy zapis się nie uda, wgrane pliki są usuwane (ponowienie wgra je znowu). Po ostatecznej porażce usuwany jest też oryginał, jeśli nie używa go żadne wideo ani inny import w kolejce albo w trakcie.</li>
         </ol>
         <h3><code>recompute_landmarks</code>: ponowne liczenie danych o ruchu</h3>
         <ol>
           <li>Zlecenie powstaje przez <code>POST /videos/recompute-landmarks</code> albo <code>POST /datasets/{id}/recompute-landmarks</code>. Częściowy indeks unikalny pozwala na najwyżej jedno niezakończone zlecenie na wideo.</li>
-          <li>Worker liczy dane o ruchu jak przy imporcie; jako długość z przeglądarki podaje długość zapisaną przy wideo.</li>
-          <li>W jednej transakcji, z blokadą wiersza wideo: podmienia plik <code>.npy</code>, przesuwa klipy na te same chwile przy nowym fps (klatka <code>i</code> trwa od <code>i/fps</code> do <code>(i+1)/fps</code>), zapisuje nowe fps, długość i rozmiar wideo.</li>
-          <li>Po commicie usuwa stare pliki <code>.npy</code>, jeśli nic ich już nie używa. Gdy zapis się nie uda, usuwa nowy plik.</li>
+          <li>Wideo zaimportowane przed normalizacją (<code>videos.normalized = false</code>) jest najpierw normalizowane, a nowy plik zastępuje oryginał. Wideo już znormalizowane nie jest konwertowane ponownie. Potem worker liczy dane o ruchu jak przy imporcie.</li>
+          <li>W jednej transakcji, z blokadą wiersza wideo: podmienia pliki danych o ruchu i czasów klatek, przesuwa klipy na klatki wyświetlane w tych samych chwilach (czas starej klatki z zapisanych czasów, a dla danych sprzed ich zapisywania <code>i/fps</code>, tak jak ustawiał je edytor), zapisuje plik wideo, <code>normalized</code>, średni fps, długość i rozmiar.</li>
+          <li>Po commicie usuwa zastąpione pliki (dane o ruchu, czasy klatek, oryginał wideo), jeśli nic ich już nie używa. Gdy zapis się nie uda, usuwa nowe pliki.</li>
         </ol>
         <h3><code>export_dataset_task</code>: eksport zbioru</h3>
         <ol>
           <li>Ustawia <code>processing</code>, czyta zbiór i jego wideo z klipami.</li>
-          <li>Dla każdego wideo z danymi o ruchu pobiera pierwszy plik <code>.npy</code> i wycina klatki każdego klipu (włącznie z końcową, przycięte do długości pliku). Wideo bez klipów jest pomijane.</li>
+          <li>Dla każdego wideo z danymi o ruchu pobiera pierwszy plik <code>.npy</code> i wycina klatki każdego klipu (włącznie z końcową, przycięte do długości pliku). W formacie <code>raw</code> dokłada czasy tych klatek. Wideo bez klipów jest pomijane.</li>
           <li>Pakuje pliki do zipa (<a href="#eksport">format</a>), wgrywa go do MinIO, tworzy rekord <code>exported_datasets</code> (z nazwą i opisem zbioru z chwili eksportu) i ustawia <code>done</code>.</li>
           <li>Eksport bez żadnego klipu kończy się błędem. Błąd jednego wideo (np. brak pliku) jest tylko logowany, a wideo pomijane.</li>
         </ol>
+      </section>
+      <section id="normalizacja">
+        <h2>Normalizacja wideo<a class="anchor" href="#normalizacja" aria-label="Odnośnik do sekcji Normalizacja wideo">#</a></h2>
+        <p>Każde wideo jest przechowywane w jednym formacie (<code>app/services/video_normalization.py</code>, ffmpeg z <code>imageio-ffmpeg</code>). Oryginał nie jest zachowywany.</p>
+        <ul>
+          <li>H.264 (<code>libx264</code>, <code>-preset veryfast</code>, <code>-crf 23</code>, <code>yuv420p</code>) w MP4 z indeksem na początku (<code>+faststart</code>), bez dźwięku, napisów i metadanych.</li>
+          <li>Krótszy bok najwyżej 720 px (mniejsze wideo nie jest powiększane), proporcje bez zmian.</li>
+          <li>Klatka kluczowa co 0,5 s, więc edytor szybko przewija i skacze o klatkę.</li>
+          <li>Klatki nie są dorabiane ani usuwane (<code>-fps_mode passthrough</code>): każda zachowuje swój czas z oryginału, przesunięty tak, by pierwsza zaczynała się w 0. Wideo o zmiennym klatkażu (nagrania z przeglądarki, telefony) zostaje zmienne.</li>
+          <li>Bez B-klatek i bez listy edycji MP4 (<code>-bf 0 -use_editlist 0</code>): zapisane czasy są tymi, które pokazuje odtwarzacz. Z listą edycji odtwarzacz ukrywał ostatnią klatkę wideo o zmiennym klatkażu.</li>
+          <li>Klucz znormalizowanego pliku: klucz oryginału bez rozszerzenia + <code>_&lt;8 hex&gt;.mp4</code>; plik ma <code>Content-Type: video/mp4</code>.</li>
+        </ul>
       </section>
       <section id="landmarki">
         <h2>Dane o ruchu (MediaPipe)<a class="anchor" href="#landmarki" aria-label="Odnośnik do sekcji Dane o ruchu (MediaPipe)">#</a></h2>
         <p>Liczenie jest w <code>app/services/landmark_extraction.py</code>. Ma działać tak samo jak trening (<code>research/test_version/DataProcessing/collector.py</code>) i rozpoznawanie na żywo (<code>src/model-service/app/landmarks.py</code>); zmiany trzeba wprowadzać we wszystkich trzech miejscach.</p>
         <ul>
           <li>Dwa osobne modele w trybie wideo: <code>hand_landmarker.task</code> (do 2 dłoni, progi wykrycia i obecności 0,25, śledzenia 0,3) i <code>pose_landmarker_full.task</code> (1 osoba, progi 0,5).</li>
-          <li>Klatki są dekodowane tak, jak zapisano je w pliku (ffmpeg <code>-fps_mode passthrough</code>), bez dorabiania klatek do stałego fps. Bez tego nagrania webm z przeglądarki dawały ok. 1000 klatek na sekundę z powtórzeniami.</li>
-          <li>Tryb wideo wymaga rosnących znaczników czasu: klatka <code>i</code> dostaje <code>i × 1000 / fps</code> ms, gdzie fps pochodzi z kontenera, jeśli mieści się w (0, 240], a inaczej wynosi 30.</li>
+          <li>Klatki dekoduje PyAV (<code>av</code>) ze znormalizowanego pliku, każdą z jej czasem z pliku. Te czasy (w ms, ściśle rosnące) dostaje MediaPipe, a w sekundach zapisują się w pliku czasów klatek.</li>
           <li>Przypisanie dłoni: przy wykrytej sylwetce dłoń trafia do bliższego nadgarstka (przy dwóch dłoniach wybierane jest parowanie o mniejszej sumie odległości). Bez sylwetki decyduje etykieta modelu dłoni, który zakłada obraz lustrzany, więc jego „Right” to lewa dłoń osoby.</li>
-          <li>Zapisywane fps wideo: fps kontenera, jeśli mieści się w (0, 240]; inaczej liczba klatek podzielona przez długość z kontenera albo, gdy jej nie ma, przez długość zmierzoną w przeglądarce; 0, gdy nic nie wiadomo. Długość wideo to liczba klatek / fps.</li>
+          <li>Zapisywany fps wideo to średnia z czasów klatek (liczba odstępów / czas od pierwszej do ostatniej klatki), tylko do wyświetlania. Długość wideo pochodzi z pliku.</li>
         </ul>
         <h3>Układ pliku <code>.npy</code></h3>
         <p>Tablica NumPy <code>float32</code> o kształcie <code>(F, 225)</code>: jeden wiersz na zdekodowaną klatkę wideo, w każdym punkcie kolejno <code>x, y, z</code>. <code>x</code> i <code>y</code> są znormalizowane do rozmiaru klatki (0..1). Część niewykryta w danej klatce ma same <code>NaN</code>.</p>
@@ -247,7 +259,10 @@ npm run dev</code></pre>
 landmarks = np.load("..._landmarks.npy")          # (F, 225) float32
 pose  = landmarks[:, 0:99].reshape(-1, 33, 3)      # x, y, z
 left  = landmarks[:, 99:162].reshape(-1, 21, 3)
-right = landmarks[:, 162:225].reshape(-1, 21, 3)</code></pre>
+right = landmarks[:, 162:225].reshape(-1, 21, 3)
+times = np.load("..._timestamps.npy")             # (F,) float64, sekundy</code></pre>
+        <h3>Czasy klatek</h3>
+        <p>Obok każdego pliku danych o ruchu leży plik czasów z tym samym tokenem: <code>&lt;nazwa&gt;_&lt;8 hex&gt;_timestamps.npy</code>, tablica <code>float64</code> o kształcie <code>(F,)</code>. Element <code>i</code> to sekunda wideo, w której zaczyna się wyświetlać klatka <code>i</code> (od 0, rosnąco, nie zawsze w równych odstępach). Ścieżkę zapisuje <code>landmarks.timestamps_filepath</code>. Dane o ruchu policzone przed wprowadzeniem czasów nie mają tego pliku; dla nich klatka <code>i</code> to <code>i / videos.fps</code>, aż do przeliczenia.</p>
         <p>Starsze pliki z dawnej analizy Holistic mają 1659 kolumn: sylwetka 0–98, twarz 99–1532 (478 × 3), dłonie 1533–1658, a braki zapisane jako zera. Eksport i edytor czytają je, pomijając kolumny twarzy; po ponownym przeliczeniu (<code>recompute-landmarks</code>) mają już układ 225 kolumn.</p>
       </section>
       <section id="s3">
@@ -258,19 +273,20 @@ right = landmarks[:, 162:225].reshape(-1, 21, 3)</code></pre>
           <tbody>
             <tr><td>Wideo z importu pliku (adres podpisany)</td><td><code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa pliku&gt;</code>; frontend proponuje <code>videos/dataset-&lt;id&gt;/&lt;nazwa&gt;</code>, a API dokleja losowy prefiks.</td></tr>
             <tr><td>Wideo wysłane przez API (nagranie)</td><td><code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa&gt;</code>, bez zbioru <code>videos/&lt;16 hex&gt;_&lt;nazwa&gt;</code>; znaki spoza <code>A-Za-z0-9._-</code> zamienione na <code>-</code>.</td></tr>
-            <tr><td>Dane o ruchu</td><td><code>&lt;nazwa pliku wideo bez rozszerzenia&gt;_&lt;8 hex&gt;_landmarks.npy</code> w katalogu głównym kubełka; każde przeliczenie daje nowy klucz.</td></tr>
+            <tr><td>Wideo znormalizowane</td><td>klucz przesłanego pliku bez rozszerzenia + <code>_&lt;8 hex&gt;.mp4</code>; przesłany oryginał jest usuwany po imporcie.</td></tr>
+            <tr><td>Dane o ruchu i czasy klatek</td><td><code>&lt;nazwa pliku wideo bez rozszerzenia&gt;_&lt;8 hex&gt;_landmarks.npy</code> i <code>…_&lt;8 hex&gt;_timestamps.npy</code> (ten sam token) w katalogu głównym kubełka; każde przeliczenie daje nowe klucze.</td></tr>
             <tr><td>Eksport</td><td><code>exports/dataset_&lt;id zbioru&gt;_export_&lt;id zlecenia&gt;_&lt;format&gt;.zip</code></td></tr>
           </tbody>
         </table>
         <p>Rozmiary plików zapisuje baza (<code>size_bytes</code>). Przy usuwaniu wideo, danych o ruchu, eksportu albo zbioru z wideo API najpierw zatwierdza zmiany w bazie, a dopiero potem kasuje pliki, i tylko te, których nie używa już żaden rekord. Nieudane skasowanie pliku jest tylko logowane.</p>
         <h3>Adresy podpisane i proxy nginx</h3>
         <ul>
-          <li>Przeglądarka nie dostaje plików przez API, tylko przez podpisane adresy MinIO (ważne domyślnie godzinę): odtwarzanie wideo, pobranie <code>.npy</code> do edytora, wysyłka pliku przy imporcie i pobranie zipa.</li>
+          <li>Przeglądarka nie dostaje plików przez API, tylko przez podpisane adresy MinIO (ważne domyślnie godzinę): odtwarzanie wideo, pobranie danych o ruchu i czasów klatek do edytora, wysyłka pliku przy imporcie i pobranie zipa.</li>
           <li>Adres w podpisie: <code>S3_PUBLIC_URL</code>, jeśli jest ustawiony. Inaczej, gdy żądanie przyszło przez nginx frontendu (nagłówek <code>X-Forwarded-Host</code>), jest to <code>&lt;proto&gt;://&lt;host:port strony&gt;</code>, a gdy nie, <code>http://&lt;host żądania&gt;:9000</code>.</li>
           <li>nginx frontendu przekazuje <code>/slep-bucket/</code> do <code>http://s3:9000</code> z oryginalnym nagłówkiem <code>Host</code> (wchodzi do podpisu SigV4), bez buforowania i bez limitu rozmiaru. Dzięki temu strona HTTPS nie musi łączyć się z <code>http://…:9000</code>.</li>
         </ul>
-        <h3><code>make_seekable</code></h3>
-        <p>Nagrania z MediaRecorder (webm) nie mają zapisanej długości ani indeksu przewijania. Gdy kontener nie podaje długości, worker przepakowuje plik <code>.webm</code> przez ffmpeg (<code>-map 0 -c copy</code>, bez ponownego kodowania, limit 5 min) i wgrywa go z powrotem pod tym samym kluczem. Odtwarzacz zna wtedy długość i szybko przewija. Gdy przepakowanie się nie uda, worker liczy dane o ruchu z pliku oryginalnego.</p>
+        <h3>Kopia zapasowa</h3>
+        <p><code>scripts/backup-s3.sh</code> kopiuje cały kubełek przez API S3 (klient MinIO z obrazu <code>cgr.dev/chainguard/minio-client</code> w sieci compose, działa dla <code>s3</code> i <code>s3-dev</code>) do <code>s3-backup-&lt;data&gt;/bucket/</code>, dokłada zrzut bazy <code>slep.sql</code> i porównuje liczbę i łączny rozmiar plików z kubełkiem. Katalog kopii jest ignorowany przez git; usuwa się go ręcznie. Uruchom go przed operacjami, które zmieniają albo usuwają pliki wielu wideo (np. przeliczenie zbiorów po wdrożeniu normalizacji).</p>
       </section>
       <section id="eksport">
         <h2>Formaty eksportu<a class="anchor" href="#eksport" aria-label="Odnośnik do sekcji Formaty eksportu">#</a></h2>
@@ -278,7 +294,7 @@ right = landmarks[:, 162:225].reshape(-1, 21, 3)</code></pre>
         <table>
           <thead><tr><th>Format</th><th>Ścieżka w zipie</th><th>Kształt klipu</th><th>Zawartość</th></tr></thead>
           <tbody>
-            <tr><td><code>raw</code> (domyślny)</td><td><code>&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 225)</code></td><td>Dane jak w pliku wideo (sylwetka i obie dłonie), starsze pliki przycięte do 225 kolumn.</td></tr>
+            <tr><td><code>raw</code> (domyślny)</td><td><code>&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 225)</code></td><td>Dane jak w pliku wideo (sylwetka i obie dłonie), starsze pliki przycięte do 225 kolumn. Obok <code>&lt;wideo&gt;_&lt;klip&gt;_timestamps.npy</code>: czasy klatek klipu w sekundach od początku wideo (<code>float64</code>; dla danych sprzed czasów klatek <code>i / fps</code>, a bez fps pliku brak).</td></tr>
             <tr><td><code>training</code></td><td><code>Features/&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 144)</code></td><td>Układ, który czyta trening w <code>research/test_version</code>: punkty sylwetki 11–16 (barki, łokcie, nadgarstki; 18 kolumn), lewa dłoń (63), prawa dłoń (63), <code>float32</code>. Punkt równy (0, 0, 0) z dawnych plików Holistic zamienia się na <code>NaN</code>.</td></tr>
           </tbody>
         </table>
@@ -293,10 +309,13 @@ right = landmarks[:, 162:225].reshape(-1, 21, 3)</code></pre>
 dataset_3_export_13_raw.zip
 ├── dzień dobry/
 │   ├── 41_107.npy
-│   └── 42_108.npy
+│   ├── 41_107_timestamps.npy
+│   ├── 42_108.npy
+│   └── 42_108_timestamps.npy
 └── dziękuję/
-    └── 43_109.npy</code></pre>
-        <p>Paczka nie zawiera typu gestu, fps wideo ani pliku z opisem. Pole <code>videos_count</code> w rekordzie eksportu to liczba wszystkich wideo zbioru, także pominiętych.</p>
+    ├── 43_109.npy
+    └── 43_109_timestamps.npy</code></pre>
+        <p>Paczka nie zawiera typu gestu ani pliku z opisem. Pole <code>videos_count</code> w rekordzie eksportu to liczba wszystkich wideo zbioru, także pominiętych.</p>
       </section>
       <section id="frontend">
         <h2>Frontend<a class="anchor" href="#frontend" aria-label="Odnośnik do sekcji Frontend">#</a></h2>
@@ -323,7 +342,7 @@ dataset_3_export_13_raw.zip
         </table>
         <p>Nieznana ścieżka przekierowuje na <code>/</code>.</p>
         <h3>Edytor wideo</h3>
-        <p>Edytor pobiera podpisany adres wideo i plik <code>.npy</code> z MinIO. fps bierze z rekordu wideo (30, gdy zapisano 0). Klatka wyświetlana w chwili <code>t</code> to <code>floor(t × fps)</code>, a klipy zapisuje jako zakresy klatek. Obsługę edytora opisuje <a href="dc-user-guide.html#oznaczanie">przewodnik użytkownika</a>.</p>
+        <p>Edytor pobiera z MinIO podpisany adres wideo, dane o ruchu i czasy klatek (<code>useVideoLandmarks</code>). Klatka wyświetlana w chwili <code>t</code> to ostatnia klatka, która zaczyna się nie później niż <code>t</code>; nakładka dostaje <code>t</code> od przeglądarki (<code>requestVideoFrameCallback</code>). Krok o klatkę i skok do klatki ustawiają odtwarzacz w środku jej czasu. Dla danych bez czasów klatek edytor przyjmuje <code>i / fps</code> (fps z rekordu wideo, 30 gdy zapisano 0). Klipy zapisuje jako zakresy klatek. Obsługę edytora opisuje <a href="dc-user-guide.html#oznaczanie">przewodnik użytkownika</a>.</p>
         <h3>Nagrywanie i import</h3>
         <ul>
           <li>Kamera: <code>getUserMedia</code> z preferowanym 1280×720 i 30 fps. Format to pierwszy obsługiwany z <code>video/webm;codecs=vp9</code>, <code>vp8</code>, <code>video/webm</code>, <code>video/mp4</code> (Safari nagrywa mp4). Nagrywanie wymaga bezpiecznego kontekstu (HTTPS albo <code>localhost</code>).</li>
@@ -349,15 +368,15 @@ docker stop slep-test-db</code></pre>
             <tr><td><code>test_entity_deletes.py</code></td><td>Usuwanie wideo, klas, typów i zbiorów (rekordy i pliki).</td><td>tak</td></tr>
             <tr><td><code>test_dataset_stats.py</code></td><td>Statystyki zbioru.</td><td>tak</td></tr>
             <tr><td><code>test_video_search.py</code></td><td>Filtry listy wideo.</td><td>tak</td></tr>
-            <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu w formatach <code>raw</code> i <code>training</code>.</td><td>tak</td></tr>
-            <tr><td><code>test_landmark_recompute.py</code></td><td>Ponowne liczenie danych o ruchu i przesuwanie klipów.</td><td>tak</td></tr>
+            <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu w formatach <code>raw</code> (z czasami klatek) i <code>training</code>.</td><td>tak</td></tr>
+            <tr><td><code>test_landmark_recompute.py</code></td><td>Ponowne liczenie danych o ruchu z normalizacją starych wideo i przesuwanie klipów.</td><td>tak</td></tr>
             <tr><td><code>test_export_jobs.py</code></td><td>Adres pobrania, usuwanie zleceń eksportu, bezpieczne nazwy katalogów klas.</td><td>nie</td></tr>
             <tr><td><code>test_task_queue.py</code></td><td>Commit przed publikacją, 503 przy niedostępnej kolejce, ponowienia i błędy trwałe, jedna pętla zdarzeń.</td><td>nie</td></tr>
-            <tr><td><code>test_import_rollback.py</code></td><td>Import do usuniętego zbioru i sprzątanie plików po błędzie.</td><td>nie</td></tr>
+            <tr><td><code>test_import_rollback.py</code></td><td>Import do usuniętego zbioru, sprzątanie plików po błędzie i usuwanie oryginału po imporcie.</td><td>nie</td></tr>
             <tr><td><code>test_upload_import_video_job.py</code></td><td>Wysyłka nagrania przez API i walidacja pól klipu.</td><td>nie</td></tr>
-            <tr><td><code>test_choose_fps.py</code>, <code>test_frame_range.py</code>, <code>test_rescale_frame_range.py</code></td><td>Wybór fps, zamiana sekund na klatki, przeliczanie klipów przy nowym fps.</td><td>nie</td></tr>
+            <tr><td><code>test_frame_range.py</code></td><td>Zamiana sekund na klatki i przenoszenie klipów według czasów klatek.</td><td>nie</td></tr>
             <tr><td><code>test_landmark_layout.py</code></td><td>Układ kolumn, starsze pliki z twarzą, cechy <code>training</code>, przypisanie dłoni do stron ciała.</td><td>nie</td></tr>
-            <tr><td><code>test_make_seekable.py</code></td><td>Przepakowanie webm z dopisaniem długości i indeksu przewijania (ffmpeg).</td><td>nie</td></tr>
+            <tr><td><code>test_video_normalization.py</code></td><td>Normalizacja (ffmpeg): wszystkie klatki z czasami przy zmiennym klatkażu, 720 px, bez dźwięku, indeks na początku, błąd dla uszkodzonego pliku.</td><td>nie</td></tr>
           </tbody>
         </table>
         <p>Frontend nie ma testów automatycznych; sprawdza się go przez <code>npm run lint</code> i <code>npm run build</code>.</p>

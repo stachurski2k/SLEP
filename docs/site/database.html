@@ -64,8 +64,8 @@ docker compose up -d --build language-learning-api
             <tr><td><code>dc_users</code></td><td>konta data-collection</td><td><code>email</code> (unikalny), <code>password_hash</code>, <code>role</code> (<code>user</code> / <code>admin</code>), <code>created_at</code></td></tr>
             <tr><td><code>dc_refresh_tokens</code></td><td>sesje logowania</td><td><code>token_hash</code> (SHA-256 tokenu, unikalny), <code>user_id</code>, <code>expires_at</code>, <code>revoked_at</code></td></tr>
             <tr><td><code>datasets</code></td><td>zbiory nagrań</td><td><code>name</code>, <code>description</code>, <code>created_by_id</code></td></tr>
-            <tr><td><code>videos</code></td><td>nagrania</td><td><code>name</code>, <code>filepath</code> (klucz w S3), <code>description</code>, <code>fps</code> (rzeczywisty, niezaokrąglony), <code>total_length_seconds</code>, <code>size_bytes</code>, <code>dataset_id</code>, <code>created_by_id</code></td></tr>
-            <tr><td><code>landmarks</code></td><td>pliki punktów MediaPipe dla nagrania</td><td><code>filepath</code>, <code>size_bytes</code>, <code>landmark_on_video_preview_path</code>, <code>video_id</code></td></tr>
+            <tr><td><code>videos</code></td><td>nagrania</td><td><code>name</code>, <code>filepath</code> (klucz w S3), <code>description</code>, <code>fps</code> (średni, do wyświetlania), <code>total_length_seconds</code> (długość pliku), <code>size_bytes</code>, <code>normalized</code> (plik w formacie znormalizowanym; <code>false</code> dla wideo sprzed normalizacji do czasu przeliczenia), <code>dataset_id</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>landmarks</code></td><td>pliki punktów MediaPipe dla nagrania</td><td><code>filepath</code>, <code>timestamps_filepath</code> (czasy klatek; puste dla danych sprzed ich zapisywania), <code>size_bytes</code> (oba pliki razem), <code>landmark_on_video_preview_path</code>, <code>video_id</code></td></tr>
             <tr><td><code>gesture_classes</code></td><td>klasy gestów (słowa)</td><td><code>name</code></td></tr>
             <tr><td><code>gesture_types</code></td><td>typy gestów</td><td><code>name</code></td></tr>
             <tr><td><code>clips</code></td><td>fragmenty nagrania opisane gestem</td><td><code>start_frame_index</code>, <code>end_frame_index</code>, <code>video_id</code>, <code>gesture_class_id</code>, <code>gesture_type_id</code>, <code>owner_id</code> (autor lub ostatni edytujący)</td></tr>
@@ -158,7 +158,7 @@ uv run alembic revision --autogenerate -m "opis zmiany"</code></pre>
       </section>
       <section id="kopie">
         <h2>Kopie zapasowe<a class="anchor" href="#kopie" aria-label="Odnośnik do sekcji Kopie zapasowe">#</a></h2>
-        <p>Repozytorium nie ma automatycznych kopii bazy. Kopie robią tylko jednorazowe skrypty: <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>) i <code>scripts/migrate-ll-database.sh</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>), oba w katalogu repozytorium. Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie, i wymagają osobnej kopii.</p>
+        <p>Repozytorium nie ma automatycznych kopii bazy. Kopie robią tylko jednorazowe skrypty: <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>) i <code>scripts/migrate-ll-database.sh</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>), oba w katalogu repozytorium. Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie; ręczną kopię kubełka razem z bazą <code>slep</code> robi <code>scripts/backup-s3.sh</code> (<a href="data-collection.html#s3">opis</a>).</p>
         <h3>Ręczna kopia i odtworzenie</h3>
         <pre><code># kopia jednej bazy (format custom); dla language-learning: -d language_learning
 docker exec postgres pg_dump -U postgres -d slep -Fc &gt; slep-$(date +%Y%m%d).dump
@@ -170,7 +170,7 @@ docker exec -i postgres pg_restore -U postgres -d slep --clean --if-exists &lt; 
 docker exec postgres pg_dumpall -U postgres &gt; postgres-backup.sql
 docker exec -i postgres psql -U postgres -d postgres &lt; postgres-backup.sql</code></pre>
         <p>Zatrzymaj <code>data-collection-api</code>, <code>data-collection-worker</code> i <code>language-learning-api</code> przed odtwarzaniem, żeby nie pisały do bazy w trakcie.</p>
-        <p class="todo">Do ustalenia: kopie bazy na produkcji (harmonogram, miejsce przechowywania, retencja) i kopia bucketu S3.</p>
+        <p class="todo">Do ustalenia: automatyczne kopie bazy i bucketu S3 na produkcji (harmonogram, miejsce przechowywania, retencja).</p>
       </section>
     </div>
     <p class="page-footer">Źródło: <code>docs/site/database.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>

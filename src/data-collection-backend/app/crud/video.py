@@ -15,6 +15,11 @@ from app.schemas.clip import ClipSchema
 from app.schemas.landmark import LandmarkSchema
 
 
+def landmark_keys(landmark: Landmark) -> list[str | None]:
+    """The S3 files of a landmark record (None for the ones it does not have)."""
+    return [landmark.filepath, landmark.landmark_on_video_preview_path, landmark.timestamps_filepath]
+
+
 class VideoCrud:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -33,6 +38,7 @@ class VideoCrud:
         dataset_id: int | None = None,
         created_by_id: int | None = None,
         size_bytes: int | None = None,
+        normalized: bool = False,
     ) -> VideoSummarySchema:
         video = Video(
             name=name,
@@ -43,6 +49,7 @@ class VideoCrud:
             dataset_id=dataset_id,
             created_by_id=created_by_id,
             size_bytes=size_bytes,
+            normalized=normalized,
         )
         self.db.add(video)
         await self.db.flush()
@@ -156,8 +163,6 @@ class VideoCrud:
         video_id: int,
         name: str,
         description: str,
-        fps: float,
-        total_length_seconds: float,
         dataset_id: int | None = None,
     ) -> VideoSummarySchema | None:
         video = await self.db.get(Video, video_id)
@@ -165,8 +170,6 @@ class VideoCrud:
             return None
         video.name = name
         video.description = description
-        video.fps = fps
-        video.total_length_seconds = total_length_seconds
         video.dataset_id = dataset_id
         await self.db.flush()
         await self.db.refresh(video)
@@ -186,7 +189,7 @@ class VideoCrud:
         ).scalars().all()
         keys = [video.filepath]
         for landmark in landmarks:
-            keys += [landmark.filepath, landmark.landmark_on_video_preview_path]
+            keys += landmark_keys(landmark)
 
         await self.db.delete(video)
         await self.db.flush()
@@ -330,19 +333,28 @@ class VideoCrud:
     # ------------------------------------------------------------------
 
     async def replace_landmark_file(
-        self, video_id: int, filepath: str, size_bytes: int | None = None
+        self,
+        video_id: int,
+        filepath: str,
+        size_bytes: int | None = None,
+        timestamps_filepath: str | None = None,
     ) -> list[str]:
-        """Point the video's landmarks at a new file; returns the S3 keys of the replaced files."""
+        """Point the video's landmarks at new files; returns the S3 keys of the replaced files."""
         landmarks = (
             await self.db.execute(select(Landmark).where(Landmark.video_id == video_id))
         ).scalars().all()
         old_keys: list[str] = []
         for landmark in landmarks:
-            old_keys += [landmark.filepath, landmark.landmark_on_video_preview_path]
+            old_keys += landmark_keys(landmark)
             await self.db.delete(landmark)
-        self.db.add(Landmark(video_id=video_id, filepath=filepath, size_bytes=size_bytes))
+        self.db.add(Landmark(
+            video_id=video_id,
+            filepath=filepath,
+            size_bytes=size_bytes,
+            timestamps_filepath=timestamps_filepath,
+        ))
         await self.db.flush()
-        return [key for key in dict.fromkeys(old_keys) if key and key != filepath]
+        return [key for key in dict.fromkeys(old_keys) if key and key not in (filepath, timestamps_filepath)]
 
     async def read_landmarks(self, video_id: int) -> list[LandmarkSchema]:
         result = await self.db.execute(
@@ -356,6 +368,7 @@ class VideoCrud:
         filepath: str,
         landmark_on_video_preview_path: str | None = None,
         size_bytes: int | None = None,
+        timestamps_filepath: str | None = None,
     ) -> LandmarkSchema | None:
         video = await self.db.get(Video, video_id)
         if not video:
@@ -365,6 +378,7 @@ class VideoCrud:
             filepath=filepath,
             landmark_on_video_preview_path=landmark_on_video_preview_path,
             size_bytes=size_bytes,
+            timestamps_filepath=timestamps_filepath,
         )
         self.db.add(landmark)
         await self.db.flush()
@@ -389,7 +403,7 @@ class VideoCrud:
         landmark = await self.db.get(Landmark, landmark_id)
         if not landmark:
             return None
-        keys = [landmark.filepath, landmark.landmark_on_video_preview_path]
+        keys = landmark_keys(landmark)
         await self.db.delete(landmark)
         await self.db.flush()
         return [key for key in dict.fromkeys(keys) if key]
@@ -406,6 +420,10 @@ class VideoCrud:
         count += await self.db.scalar(
             select(func.count())
             .select_from(Landmark)
-            .where((Landmark.filepath == key) | (Landmark.landmark_on_video_preview_path == key))
+            .where(
+                (Landmark.filepath == key)
+                | (Landmark.landmark_on_video_preview_path == key)
+                | (Landmark.timestamps_filepath == key)
+            )
         )
         return count > 0
