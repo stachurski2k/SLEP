@@ -67,7 +67,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.patch("/{video_id}", response_model=VideoSummarySchema)
 async def update_video(video_id: int, body: VideoUpdateRequest, db: AsyncSession = Depends(get_db)):
-    result = await VideoCrud(db).update(video_id, body.name, body.description, body.fps, body.total_length_seconds, body.dataset_id)
+    result = await VideoCrud(db).update(video_id, body.name, body.description, body.dataset_id)
     if not result:
         raise HTTPException(status_code=404, detail="Video not found")
     return result

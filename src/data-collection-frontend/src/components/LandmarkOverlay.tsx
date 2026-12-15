@@ -1,26 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { toast } from 'sonner'
-import { downloadLandmarksFile, getVideoLandmarks } from '../actions'
-import {
-  drawLandmarkFrame,
-  frameIndexAt,
-  isSupportedRowSize,
-  parseNpy,
-} from '../landmarks'
-import type { ContentRect, LandmarkFrames, LandmarkLayerId } from '../landmarks'
+import { drawLandmarkFrame, frameIndexAt } from '../landmarks'
+import type { ContentRect, FrameTimes, LandmarkFrames, LandmarkLayerId } from '../landmarks'
 
 type LandmarkOverlayProps = {
-  videoId: number
-  // Changes when a recomputation replaced the landmarks file, which is then loaded again.
-  landmarksVersion: number
-  fps: number
+  // Loaded by useVideoLandmarks; null while loading or when the video has none.
+  frames: LandmarkFrames | null
+  frameTimes: FrameTimes
   layers: LandmarkLayerId[]
   videoRef: RefObject<HTMLVideoElement | null>
-  onStatusChange?: (status: LandmarkStatus) => void
 }
-
-export type LandmarkStatus = 'loading' | 'ready' | 'missing' | 'error'
 
 // Area of the element where the picture is drawn (object-contain letterboxes it), in canvas pixels.
 function getContentRect(video: HTMLVideoElement, pixelRatio: number): ContentRect {
@@ -39,54 +28,8 @@ function getContentRect(video: HTMLVideoElement, pixelRatio: number): ContentRec
 }
 
 // Draws the landmarks of the frame the video shows on a canvas laid over the video element.
-export default function LandmarkOverlay({
-  videoId,
-  landmarksVersion,
-  fps,
-  layers,
-  videoRef,
-  onStatusChange,
-}: LandmarkOverlayProps) {
+export default function LandmarkOverlay({ frames, frameTimes, layers, videoRef }: LandmarkOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [frames, setFrames] = useState<LandmarkFrames | null>(null)
-  const statusRef = useRef(onStatusChange)
-
-  useEffect(() => {
-    statusRef.current = onStatusChange
-  }, [onStatusChange])
-
-  useEffect(() => {
-    let isCancelled = false
-    statusRef.current?.('loading')
-
-    void getVideoLandmarks(videoId)
-      .then(async (landmarks) => {
-        if (landmarks.length === 0) {
-          return null
-        }
-        return parseNpy(await downloadLandmarksFile(landmarks[0].filepath))
-      })
-      .then((nextFrames) => {
-        if (isCancelled) {
-          return
-        }
-        if (nextFrames && !isSupportedRowSize(nextFrames.rowSize)) {
-          throw new Error(`Unexpected landmarks row size ${nextFrames.rowSize}`)
-        }
-        setFrames(nextFrames)
-        statusRef.current?.(nextFrames ? 'ready' : 'missing')
-      })
-      .catch(() => {
-        if (!isCancelled) {
-          statusRef.current?.('error')
-          toast.error('Unable to load landmarks of the video')
-        }
-      })
-
-    return () => {
-      isCancelled = true
-    }
-  }, [videoId, landmarksVersion])
 
   useEffect(() => {
     const video = videoRef.current
@@ -108,13 +51,13 @@ export default function LandmarkOverlay({
       }
       context.clearRect(0, 0, width, height)
 
-      if (!frames || layers.length === 0 || !video.videoWidth || fps <= 0) {
+      if (!frames || layers.length === 0 || !video.videoWidth) {
         return
       }
       drawLandmarkFrame(
         context,
         frames,
-        frameIndexAt(mediaTime, fps),
+        frameIndexAt(frameTimes, mediaTime),
         layers,
         getContentRect(video, pixelRatio),
         pixelRatio,
@@ -144,7 +87,7 @@ export default function LandmarkOverlay({
       video.removeEventListener('seeked', drawCurrentTime)
       resizeObserver.disconnect()
     }
-  }, [fps, frames, layers, videoRef])
+  }, [frameTimes, frames, layers, videoRef])
 
   return (
     <canvas

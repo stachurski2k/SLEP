@@ -10,8 +10,9 @@ class VideoSummarySchema(BaseModel):
     id: int
     name: str
     filepath: str
+    # Average frame rate, for display.
     fps: float
-    # Frames / fps; the editor's length for browser recordings whose file stores none.
+    # Length of the video file.
     total_length_seconds: float
     # Bytes in S3 of the video and of its landmark files; None until measured (import or recompute).
     size_bytes: int | None = None
@@ -30,9 +31,12 @@ class VideoSchema(BaseModel):
     name: str
     filepath: str
     description: str
+    # Average frame rate; places the landmark rows only when they have no frame times.
     fps: float
     landmarks_job: LandmarkJobSchema | None = None
     total_length_seconds: float
+    # The file is in the normalized format (False: imported before normalization, not recomputed yet).
+    normalized: bool = False
     size_bytes: int | None = None
     dataset_id: int | None
     created_by: UserRefSchema | None = None

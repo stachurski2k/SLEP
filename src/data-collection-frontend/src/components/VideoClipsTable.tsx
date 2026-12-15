@@ -9,6 +9,7 @@ import {
   type VideoClip,
   type VideoClipPayload,
 } from '../actions'
+import { frameStart, type FrameTimes } from '../landmarks'
 import {
   fieldControlClass,
   fieldLabelClass,
@@ -27,8 +28,8 @@ import { CLIP_PAGE_SIZE_STORAGE_KEY, usePagination } from './usePagination'
 
 type VideoClipsTableProps = {
   videoId: number
-  // Frame rate of the video, to show when each clip starts and ends.
-  fps: number
+  // When the video's frames are shown, to show when each clip starts and ends.
+  frameTimes: FrameTimes
   gestureClasses: GestureClass[]
   gestureTypes: GestureType[]
   selectedClipIds: number[]
@@ -38,18 +39,18 @@ type VideoClipsTableProps = {
   onToggleClip: (clip: VideoClip) => void
 }
 
-function FrameWithTime({ frameIndex, fps }: { frameIndex: number; fps: number }) {
+function FrameWithTime({ frameIndex, frameTimes }: { frameIndex: number; frameTimes: FrameTimes }) {
   return (
     <span className="whitespace-nowrap">
       {frameIndex}
-      <span className="ml-1.5 text-xs text-[#738099]">{(frameIndex / fps).toFixed(2)} s</span>
+      <span className="ml-1.5 text-xs text-[#738099]">{frameStart(frameTimes, frameIndex).toFixed(2)} s</span>
     </span>
   )
 }
 
 export default function VideoClipsTable({
   videoId,
-  fps,
+  frameTimes,
   gestureClasses,
   gestureTypes,
   selectedClipIds,
@@ -72,13 +73,13 @@ export default function VideoClipsTable({
         id: 'start',
         header: 'start',
         className: 'w-28 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
-        render: (clip) => <FrameWithTime frameIndex={clip.start_frame_index} fps={fps} />,
+        render: (clip) => <FrameWithTime frameIndex={clip.start_frame_index} frameTimes={frameTimes} />,
       },
       {
         id: 'end',
         header: 'end',
         className: 'w-28 text-[#a8b0c3] [font-variant-numeric:tabular-nums]',
-        render: (clip) => <FrameWithTime frameIndex={clip.end_frame_index} fps={fps} />,
+        render: (clip) => <FrameWithTime frameIndex={clip.end_frame_index} frameTimes={frameTimes} />,
       },
       {
         id: 'class',
@@ -98,7 +99,7 @@ export default function VideoClipsTable({
         'max-w-32 text-[#a8b0c3]',
       ),
     ],
-    [fps],
+    [frameTimes],
   )
 
   const actions = useMemo<CustomTableAction<VideoClip>[]>(

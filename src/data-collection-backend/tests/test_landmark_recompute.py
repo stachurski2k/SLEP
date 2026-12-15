@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.services import video as video_service
+from app.services.landmark_extraction import ExtractedLandmarks
 from app.workers import tasks
 from tests.test_entity_deletes import DATABASE_URL, client, count, db_required, seed, sync_db  # noqa: F401
 
@@ -147,19 +148,25 @@ def test_deleting_a_video_deletes_its_jobs(sync_db, client):
     assert count(sync_db, "landmark_jobs") == 0
 
 
-# --- the Celery task, run eagerly with a fake S3 and MediaPipe -------------------------------
+# --- the Celery task, run eagerly with a fake S3, ffmpeg and MediaPipe ---------------------
 
 
 @pytest.fixture
 def worker(monkeypatch, tmp_path, sync_db):
-    state = SimpleNamespace(uploaded=[], deleted=[], frames=62, timing=(0.0, 2.0), on_extract=None)
+    state = SimpleNamespace(
+        uploaded=[], deleted=[], normalized=[], timestamps=np.arange(62) / 31, old_timestamps=None,
+        on_extract=None,
+    )
 
     class FakeS3:
         def download(self, key, path):
+            if key.endswith("_timestamps.npy"):
+                np.save(path, state.old_timestamps)
+                return
             with open(path, "wb") as file:
                 file.write(b"v" * VIDEO_BYTES)
 
-        def upload(self, path, key):
+        def upload(self, path, key, content_type=None):
             state.uploaded.append(key)
 
         def delete(self, key):
@@ -169,10 +176,14 @@ def worker(monkeypatch, tmp_path, sync_db):
         def extract_from_video(self, path):
             if state.on_extract:
                 state.on_extract()
-            return np.zeros((state.frames, 225), dtype=np.float32)
+            frames = len(state.timestamps)
+            return ExtractedLandmarks(np.zeros((frames, 225), dtype=np.float32), state.timestamps, 2.0)
 
-        def read_timing(self, path):
-            return state.timing
+    def fake_normalize(source_path, target_path):
+        assert source_path != target_path  # ffmpeg cannot write over its input
+        state.normalized.append(source_path)
+        with open(target_path, "wb") as file:
+            file.write(b"n" * NORMALIZED_BYTES)
 
     engine = create_async_engine(DATABASE_URL.replace("+psycopg2", "+asyncpg"), poolclass=NullPool)
     monkeypatch.setattr(
@@ -181,6 +192,7 @@ def worker(monkeypatch, tmp_path, sync_db):
     )
     monkeypatch.setattr(tasks, "S3Service", FakeS3)
     monkeypatch.setattr(tasks, "LandmarkExtractionService", FakeLandmarks)
+    monkeypatch.setattr(tasks, "normalize_video", fake_normalize)
     monkeypatch.setattr(tasks.config, "tmp_dir", str(tmp_path))
     monkeypatch.setattr(tasks.secrets, "token_hex", lambda nbytes: "t")
     yield state
@@ -188,6 +200,8 @@ def worker(monkeypatch, tmp_path, sync_db):
 
 
 VIDEO_BYTES = 1000
+NORMALIZED_BYTES = 600
+UPLOADS = ["videos/a_t.mp4", "a_t_landmarks.npy", "a_t_timestamps.npy"]
 
 
 def read_one(engine, sql):
@@ -195,31 +209,42 @@ def read_one(engine, sql):
         return conn.execute(text(sql)).one()
 
 
+def add_clip(engine, video_id, start, end):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, gesture_type_id) "
+            "VALUES (:s, :e, :v, 1, 1)"), {"s": start, "e": end, "v": video_id})
+
+
 @db_required
-def test_task_swaps_landmarks_and_moves_clips_to_the_new_rate(sync_db, worker):
+def test_task_normalizes_the_video_swaps_landmarks_and_moves_clips(sync_db, worker):
     # An old browser recording: read at 1000 fps with duplicated frames, a clip at 0.5 s .. 1.0 s.
     video_id = seed(sync_db, clips=0)
     with sync_db.begin() as conn:
         conn.execute(text("UPDATE videos SET fps = 1000, total_length_seconds = 2.0"))
-        conn.execute(text(
-            "INSERT INTO clips (start_frame_index, end_frame_index, video_id, gesture_class_id, gesture_type_id) "
-            "VALUES (500, 999, :v, 1, 1)"), {"v": video_id})
+    add_clip(sync_db, video_id, 500, 999)
     insert_job(sync_db, video_id, "in_queue")
 
     result = tasks.recompute_landmarks.apply(args=(1,))
 
     assert result.successful()
-    assert read_one(sync_db, "SELECT fps, total_length_seconds FROM videos") == (31, 2.0)
-    assert read_one(sync_db, "SELECT filepath, landmark_on_video_preview_path FROM landmarks") == (
-        "a_t_landmarks.npy", None
+    assert worker.normalized != []
+    assert read_one(sync_db, "SELECT filepath, normalized, fps, total_length_seconds FROM videos") == (
+        "videos/a_t.mp4", True, 31, 2.0
     )
-    # The recomputation measures both files: 62 rows x 225 float32 plus the 128-byte .npy header.
-    assert read_one(sync_db, "SELECT size_bytes FROM videos") == (VIDEO_BYTES,)
-    assert read_one(sync_db, "SELECT size_bytes FROM landmarks") == (62 * 225 * 4 + 128,)
+    assert read_one(
+        sync_db, "SELECT filepath, timestamps_filepath, landmark_on_video_preview_path FROM landmarks"
+    ) == ("a_t_landmarks.npy", "a_t_timestamps.npy", None)
+    # The normalized video, and both landmark files: 62 rows x 225 float32 and 62 float64 frame
+    # times, each with a 128-byte .npy header.
+    assert read_one(sync_db, "SELECT size_bytes FROM videos") == (NORMALIZED_BYTES,)
+    assert read_one(sync_db, "SELECT size_bytes FROM landmarks") == (62 * 225 * 4 + 128 + 62 * 8 + 128,)
+    # The frames shown at 0.5 s and at 0.999 s of the 31 fps video.
     assert read_one(sync_db, "SELECT start_frame_index, end_frame_index FROM clips") == (15, 30)
     assert read_one(sync_db, "SELECT status FROM landmark_jobs") == ("done",)
-    assert worker.uploaded == ["a_t_landmarks.npy"]
-    assert worker.deleted == ["landmarks/a.npy", "previews/a.mp4"]
+    assert worker.uploaded == UPLOADS
+    # The replaced landmark files and the source video.
+    assert worker.deleted == ["landmarks/a.npy", "previews/a.mp4", "videos/a.mp4"]
 
 
 @db_required
@@ -238,7 +263,7 @@ def test_task_keeps_an_old_file_another_video_uses(sync_db, worker):
 
 
 @db_required
-def test_video_deleted_during_recompute_removes_the_new_file(sync_db, worker):
+def test_video_deleted_during_recompute_removes_the_new_files(sync_db, worker):
     video_id = seed(sync_db, clips=0)
     insert_job(sync_db, video_id, "in_queue")
 
@@ -251,61 +276,41 @@ def test_video_deleted_during_recompute_removes_the_new_file(sync_db, worker):
     result = tasks.recompute_landmarks.apply(args=(1,))
 
     assert result.failed()
-    assert worker.deleted == ["a_t_landmarks.npy"]
+    assert worker.deleted == UPLOADS
     assert count(sync_db, "landmark_jobs") == 0
 
 
-@pytest.fixture
-def remux(monkeypatch, worker):
-    """A browser recording without a stored duration: the remux gives it one."""
-    worker.timing = (7.5, 0.0)
-    remuxed = []
+@db_required
+def test_normalized_video_is_not_converted_again(sync_db, worker):
+    video_id = seed(sync_db, clips=0, video_filepath="videos/a_x.mp4")
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET normalized = true"))
+    insert_job(sync_db, video_id, "in_queue")
 
-    def fake_make_seekable(path):
-        remuxed.append(path)
-        worker.timing = (7.5, 2.0)
-        return True
+    assert tasks.recompute_landmarks.apply(args=(1,)).successful()
 
-    monkeypatch.setattr(tasks, "make_seekable", fake_make_seekable)
-    return remuxed
+    assert worker.normalized == []
+    assert worker.uploaded == ["a_x_t_landmarks.npy", "a_x_t_timestamps.npy"]
+    assert read_one(sync_db, "SELECT filepath, size_bytes FROM videos") == ("videos/a_x.mp4", VIDEO_BYTES)
+    assert "videos/a_x.mp4" not in worker.deleted
 
 
 @db_required
-def test_task_rewrites_a_recording_without_duration_under_the_same_key(sync_db, worker, remux):
-    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
+def test_clips_follow_the_stored_frame_times(sync_db, worker):
+    # Frames 0-9 at 30 fps, then a gap (dropped frames): frame 10 at 0.5 s.
+    times = np.concatenate([np.arange(10) / 30, 0.5 + np.arange(20) / 30])
+    worker.old_timestamps = times
+    worker.timestamps = times
+    video_id = seed(sync_db, clips=0)
+    with sync_db.begin() as conn:
+        conn.execute(text(
+            "UPDATE videos SET normalized = true, fps = 30; "
+            "UPDATE landmarks SET timestamps_filepath = 'a_old_timestamps.npy'"))
+    add_clip(sync_db, video_id, 10, 19)
     insert_job(sync_db, video_id, "in_queue")
 
-    result = tasks.recompute_landmarks.apply(args=(1,))
+    assert tasks.recompute_landmarks.apply(args=(1,)).successful()
 
-    assert result.successful()
-    assert len(remux) == 1
-    assert worker.uploaded == ["videos/a.webm", "a_t_landmarks.npy"]
-    assert read_one(sync_db, "SELECT filepath FROM videos") == ("videos/a.webm",)
-    assert read_one(sync_db, "SELECT fps FROM videos") == (7.5,)
-
-
-@db_required
-def test_rewritten_recording_of_a_video_deleted_meanwhile_is_removed(sync_db, worker, remux):
-    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
-    insert_job(sync_db, video_id, "in_queue")
-
-    def delete_video():
-        with sync_db.begin() as conn:
-            conn.execute(text("DELETE FROM videos"))
-
-    worker.on_extract = delete_video
-
-    assert tasks.recompute_landmarks.apply(args=(1,)).failed()
-    assert worker.deleted == ["a_t_landmarks.npy", "videos/a.webm"]
-
-
-@db_required
-def test_task_leaves_a_video_with_a_duration_alone(sync_db, worker, remux):
-    worker.timing = (30.0, 2.0)
-    video_id = seed(sync_db, clips=0, video_filepath="videos/a.webm")
-    insert_job(sync_db, video_id, "in_queue")
-
-    tasks.recompute_landmarks.apply(args=(1,))
-
-    assert remux == []
-    assert worker.uploaded == ["a_t_landmarks.npy"]
+    # The same frames: by i / fps they would have moved to frames 15..24.
+    assert read_one(sync_db, "SELECT start_frame_index, end_frame_index FROM clips") == (10, 19)
+    assert "a_old_timestamps.npy" in worker.deleted

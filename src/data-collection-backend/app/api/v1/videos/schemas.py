@@ -19,10 +19,9 @@ class RecomputeLandmarksRequest(BaseModel):
 
 
 class VideoUpdateRequest(BaseModel):
+    """Frame rate and length come from the file (set by the worker), so they are not editable."""
     name: str
     description: str
-    fps: float
-    total_length_seconds: float
     dataset_id: int | None = None
 
 

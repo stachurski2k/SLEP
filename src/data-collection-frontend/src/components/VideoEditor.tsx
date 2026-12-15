@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { frameStart } from '../landmarks'
 import type { LandmarkLayerId } from '../landmarks'
 import { isLandmarkJobActive } from '../actions'
 import type { Video } from '../actions'
@@ -20,7 +21,8 @@ import {
   useVideoEditor,
 } from './VideoEditor.hook'
 import LandmarkOverlay from './LandmarkOverlay'
-import type { LandmarkStatus } from './LandmarkOverlay'
+import { useVideoLandmarks } from './useVideoLandmarks'
+import type { LandmarkStatus } from './useVideoLandmarks'
 import VideoClipsTable from './VideoClipsTable'
 import NextFrameIcon from './icons/NextFrameIcon'
 import PauseIcon from './icons/PauseIcon'
@@ -59,7 +61,15 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     selectedClipIds: [],
   })
   const [clipsTableRefreshKey, setClipsTableRefreshKey] = useState(0)
-  const [landmarkStatus, setLandmarkStatus] = useState<LandmarkStatus>('loading')
+  const landmarksJob = video?.landmarks_job ?? null
+  const isRecomputingLandmarks = isLandmarkJobActive(landmarksJob)
+  // The id of the last finished recomputation: a new one means new landmark files.
+  const landmarksVersion = landmarksJob?.status === 'done' ? landmarksJob.id : 0
+  const {
+    status: landmarkStatus,
+    frames: landmarkFrames,
+    frameTimes,
+  } = useVideoLandmarks(video, landmarksVersion)
   const {
     asset,
     clipPointMarkers,
@@ -68,7 +78,6 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     clipWidth,
     currentFrameTimeLabel,
     endFrameLabel,
-    fps,
     fpsLabel,
     gestureClasses,
     gestureTypes,
@@ -98,12 +107,8 @@ export default function VideoEditor({ video }: VideoEditorProps) {
     togglePlayback,
     videoRef,
     zoom,
-  } = useVideoEditor(video)
+  } = useVideoEditor(video, frameTimes)
   const videoId = video?.id ?? null
-  const landmarksJob = video?.landmarks_job ?? null
-  const isRecomputingLandmarks = isLandmarkJobActive(landmarksJob)
-  // The id of the last finished recomputation: a new one means a new landmarks file.
-  const landmarksVersion = landmarksJob?.status === 'done' ? landmarksJob.id : 0
   const activeClips = useMemo(
     () => (clipState.videoId === videoId ? clipState.clips : []),
     [clipState.clips, clipState.videoId, videoId],
@@ -177,19 +182,17 @@ export default function VideoEditor({ video }: VideoEditorProps) {
               />
               {video ? (
                 <LandmarkOverlay
-                  videoId={video.id}
-                  landmarksVersion={landmarksVersion}
-                  fps={fps}
+                  frames={landmarkFrames}
+                  frameTimes={frameTimes}
                   layers={landmarkLayers}
                   videoRef={videoRef}
-                  onStatusChange={setLandmarkStatus}
                 />
               ) : null}
             </div>
             {video ? (
               <VideoClipsTable
                 videoId={video.id}
-                fps={fps}
+                frameTimes={frameTimes}
                 gestureClasses={gestureClasses}
                 gestureTypes={gestureTypes}
                 selectedClipIds={activeSelectedClipIds}
@@ -323,7 +326,9 @@ export default function VideoEditor({ video }: VideoEditorProps) {
 
           <div className="flex flex-wrap gap-2">
             <span className={readoutPillClass}>{currentFrameTimeLabel}</span>
-            <span className={readoutPillClass}>{fpsLabel} fps step</span>
+            <span className={readoutPillClass} title="Average frame rate of the video">
+              ~{fpsLabel} fps
+            </span>
             <span className={readoutPillClass}>Start {startFrameLabel}</span>
             <span className={readoutPillClass}>End {endFrameLabel}</span>
           </div>
@@ -390,13 +395,10 @@ export default function VideoEditor({ video }: VideoEditorProps) {
 
                   {asset
                     ? selectedTimelineClips.map((clip) => {
-                        const left =
-                          TIMELINE_PADDING +
-                          (clip.start_frame_index / fps) * zoom
+                        const start = frameStart(frameTimes, clip.start_frame_index)
+                        const left = TIMELINE_PADDING + start * zoom
                         const width = Math.max(
-                          ((clip.end_frame_index - clip.start_frame_index) /
-                            fps) *
-                            zoom,
+                          (frameStart(frameTimes, clip.end_frame_index) - start) * zoom,
                           2,
                         )
 

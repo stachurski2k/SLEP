@@ -11,6 +11,9 @@ from sqlalchemy.pool import NullPool
 from app.workers import tasks
 from tests.test_entity_deletes import DATABASE_URL, db_required, sync_db  # noqa: F401
 
+# 10 frames with a gap after the fifth (dropped frames).
+FRAME_TIMES = np.array([0.0, 0.1, 0.2, 0.3, 0.4, 0.9, 1.0, 1.1, 1.2, 1.3])
+
 
 @pytest.fixture
 def exported(monkeypatch, tmp_path, sync_db):
@@ -21,7 +24,7 @@ def exported(monkeypatch, tmp_path, sync_db):
 
     class FakeS3:
         def download(self, key, path):
-            np.save(path, landmarks)
+            np.save(path, FRAME_TIMES if key.endswith("_timestamps.npy") else landmarks)
 
         def upload(self, path, key, content_type=None):
             with open(path, "rb") as file:
@@ -73,6 +76,29 @@ def test_raw_export_keeps_the_stored_layout(exported, sync_db):
     with sync_db.connect() as conn:
         size = conn.execute(text("SELECT size_bytes FROM exported_datasets")).scalar_one()
     assert size == archive.fp.getbuffer().nbytes
+
+
+@db_required
+def test_raw_export_adds_the_frame_times_of_each_clip(exported, sync_db):
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE landmarks SET timestamps_filepath = 'v_timestamps.npy'"))
+
+    _, archive = exported("raw")
+
+    assert sorted(archive.namelist()) == [
+        "CAT/1_2.npy", "CAT/1_2_timestamps.npy", "DOG/1_1.npy", "DOG/1_1_timestamps.npy",
+    ]
+    assert load(archive, "CAT/1_2_timestamps.npy").tolist() == [0.9, 1.0, 1.1, 1.2, 1.3]
+
+
+@db_required
+def test_raw_export_places_older_landmarks_by_fps(exported, sync_db):
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET fps = 10"))
+
+    _, archive = exported("raw")
+
+    assert load(archive, "DOG/1_1_timestamps.npy").tolist() == [0.0, 0.1, 0.2, 0.3]
 
 
 @db_required

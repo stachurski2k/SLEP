@@ -89,14 +89,19 @@ class ImportVideoJobCrud:
         return ImportVideoJobSchema.model_validate(job)
 
     async def is_file_used_by_other_jobs(self, key: str, job_id: int) -> bool:
-        """Whether another import that has not failed reads this file (e.g. a duplicate submission)."""
+        """Whether another import still to be processed reads this file (e.g. a duplicate submission).
+
+        A finished import no longer needs it: its video keeps its own normalized copy.
+        """
         count = await self.db.scalar(
             select(func.count())
             .select_from(ImportVideoJob)
             .where(
                 ImportVideoJob.video_filepath == key,
                 ImportVideoJob.id != job_id,
-                ImportVideoJob.status != ImportVideoJobStatusEnum.error,
+                ImportVideoJob.status.in_(
+                    [ImportVideoJobStatusEnum.in_queue, ImportVideoJobStatusEnum.processing]
+                ),
             )
         )
         return count > 0

@@ -11,6 +11,16 @@ import {
   secondaryButtonClass,
 } from '../ui/classes'
 
+// Any video ffmpeg reads is accepted: the worker converts it to the normalized MP4. Browsers
+// leave the type of some containers (e.g. .mkv) empty, so the extension counts too.
+const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.wmv', '.mpg', '.mpeg', '.3gp']
+const ACCEPTED_FILES = ['video/*', ...VIDEO_EXTENSIONS].join(',')
+
+function isVideoFile(file: File) {
+  const name = file.name.toLowerCase()
+  return file.type.startsWith('video/') || VIDEO_EXTENSIONS.some((extension) => name.endsWith(extension))
+}
+
 type ImportVideoDialogProps = {
   datasetId: number
   datasetName: string
@@ -41,18 +51,15 @@ export default function ImportVideoDialog({
       return
     }
 
-    const normalizedName = file.name.toLowerCase()
-    const isMp4File = file.type === 'video/mp4' || normalizedName.endsWith('.mp4')
-
-    if (!isMp4File) {
+    if (!isVideoFile(file)) {
       setVideoFile(null)
-      toast.error('Only MP4 videos can be imported')
+      toast.error('Only video files can be imported')
       return
     }
 
     setVideoFile(file)
 
-    const defaultValue = file.name.replace(/\.mp4$/i, '')
+    const defaultValue = file.name.replace(/\.[^.]+$/, '')
     setVideoTitle(defaultValue)
     setVideoDescription(defaultValue)
   }
@@ -141,19 +148,19 @@ export default function ImportVideoDialog({
                 id={inputId}
                 className="sr-only"
                 type="file"
-                accept=".mp4,video/mp4"
+                accept={ACCEPTED_FILES}
                 onChange={handleVideoFileChange}
                 disabled={isSubmitting}
               />
               <div className="grid gap-2">
-                <p className={panelLabelClass}>Import mp4</p>
+                <p className={panelLabelClass}>Import video</p>
                 <h3 className="m-0 text-[1.2rem] font-semibold tracking-normal text-[#f5f7fb]">
                   {videoFile ? videoFile.name : 'Drop video here'}
                 </h3>
                 <p className="m-0 text-sm text-[#a8b0c3]">
                   {videoFile
                     ? 'Click to replace the file before starting the import.'
-                    : 'Drag and drop an MP4 file here, or click to browse.'}
+                    : 'Drag and drop a video file (MP4, MOV, WebM, MKV, AVI…) here, or click to browse. It is stored as MP4 without audio, at most 720p.'}
                 </p>
               </div>
             </label>

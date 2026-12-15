@@ -21,9 +21,10 @@ export type Video = {
   id: number
   name: string
   filepath: string
-  // Real frame rate: landmark row i belongs to i / fps seconds of the video; 0 when unknown.
+  // Average frame rate; places landmark row i at i / fps only when the landmarks have no frame
+  // times (computed before they were stored). 0 when unknown.
   fps: number
-  // Length of the landmarks (frames / fps); 0 when unknown.
+  // Length of the video file; 0 when unknown.
   total_length_seconds: number
   // Latest landmark recomputation; null when the landmarks were never recomputed.
   landmarks_job: LandmarkJob | null
@@ -54,6 +55,8 @@ export function isLandmarkJobActive(job: LandmarkJob | null) {
 export type VideoLandmarks = {
   id: number
   filepath: string
+  // Frame times (.npy, seconds per landmark row); null for landmarks computed before they were stored.
+  timestamps_filepath: string | null
 }
 
 export type ImportVideoJobPayload = {

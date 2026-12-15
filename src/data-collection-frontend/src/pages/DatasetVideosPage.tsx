@@ -174,7 +174,8 @@ export default function DatasetVideosPage() {
     setIsSubmitting(true)
 
     try {
-      const contentType = payload.video_file.type || 'video/mp4'
+      // The upload is only the worker's source (it converts it to MP4), so an unknown type is fine.
+      const contentType = payload.video_file.type || 'application/octet-stream'
       const uploadTarget = await getUploadUrl({
         s3_key: buildVideoUploadKey(payload.dataset_id, payload.video_file.name),
         content_type: contentType,

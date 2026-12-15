@@ -21,6 +21,7 @@ Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy prac
 - Cała aplikacja: `make up` / `make up-gpu` / `make down` (Windows: `.\start.ps1 [-Gpu|-Down]`); lista usług jest w `Makefile` i `start.ps1`, zmieniaj obie. Sam data-collection: `make run-dev`. Pojedyncza usługa: `docker compose up -d --build <usługa>`. `s3` i `s3-dev` zajmują ten sam port, uruchamiaj tylko jedną.
 - Z GPU dla `model-service`: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` albo `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` w lokalnym `.env`.
 - Jednorazowo na maszynach sprzed poprawki ścieżki danych Postgresa: `./scripts/migrate-postgres-volume.sh`; sprzed wydzielenia bazy language-learning: `./scripts/migrate-ll-database.sh` (opis w `docs/site/database.html`).
+- Kopia bucketu MinIO i bazy `slep`: `./scripts/backup-s3.sh` (do `s3-backup-<data>/`).
 - Frontend (w katalogu aplikacji): `npm run lint` i `npm run build`.
 - Backend data-collection: `uv run pytest` (testy bazy wymagają `TEST_DATABASE_URL`, patrz `src/data-collection-backend/AGENTS.md`).
 - Dokumentacja: `python3 scripts/check-docs.py`.
