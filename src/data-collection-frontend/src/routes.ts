@@ -36,18 +36,21 @@ export const routes = {
 export const navRoutes: Array<{
   page: Exclude<Page, 'video-explorer'>
   label: string
+  // One character shown in the tile before the label, like the icons of LL and the docs.
+  icon: string
   path: string
   end?: boolean
   // Shown only to administrators.
   adminOnly?: boolean
 }> = [
-  { page: 'editor', label: 'Video editor', path: routes.editor, end: true },
-  { page: 'dataset-manager', label: 'Dataset Manager', path: routes.datasets },
-  { page: 'unassigned-videos', label: 'Unassigned Videos', path: routes.unassignedVideos },
-  { page: 'gesture-class', label: 'Gesture Class', path: routes.gestureClasses },
-  { page: 'gesture-type', label: 'Gesture Types', path: routes.gestureTypes },
-  { page: 'exports', label: 'Exports', path: routes.exports },
-  { page: 'users', label: 'Users', path: routes.users, adminOnly: true },
+  // U+FE0E keeps ▶ a text glyph (some systems draw it as a colour emoji).
+  { page: 'editor', label: 'Video editor', icon: '▶\uFE0E', path: routes.editor, end: true },
+  { page: 'dataset-manager', label: 'Dataset Manager', icon: '▤', path: routes.datasets },
+  { page: 'unassigned-videos', label: 'Unassigned Videos', icon: '◫', path: routes.unassignedVideos },
+  { page: 'gesture-class', label: 'Gesture Class', icon: '◈', path: routes.gestureClasses },
+  { page: 'gesture-type', label: 'Gesture Types', icon: '◇', path: routes.gestureTypes },
+  { page: 'exports', label: 'Exports', icon: '⤓', path: routes.exports },
+  { page: 'users', label: 'Users', icon: '◉', path: routes.users, adminOnly: true },
 ]
 
 export function getDatasetVideosPath(datasetId: number) {

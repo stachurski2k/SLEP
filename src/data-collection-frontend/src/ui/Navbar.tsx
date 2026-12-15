@@ -16,7 +16,7 @@ export default function Navbar() {
             key={item.page}
             className={({ isActive }) =>
               [
-                'block w-full rounded-[14px] border px-4 py-3.5 text-left text-[#738099] no-underline transition-colors duration-150',
+                'flex w-full items-center gap-3 rounded-[14px] border px-4 py-3.5 text-left text-sm font-medium text-[#738099] no-underline transition-colors duration-150',
                 isActive
                   ? 'border-emerald-300/30 bg-[linear-gradient(180deg,rgba(61,217,179,0.18),rgba(75,123,255,0.12))] text-[#f5f7fb] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
                   : 'border-transparent hover:border-slate-400/20 hover:bg-slate-400/5 hover:text-[#f5f7fb]',
@@ -25,6 +25,14 @@ export default function Navbar() {
             end={item.end}
             to={item.path}
           >
+            <span
+              className={`grid size-6 place-items-center rounded-lg bg-[#f5f7fb]/8 text-xs ${
+                item.adminOnly ? 'text-emerald-300' : ''
+              }`}
+              aria-hidden="true"
+            >
+              {item.icon}
+            </span>
             {item.label}
           </NavLink>
         ))}
