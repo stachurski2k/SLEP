@@ -19,27 +19,259 @@
     <div class="panel">
       <section id="wymagania">
         <h2>Wymagania<a class="anchor" href="#wymagania" aria-label="Odnośnik do sekcji Wymagania">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <table>
+          <thead><tr><th>Narzędzie</th><th>Kiedy</th><th>Uwagi</th></tr></thead>
+          <tbody>
+            <tr><td>Docker z Compose v2 (<code>docker compose</code>)</td><td>zawsze</td><td>Wszystkie usługi są w <code>docker-compose.yml</code> w katalogu głównym. Obrazy backendów używają <code>RUN --mount=type=cache</code>, więc potrzebny jest BuildKit (domyślny w aktualnym Dockerze).</td></tr>
+            <tr><td><code>make</code></td><td>opcjonalnie</td><td>Skróty <code>make run</code> i <code>make run-dev</code>. Na Windowsie bez <code>make</code> uruchom te same komendy <code>docker compose</code> ręcznie.</td></tr>
+            <tr><td>Karta NVIDIA + sterownik + <code>nvidia-container-toolkit</code></td><td>opcjonalnie</td><td>Tylko dla GPU w model-service. Bez nich usługa liczy na CPU.</td></tr>
+            <tr><td><code>uv</code>, Python 3.12</td><td>lokalny development backendów</td><td>data-collection-backend i model-service mają <code>uv.lock</code>; language-learning-backend ma też <code>requirements.txt</code> (tak instaluje go Dockerfile).</td></tr>
+            <tr><td>Node.js + npm</td><td>lokalny development frontendów</td><td>Obrazy budują data-collection-frontend na Node 20, a language-learning-frontend na Node 22. W PowerShellu używaj <code>npm.cmd</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>Pierwsze uruchomienie pobiera z internetu: modele MediaPipe (podczas budowy obrazu data-collection-backend) oraz encoder i embeddingi z Google Drive (przy starcie model-service).</p>
       </section>
+
       <section id="docker">
         <h2>Uruchomienie w Dockerze<a class="anchor" href="#docker" aria-label="Odnośnik do sekcji Uruchomienie w Dockerze">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Komendy uruchamiaj z katalogu głównego repozytorium. Projekt Compose nazywa się <code>slep</code>, a wszystkie usługi są w jednej sieci <code>slep-network</code>.</p>
+
+        <h3 id="uslugi">Usługi w <code>docker-compose.yml</code></h3>
+        <table>
+          <thead><tr><th>Usługa</th><th>Co robi</th></tr></thead>
+          <tbody>
+            <tr><td><code>postgres</code></td><td>PostgreSQL 17, baza <code>slep</code> wspólna dla data-collection i language-learning. Dane w wolumenie <code>postgres-data</code>, healthcheck <code>pg_isready</code>. Szczegóły: <a href="database.html">baza danych</a>.</td></tr>
+            <tr><td><code>redis</code></td><td>Redis 7 z AOF (wolumen <code>redis-data</code>). Broker i backend wyników Celery dla data-collection.</td></tr>
+            <tr><td><code>s3</code> / <code>s3-dev</code></td><td>MinIO (obraz Chainguard) na wideo i plikach data-collection. Dwa warianty, uruchamiaj tylko jeden (patrz niżej).</td></tr>
+            <tr><td><code>data-collection-api</code></td><td>FastAPI na porcie 5000. Przy starcie aplikuje brakujące migracje Alembica, więc czeka na zdrowy <code>postgres</code>.</td></tr>
+            <tr><td><code>data-collection-worker</code></td><td>Worker Celery z tego samego obrazu: analiza wideo, landmarki, eksport. Pliki tymczasowe trzyma w <code>/tmp-dir</code> wewnątrz kontenera (bez wolumenu).</td></tr>
+            <tr><td><code>data-collection-flower</code></td><td>Flower, podgląd zadań Celery (port 5555). Opcjonalny.</td></tr>
+            <tr><td><code>data-collection-frontend</code></td><td>Zbudowana aplikacja React w nginx z HTTPS. Proxy <code>/api/</code> do <code>data-collection-api:5000</code> i <code>/slep-bucket/</code> do <code>s3:9000</code>.</td></tr>
+            <tr><td><code>language-learning-api</code></td><td>Backend language-learning (FastAPI, port 8000). Tabele tworzy przy starcie i zakłada domyślnego admina.</td></tr>
+            <tr><td><code>language-learning-frontend</code></td><td>Aplikacja do nauki w nginx z HTTPS. Proxy <code>/api/</code> do portu 8000 i <code>/model-service/</code> (także WebSocket strumienia klatek) do portu 5001, oba przez <code>host.docker.internal</code>.</td></tr>
+            <tr><td><code>model-service</code></td><td>Rozpoznawanie gestów (port 5001). Przy starcie pobiera brakujące artefakty do wolumenu <code>model-service-storage</code>. Szczegóły: <a href="model-service.html">model-service</a>.</td></tr>
+            <tr><td><code>docs</code></td><td>nginx serwujący <code>docs/site</code> (tę dokumentację) tylko do odczytu; zmiany widać po odświeżeniu.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="make">Data-collection: <code>make run</code> i <code>make run-dev</code></h3>
+        <pre><code># data-collection z MinIO w ./tmp/s3-data + dokumentacja
+make run-dev
+
+# to samo, ale MinIO z danymi w /mnt/data
+make run</code></pre>
+        <p>Oba cele uruchamiają w tle <code>data-collection-api</code>, <code>data-collection-worker</code>, <code>data-collection-flower</code>, <code>postgres</code>, <code>redis</code>, <code>data-collection-frontend</code> i <code>docs</code>; różnią się tylko usługą S3. Cele nie przebudowują obrazów. Po zmianie kodu przebuduj wybraną usługę:</p>
+        <pre><code>docker compose up -d --build data-collection-api data-collection-worker</code></pre>
+
+        <h3 id="s3">S3: <code>s3</code> czy <code>s3-dev</code></h3>
+        <table>
+          <thead><tr><th></th><th><code>s3</code></th><th><code>s3-dev</code></th></tr></thead>
+          <tbody>
+            <tr><td>Dane na hoście</td><td><code>/mnt/data</code> (ścieżka bezwzględna)</td><td><code>./tmp/s3-data</code> w repozytorium (ignorowane przez git)</td></tr>
+            <tr><td>Nazwa kontenera</td><td><code>s3</code></td><td><code>s3-dev</code></td></tr>
+            <tr><td>Hostname</td><td colspan="2"><code>s3</code> w obu; backend i nginx frontendu łączą się z <code>http://s3:9000</code></td></tr>
+            <tr><td>Porty</td><td colspan="2">9000 (API S3) i 9001 (konsola), dlatego oba naraz się nie uruchomią</td></tr>
+            <tr><td>Login konsoli</td><td colspan="2"><code>minioadmin</code> / <code>minioadmin</code></td></tr>
+          </tbody>
+        </table>
+        <p>Bucket <code>slep-bucket</code> backend tworzy sam przy pierwszym zapisie.</p>
+
+        <h3 id="language-learning">Language-learning i model-service</h3>
+        <p>Nie są w celach <code>make</code>. Uruchom je osobno (z bazą):</p>
+        <pre><code>docker compose up -d --build postgres language-learning-api model-service language-learning-frontend</code></pre>
+        <p>Pierwszy start model-service pobiera encoder i embeddingi z Google Drive oraz modele MediaPipe; kolejne starty pomijają pliki, które już są w wolumenie. Jeśli pobieranie z Google Drive nie działa, w <code>docker-compose.yml</code> odkomentuj montowanie <code>./src/model-service/storage:/app/storage</code> i umieść pliki ręcznie (układ katalogów opisuje <a href="model-service.html">model-service</a>).</p>
+
+        <h3 id="wszystko">Wszystkie usługi naraz</h3>
+        <div class="warn"><strong>Nie używaj gołego <code>docker compose up --build</code> z README.</strong>Uruchamia wszystkie usługi, także <code>s3</code> i <code>s3-dev</code> naraz, a drugi z nich nie wystartuje przez zajęty port 9000. Podaj listę usług jawnie, np.:</div>
+        <pre><code>docker compose up -d --build postgres redis s3-dev data-collection-api data-collection-worker \
+  data-collection-flower data-collection-frontend language-learning-api model-service \
+  language-learning-frontend docs</code></pre>
+        <p>Zatrzymanie: <code>docker compose down</code> (wolumeny zostają; <code>down -v</code> usuwa też dane Postgresa, Redisa i artefakty model-service).</p>
+
+        <h3 id="porty">Porty na hoście</h3>
+        <table>
+          <thead><tr><th>Port</th><th>Usługa</th><th>Uwagi</th></tr></thead>
+          <tbody>
+            <tr><td>3000</td><td>data-collection-frontend</td><td>HTTP, przekierowuje na 3444</td></tr>
+            <tr><td>3444</td><td>data-collection-frontend</td><td>HTTPS, adres aplikacji</td></tr>
+            <tr><td>3001</td><td>language-learning-frontend</td><td>HTTP, przekierowuje na 3443</td></tr>
+            <tr><td>3443</td><td>language-learning-frontend</td><td>HTTPS, adres aplikacji</td></tr>
+            <tr><td>5000</td><td>data-collection-api</td><td>Swagger pod <code>/docs</code></td></tr>
+            <tr><td>8000</td><td>language-learning-api</td><td>Swagger pod <code>/docs</code></td></tr>
+            <tr><td>5001</td><td>model-service</td><td>Swagger pod <code>/docs</code>, stan pod <code>/api/v1/health</code></td></tr>
+            <tr><td>5555</td><td>data-collection-flower</td><td>panel Celery</td></tr>
+            <tr><td>9000</td><td>s3 / s3-dev</td><td>API S3</td></tr>
+            <tr><td>9001</td><td>s3 / s3-dev</td><td>konsola MinIO</td></tr>
+            <tr><td>5435</td><td>postgres</td><td>mapowany z 5432 w kontenerze</td></tr>
+            <tr><td>6379</td><td>redis</td><td></td></tr>
+            <tr><td>8088</td><td>docs</td><td>ta dokumentacja</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="https">HTTPS we frontendach</h3>
+        <p>Kamera (<code>getUserMedia</code>) działa tylko w bezpiecznym kontekście (HTTPS; wyjątkiem jest <code>localhost</code>). Dlatego obraz każdego frontendu generuje przy budowie certyfikat self-signed (<code>openssl</code>, ważny 10 lat, CN <code>slep-data-collection</code> lub <code>slep-language-learning</code>), nginx słucha na 443, a port HTTP zwraca 301 na port HTTPS. Certyfikat powstaje na nowo przy każdej przebudowie obrazu, więc przeglądarka może ponownie zapytać o wyjątek.</p>
+        <p>Frontend data-collection kieruje przez swój origin również presigned URL-e MinIO (<code>/slep-bucket/</code>), bo strona HTTPS nie może wysyłać plików na <code>http://…:9000</code>.</p>
+
+        <h3 id="inne-compose">Inne pliki Compose</h3>
+        <ul>
+          <li><code>docker-compose.gpu.yml</code>: nakładka GPU dla model-service (sekcja <a href="#gpu">GPU</a>).</li>
+          <li><code>docker-compose.language-learning.yml</code> (projekt <code>language-learning</code>) i <code>src/language-learning-backend/docker-compose.yml</code>: starsze, samodzielne warianty language-learning z własną bazą. Używają tych samych portów (5435, 8000, 3001) i nazw kontenerów (<code>language-learning-api</code>, <code>language-learning-frontend</code>) co główny plik, więc nie uruchamiaj ich równolegle z nim. Pierwszy wymaga pliku <code>src/language-learning-backend/.env</code> i wystawia frontend tylko na porcie 3001.</li>
+        </ul>
+        <p class="note"><strong>Plan</strong>Zostaje tylko <code>src/language-learning-backend/docker-compose.yml</code>; <code>docker-compose.language-learning.yml</code> zostanie usunięty w osobnym PR.</p>
       </section>
+
       <section id="gpu">
         <h2>GPU dla model-service<a class="anchor" href="#gpu" aria-label="Odnośnik do sekcji GPU dla model-service">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Bez nakładki model-service liczy na CPU. Nakładka <code>docker-compose.gpu.yml</code> rezerwuje jedną kartę NVIDIA (wymaga sterownika i <code>nvidia-container-toolkit</code> na hoście):</p>
+        <pre><code>docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d model-service</code></pre>
+        <p>Żeby nie podawać <code>-f</code> za każdym razem, dopisz do lokalnego <code>.env</code> w katalogu głównym (ignorowany przez git):</p>
+        <pre><code>COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
+        <p class="muted">Na Windowsie separatorem w <code>COMPOSE_FILE</code> jest <code>;</code>.</p>
+        <p>PyTorch jest instalowany z indeksu CUDA 12.6. Urządzenie wybiera się samo (<code>cuda</code>, jeśli dostępne, w przeciwnym razie <code>cpu</code>); można je wymusić zmienną <code>MODEL_SERVICE_DEVICE</code>. Sprawdzenie:</p>
+        <pre><code>curl http://localhost:5001/api/v1/health   # pole "device"</code></pre>
       </section>
+
       <section id="konfiguracja">
         <h2>Konfiguracja i zmienne środowiskowe<a class="anchor" href="#konfiguracja" aria-label="Odnośnik do sekcji Konfiguracja i zmienne środowiskowe">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Domyślne wartości są ustawione pod Docker Compose i development; w <code>docker-compose.yml</code> nie trzeba niczego nadpisywać. Pliki <code>.env</code> są ignorowane przez git (wyjątek: <code>.env.example</code>).</p>
+
+        <h3 id="env-data-collection">data-collection-api i data-collection-worker</h3>
+        <p>Plik <code>src/data-collection-backend/app/core/config.py</code> (pydantic-settings, bez prefiksu, wielkość liter dowolna). Lokalnie wczytywany jest też <code>.env</code> z bieżącego katalogu; do obrazu Dockera <code>.env</code> nie trafia.</p>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>DB_USER</code>, <code>DB_PASSWORD</code></td><td><code>postgres</code>, <code>postgres</code></td><td>dane logowania do Postgresa</td></tr>
+            <tr><td><code>DB_NAME</code></td><td><code>slep</code></td><td>nazwa bazy</td></tr>
+            <tr><td><code>DB_HOST</code>, <code>DB_PORT</code></td><td><code>postgres</code>, <code>5432</code></td><td>lokalnie poza Dockerem: <code>localhost</code>, <code>5435</code></td></tr>
+            <tr><td><code>REDIS_URL</code></td><td><code>redis://redis:6379/0</code></td><td>broker i backend wyników Celery</td></tr>
+            <tr><td><code>S3_URL</code></td><td><code>http://s3:9000</code></td><td>adres MinIO dla backendu i workera</td></tr>
+            <tr><td><code>S3_PUBLIC_URL</code></td><td>brak</td><td>adres S3 w presigned URL-ach dla przeglądarki. Gdy pusty: za nginx frontendu adres strony (z <code>X-Forwarded-Host</code>), inaczej <code>http://&lt;host&gt;:9000</code></td></tr>
+            <tr><td><code>S3_USER</code>, <code>S3_PASSWORD</code></td><td><code>minioadmin</code>, <code>minioadmin</code></td><td>dane MinIO</td></tr>
+            <tr><td><code>S3_BUCKET</code></td><td><code>slep-bucket</code></td><td>bucket; nginx frontendu ma ścieżkę <code>/slep-bucket/</code> wpisaną na sztywno</td></tr>
+            <tr><td><code>TMP_DIR</code></td><td>katalog tymczasowy systemu; w obrazie <code>/tmp-dir</code></td><td>pliki robocze workera (wideo, landmarki, ZIP-y eksportu)</td></tr>
+            <tr><td><code>JWT_SECRET</code></td><td>wartość deweloperska</td><td>podpis tokenów; poza developmentem ustaw własny</td></tr>
+            <tr><td><code>ACCESS_TOKEN_MINUTES</code></td><td><code>60</code></td><td>ważność tokenu dostępu</td></tr>
+            <tr><td><code>REFRESH_TOKEN_DAYS</code></td><td><code>7</code></td><td>ważność tokenu odświeżania</td></tr>
+            <tr><td><code>DEBUG</code>, <code>APP_NAME</code></td><td><code>false</code>, <code>Data-Collection-Backend</code></td><td></td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="env-language-learning">language-learning-api</h3>
+        <p>Zmienne czytane przez <code>os.getenv</code>. Plik <code>src/language-learning-backend/.env</code> (wzór: <code>.env.example</code>) jest wczytywany przy starcie (także w kontenerze, bo <code>.dockerignore</code> go nie wyklucza) i nie nadpisuje zmiennych już ustawionych. Compose ustawia <code>DATABASE_URL</code> i <code>ENVIRONMENT</code>.</p>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>DATABASE_URL</code></td><td><code>postgresql+asyncpg://postgres:postgres@localhost:5435/slep</code></td><td>w Compose: <code>…@postgres:5432/slep</code></td></tr>
+            <tr><td><code>JWT_SECRET_KEY</code></td><td>wartość deweloperska</td><td>podpis tokenów</td></tr>
+            <tr><td><code>JWT_ALGORITHM</code></td><td><code>HS256</code></td><td></td></tr>
+            <tr><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code></td><td><code>60</code></td><td></td></tr>
+            <tr><td><code>REFRESH_TOKEN_EXPIRE_DAYS</code></td><td><code>7</code></td><td></td></tr>
+            <tr><td><code>GOOGLE_CLIENT_ID</code></td><td>brak</td><td>weryfikacja logowania Google</td></tr>
+            <tr><td><code>DEFAULT_ADMIN_EMAIL</code>, <code>DEFAULT_ADMIN_PASSWORD</code></td><td><code>admin@admin.pl</code>, <code>admin</code></td><td>konto admina zakładane przy starcie</td></tr>
+          </tbody>
+        </table>
+        <p class="muted"><code>ENVIRONMENT</code>, <code>APP_HOST</code>, <code>APP_PORT</code> i <code>POSTGRES_*</code> z <code>.env.example</code> nie są czytane przez kod.</p>
+
+        <h3 id="env-model-service">model-service</h3>
+        <p>Plik <code>src/model-service/app/config.py</code>, prefiks <code>MODEL_SERVICE_</code>; lokalnie także <code>.env</code> w <code>src/model-service</code>.</p>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>MODEL_SERVICE_DEVICE</code></td><td><code>cuda</code>, jeśli dostępne, inaczej <code>cpu</code></td><td>urządzenie inferencji</td></tr>
+            <tr><td><code>MODEL_SERVICE_HAND_MODEL_PATH</code>, <code>MODEL_SERVICE_POSE_MODEL_PATH</code></td><td><code>storage/mediapipe/*.task</code></td><td>modele MediaPipe</td></tr>
+            <tr><td><code>MODEL_SERVICE_ENCODER_CHECKPOINT_PATH</code></td><td><code>storage/encoder/best_encoder.pt</code></td><td>wagi encodera</td></tr>
+            <tr><td><code>MODEL_SERVICE_TRAIN_EMBEDDINGS_PATH</code></td><td><code>storage/embeddings/train_embeddings.npz</code></td><td>embeddingi do wyszukiwania FAISS</td></tr>
+            <tr><td><code>MODEL_SERVICE_LANDMARKER_POOL_SIZE</code></td><td><code>2</code></td><td>liczba par landmarkerów dłoni i pozy</td></tr>
+            <tr><td><code>MODEL_SERVICE_LANDMARKER_CHECKOUT_TIMEOUT_SECONDS</code></td><td><code>30</code></td><td>czas oczekiwania na wolny landmarker</td></tr>
+            <tr><td><code>MODEL_SERVICE_TARGET_LEN</code></td><td><code>60</code></td><td>długość sekwencji dla encodera</td></tr>
+            <tr><td><code>MODEL_SERVICE_MIN_GESTURE_FRAMES</code></td><td><code>8</code></td><td>minimalna liczba klatek z wykrytym gestem</td></tr>
+            <tr><td><code>MODEL_SERVICE_FAISS_SEARCH_K</code></td><td><code>10</code></td><td>liczba sąsiadów w FAISS</td></tr>
+            <tr><td><code>MODEL_SERVICE_MAX_UPLOAD_MB</code></td><td><code>200</code></td><td>limit rozmiaru nagrania</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="env-frontendy">Frontendy (zmienne budowania)</h3>
+        <p>Zmienne Vite są wkompilowane w kod podczas budowy, więc ich zmiana wymaga przebudowy obrazu.</p>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Aplikacja</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>VITE_API_BASE_URL</code></td><td>language-learning</td><td>domyślnie pusty: zapytania idą na <code>/api</code> przez proxy</td></tr>
+            <tr><td><code>VITE_MODEL_SERVICE_URL</code></td><td>language-learning</td><td>domyślnie <code>/model-service</code> przez proxy</td></tr>
+            <tr><td><code>VITE_GOOGLE_CLIENT_ID</code></td><td>language-learning</td><td>Client ID Google OAuth dla przycisku logowania</td></tr>
+          </tbody>
+        </table>
+        <p>Dockerfile language-learning-frontend przyjmuje je jako argumenty budowania; bez nich Vite czyta <code>src/language-learning-frontend/.env</code> (wzór: <code>.env.example</code>), który trafia do kontekstu budowy. Data-collection-frontend nie ma zmiennych: wszystkie zapytania idą względnie na <code>/api</code> (argument <code>API_BASE_URL</code> w jego Dockerfile nie jest używany przez kod).</p>
+
+        <h3 id="lokalnie">Uruchomienie lokalne poza Dockerem</h3>
+        <p>Infrastrukturę zostaw w Dockerze (<code>docker compose up -d postgres redis s3-dev</code>), a aplikację uruchom lokalnie. Serwery deweloperskie Vite (port 5173) mają proxy: data-collection <code>/api</code> → <code>localhost:5000</code>; language-learning <code>/api</code> → <code>localhost:8000</code> i <code>/model-service</code> (z WebSocketem) → <code>localhost:5001</code>.</p>
+        <pre><code># data-collection-backend (adresy usług na hoście)
+cd src/data-collection-backend
+export DB_HOST=localhost DB_PORT=5435 REDIS_URL=redis://localhost:6379/0 S3_URL=http://localhost:9000
+uv run uvicorn app.main:app --reload --port 5000
+uv run celery -A app.workers.celery_app worker --loglevel=info   # w drugim terminalu
+
+# model-service
+cd src/model-service
+uv sync &amp;&amp; uv run scripts/fetch_artifacts.py
+uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
+
+# language-learning-backend (DATABASE_URL domyślnie wskazuje localhost:5435)
+cd src/language-learning-backend
+uv venv &amp;&amp; uv pip install -r requirements.txt
+source .venv/bin/activate   # PowerShell: .\.venv\Scripts\activate
+uvicorn main:app --reload --port 8000
+
+# frontend (w PowerShellu: npm.cmd)
+cd src/data-collection-frontend   # albo src/language-learning-frontend
+npm install
+npm run dev</code></pre>
+        <p class="muted">Te same zmienne można zapisać w <code>src/data-collection-backend/.env</code> zamiast <code>export</code>. W PowerShellu: <code>$env:DB_HOST="localhost"</code>.</p>
       </section>
+
       <section id="migracje">
         <h2>Jednorazowe migracje środowiska<a class="anchor" href="#migracje" aria-label="Odnośnik do sekcji Jednorazowe migracje środowiska">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <h3 id="migracja-postgres">Wolumen Postgresa (<code>scripts/migrate-postgres-volume.sh</code>)</h3>
+        <p>Wcześniej <code>docker-compose.yml</code> montował wolumen <code>postgres-data</code> pod błędną ścieżką, więc Postgres zapisywał dane w wolumenie anonimowym, który znika razem z kontenerem. Skrypt przenosi je do nazwanego wolumenu <code>slep_postgres-data</code>.</p>
+        <div class="warn"><strong>Kiedy:</strong>raz na każdej maszynie, która miała bazę przed poprawką, po pullu i <em>zanim</em> odtworzysz kontener <code>postgres</code> z nową konfiguracją (czyli przed <code>docker compose up</code>/<code>make run-dev</code>). Kontener <code>postgres</code> musi jeszcze działać na starej konfiguracji. Jeśli już go odtworzyłeś, stary wolumen anonimowy nadal istnieje, ale skrypt go nie znajdzie.</div>
+        <pre><code>./scripts/migrate-postgres-volume.sh</code></pre>
+        <p>Skrypt:</p>
+        <ol>
+          <li>robi kopię <code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code> w katalogu głównym (plik ignorowany przez git);</li>
+          <li>zatrzymuje <code>postgres</code> i kopiuje pliki do <code>slep_postgres-data</code>; przerywa, jeśli docelowy wolumen nie jest pusty;</li>
+          <li>uruchamia <code>postgres</code> z nową konfiguracją, czeka na healthcheck i porównuje listę baz przed i po.</li>
+        </ol>
+        <p>Starego wolumenu nie usuwa; na końcu wypisuje komendę <code>docker volume rm …</code>. Gdy dane są już w <code>slep_postgres-data</code>, kończy bez zmian. Skrypt jest w bashu; na Windowsie uruchom go z Git Bash albo WSL.</p>
+        <p>Migracje schematu bazy (Alembic dla data-collection) opisuje <a href="database.html">baza danych</a>.</p>
       </section>
+
       <section id="problemy">
         <h2>Rozwiązywanie problemów<a class="anchor" href="#problemy" aria-label="Odnośnik do sekcji Rozwiązywanie problemów">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <h3 id="problem-certyfikat">Ostrzeżenie o certyfikacie</h3>
+        <p>Certyfikaty frontendów są self-signed, więc ostrzeżenie jest oczekiwane. Zaakceptuj wyjątek dla <code>https://localhost:3444</code> i <code>https://localhost:3443</code>. Wchodząc na port 3000 lub 3001, zostaniesz przekierowany na HTTPS.</p>
+
+        <h3 id="problem-9000">Port 9000 zajęty</h3>
+        <p>Działa już drugi wariant MinIO (<code>s3</code> lub <code>s3-dev</code>) albo inna usługa na 9000/9001. Sprawdź <code>docker compose ps</code> i zatrzymaj zbędny: <code>docker compose stop s3</code>.</p>
+
+        <h3 id="problem-gpu">Brak GPU, model-service liczy na CPU</h3>
+        <ul>
+          <li>Uruchomiono bez nakładki <code>docker-compose.gpu.yml</code> (lub bez <code>COMPOSE_FILE</code> w <code>.env</code>).</li>
+          <li>Na hoście brak <code>nvidia-container-toolkit</code>: start z nakładką kończy się błędem o sterowniku urządzenia <code>nvidia</code>.</li>
+          <li>Pole <code>device</code> w <code>/api/v1/health</code> pokazuje faktycznie użyte urządzenie.</li>
+        </ul>
+
+        <h3 id="problem-tmp">Pliki tymczasowe i uprawnienia</h3>
+        <ul>
+          <li>Kontenery data-collection działają jako użytkownik <code>nonroot</code> (uid 999). Worker pisze tylko do <code>/tmp-dir</code> w kontenerze; resztki po nieudanych zadaniach znikają po odtworzeniu kontenera.</li>
+          <li>Katalog <code>src/data-collection-backend/tmp</code> to dawny katalog roboczy workera na hoście; nie jest już używany i można go usunąć.</li>
+          <li><code>s3</code> zapisuje do <code>/mnt/data</code> na hoście, <code>s3-dev</code> do <code>./tmp/s3-data</code>. Gdy MinIO nie startuje, sprawdź, czy katalog istnieje i czy kontener może do niego pisać.</li>
+        </ul>
+        <p class="todo">Do ustalenia: z jakim uid działa obraz <code>cgr.dev/chainguard/minio</code> i czy <code>/mnt/data</code> wymaga ręcznego nadania uprawnień.</p>
+
+        <h3 id="problem-websocket">Strumień klatek model-service zamyka się od razu (kod 1008)</h3>
+        <p>Model-service sprawdza nagłówek <code>Origin</code> WebSocketu <code>/api/v1/frames/stream</code>. Przepuszcza originy z listy (<code>https://localhost:3443</code>, <code>https://127.0.0.1:3443</code> oraz serwery Vite na 5173 i 5174) albo taki, którego host z portem jest równy nagłówkowi <code>Host</code>. Nginx language-learning przekazuje oryginalny <code>Host</code> z portem, więc strona otwarta pod dowolnym adresem działa przez <code>/model-service/</code>. Połączenie wprost na <code>:5001</code> z innej strony zostanie odrzucone.</p>
+
+        <h3 id="problem-502">502 z nginx language-learning</h3>
+        <p>Nginx language-learning łączy się z API i model-service przez <code>host.docker.internal</code>, czyli przez porty 8000 i 5001 opublikowane na hoście. Muszą działać <code>language-learning-api</code> i <code>model-service</code>, a porty nie mogą być zajęte przez inne procesy.</p>
       </section>
     </div>
     <p class="page-footer">Źródło: <code>docs/site/install.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>

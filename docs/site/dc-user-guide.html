@@ -17,29 +17,327 @@
       <p class="lead">Jak nagrywać i importować wideo, oznaczać gesty i eksportować zbiory.</p>
     </header>
     <div class="panel">
+      <section id="start">
+        <h2>Otwieranie aplikacji<a class="anchor" href="#start" aria-label="Odnośnik do sekcji Otwieranie aplikacji">#</a></h2>
+        <p>Aplikacja nazywa się <strong>Data collector</strong> i działa w przeglądarce pod adresem <a data-app="data-collection" href="https://localhost:3444/">https://&lt;serwer&gt;:3444</a>. Interfejs jest po angielsku, dlatego nazwy przycisków i menu podajemy w tej instrukcji w oryginalnym brzmieniu.</p>
+        <ol class="steps">
+          <li>Wpisz adres aplikacji w przeglądarce (Chrome, Edge albo Firefox).</li>
+          <li>Przy pierwszej wizycie przeglądarka pokaże ostrzeżenie, że połączenie nie jest prywatne. Certyfikat serwera jest wystawiony lokalnie, a nie przez zaufany urząd; jest potrzebny, bo kamera działa tylko przez HTTPS.</li>
+          <li>Wybierz „Zaawansowane” (albo „Advanced”), a potem „Przejdź do strony” / „Zaakceptuj ryzyko i kontynuuj”. Przeglądarka zapamięta wybór.</li>
+          <li>Pojawi się ekran logowania (zobacz <a href="#logowanie">Logowanie i konta</a>).</li>
+        </ol>
+        <div class="note"><strong>Przełącznik aplikacji.</strong> Kafelek z literą „D” w lewym górnym rogu otwiera listę „SLEP apps”: <strong>Data collector</strong> (ta aplikacja), <strong>Sign language learning</strong> (aplikacja do nauki języka migowego, port 3443) i <strong>Documentation</strong> (ta dokumentacja, port 8088). Pod każdą nazwą widać jej adres. Listę zamyka Escape albo kliknięcie obok. Kafelek jest też na ekranie logowania.</div>
+      </section>
+
       <section id="logowanie">
         <h2>Logowanie i konta<a class="anchor" href="#logowanie" aria-label="Odnośnik do sekcji Logowanie i konta">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Ekran logowania ma dwie zakładki: <strong>Log in</strong> i <strong>Create account</strong>. Konto może założyć każdy.</p>
+        <h3>Zakładanie konta</h3>
+        <ol class="steps">
+          <li>Kliknij zakładkę „Create account”.</li>
+          <li>Wpisz adres e-mail w polu „Email”, hasło w polu „Password” i powtórz je w polu „Confirm password”. Hasło musi mieć co najmniej 5 znaków.</li>
+          <li>Kliknij „Create account”. Od razu jesteś zalogowany jako zwykły użytkownik (rola <code>user</code>).</li>
+        </ol>
+        <p>Jeśli konto z tym adresem już istnieje, na dole ekranu pojawi się komunikat o błędzie.</p>
+        <h3>Logowanie</h3>
+        <ol class="steps">
+          <li>Na zakładce „Log in” wpisz e-mail i hasło.</li>
+          <li>Kliknij „Log in”. Otworzy się strona, o którą prosiłeś, albo domyślnie „Video editor”.</li>
+        </ol>
+        <p>Pod formularzem widać domyślne konto administratora (<code>admin@admin.pl</code> / <code>admin</code>) i przycisk „Fill”, który wpisuje je do formularza.</p>
+        <p class="todo">Do ustalenia: czy na serwerze produkcyjnym domyślne hasło administratora jest zmieniane. Aplikacja nie ma ekranu zmiany hasła, a dane domyślnego konta są widoczne na ekranie logowania dla każdego.</p>
+        <h3>Wylogowanie i wygaśnięcie sesji</h3>
+        <ul>
+          <li>W prawym górnym rogu widać Twój e-mail (u administratora z dopiskiem „admin”) i przycisk <strong>Log out</strong>. Kliknięcie kończy sesję także po stronie serwera.</li>
+          <li>Sesja odnawia się sama podczas pracy. Kończy się dopiero po dłuższej przerwie (domyślnie po 7 dniach bez używania aplikacji). Wtedy pojawi się komunikat „Your session has expired, log in again” i ekran logowania. Po zalogowaniu wrócisz na tę samą stronę.</li>
+          <li>Rola jest odczytywana przy otwarciu aplikacji. Jeśli administrator nadał Ci uprawnienia, odśwież stronę, by je zobaczyć.</li>
+        </ul>
       </section>
+
+      <section id="role">
+        <h2>Role: użytkownik i administrator<a class="anchor" href="#role" aria-label="Odnośnik do sekcji Role: użytkownik i administrator">#</a></h2>
+        <p>Zwykły użytkownik może nagrywać i importować wideo, tworzyć i edytować zbiory, oznaczać klipy, usuwać wideo i klipy, przeliczać landmarki oraz tworzyć i pobierać eksporty. Tylko administrator może:</p>
+        <table>
+          <thead><tr><th>Czynność</th><th>Gdzie</th></tr></thead>
+          <tbody>
+            <tr><td>usunąć zbiór danych</td><td>„Dataset Manager”, ikona kosza w wierszu</td></tr>
+            <tr><td>dodać, zmienić nazwę i usunąć klasę gestu</td><td>„Gesture Class”</td></tr>
+            <tr><td>dodać, zmienić nazwę i usunąć typ gestu</td><td>„Gesture Types”</td></tr>
+            <tr><td>usunąć eksport</td><td>„Exports”, ikona kosza w wierszu</td></tr>
+            <tr><td>przeglądać konta i nadawać rolę administratora</td><td>„Users” (pozycja menu widoczna tylko dla administratora)</td></tr>
+          </tbody>
+        </table>
+        <div class="warn"><strong>Uwaga.</strong> Usuwanie wideo i klipów nie jest ograniczone do autora ani do administratora: każdy zalogowany użytkownik może usunąć dowolne wideo albo klip.</div>
+      </section>
+
+      <section id="menu">
+        <h2>Menu aplikacji<a class="anchor" href="#menu" aria-label="Odnośnik do sekcji Menu aplikacji">#</a></h2>
+        <p>Menu po lewej stronie prowadzi do wszystkich widoków. Na wąskim ekranie (poniżej 900&nbsp;px) przesuwa się nad treść.</p>
+        <table>
+          <thead><tr><th>Pozycja menu</th><th>Do czego służy</th></tr></thead>
+          <tbody>
+            <tr><td>Video editor</td><td>Strona startowa. Odtwarzanie wideo, zaznaczanie klipów z gestami, podgląd landmarków. Zobacz <a href="#oznaczanie">Oznaczanie gestów w edytorze</a>.</td></tr>
+            <tr><td>Dataset Manager</td><td>Lista zbiorów danych. Po kliknięciu zbioru: statystyki, lista wideo, import, nagrywanie i eksport. Zobacz <a href="#zbiory">Zbiory danych</a>.</td></tr>
+            <tr><td>Unassigned Videos</td><td>Wideo, które nie należą do żadnego zbioru, np. po usunięciu zbioru. Zobacz <a href="#nieprzypisane">Wideo bez zbioru</a>.</td></tr>
+            <tr><td>Gesture Class</td><td>Lista klas gestów (znaczeń, np. słów), którymi oznacza się klipy.</td></tr>
+            <tr><td>Gesture Types</td><td>Lista typów gestów, drugiej etykiety każdego klipu.</td></tr>
+            <tr><td>Exports</td><td>Lista eksportów zbiorów i ich pobieranie. Zobacz <a href="#eksport">Eksport zbioru</a>.</td></tr>
+            <tr><td>Users</td><td>Tylko administrator: konta i role. Zobacz <a href="#uzytkownicy">Użytkownicy</a>.</td></tr>
+          </tbody>
+        </table>
+        <p>Nagrywanie z kamery nie ma własnej pozycji w menu: otwiera się przyciskiem „Record Video” na stronie zbioru.</p>
+      </section>
+
       <section id="zbiory">
         <h2>Zbiory danych<a class="anchor" href="#zbiory" aria-label="Odnośnik do sekcji Zbiory danych">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Zbiór danych (dataset) grupuje wideo, np. z jednej sesji nagraniowej albo jednego źródła. Lista w „Dataset Manager” ma kolumny: ID, Name, Description, Size (miejsce zajmowane przez wideo i landmarki) i Created by.</p>
+        <h3>Tworzenie zbioru</h3>
+        <ol class="steps">
+          <li>Otwórz „Dataset Manager”.</li>
+          <li>Kliknij „Add Dataset” pod listą.</li>
+          <li>Wpisz „Name” i „Description”. Oba pola są wymagane.</li>
+          <li>Kliknij „Submit”. Zbiór pojawi się na liście.</li>
+        </ol>
+        <h3>Strona zbioru</h3>
+        <p>Kliknij wiersz zbioru, by otworzyć jego stronę. Na górze jest panel ze statystykami:</p>
+        <ul>
+          <li><strong>Nazwa i opis</strong>: obok każdego jest blady ołówek. Kliknij go, wpisz nowy tekst i naciśnij Enter (albo kliknij obok pola), by zapisać; Escape anuluje. W opisie Shift+Enter wstawia nową linię. Nazwa nie może być pusta.</li>
+          <li><strong>Size</strong>: łączny rozmiar wideo i landmarków. Znak „≥” oznacza, że część wideo nie jest jeszcze zmierzona (podpowiedź po najechaniu myszą podaje, ile); zmierzy je <a href="#landmarki">ponowne przeliczenie landmarków</a>.</li>
+          <li><strong>Videos</strong>, <strong>Clips</strong>: liczba wideo i oznaczonych klipów.</li>
+          <li><strong>Classes</strong>: liczba różnych klas gestów, które mają klipy w tym zbiorze.</li>
+          <li><strong>Videos without clips</strong>: wideo, w których nikt jeszcze nie zaznaczył żadnego gestu.</li>
+          <li><strong>Clips per class</strong>: liczba klipów każdej klasy z paskiem. Przycisk „Options” pokazuje wybór kolejności: „Fewest clips first” (domyślnie, od klas z najmniejszą liczbą klipów), „Most clips first” albo „Name”.</li>
+        </ul>
+        <div class="note"><strong>Wskazówka.</strong> Kolejność „Fewest clips first” pokazuje na górze klasy z najmniejszą liczbą przykładów; warto je nagrać w pierwszej kolejności. Klas, które w tym zbiorze nie mają jeszcze żadnego klipu, nie ma na tej liście; pełną listę klas zawiera strona „Gesture Class”.</div>
+        <p>Pod statystykami jest <a href="#wyszukiwanie">lista wideo zbioru</a>, a obok panel „Details”. Kliknij wideo, by zobaczyć jego podgląd, a potem „Open in Editor”, by oznaczać w nim gesty. Pod listą są przyciski:</p>
+        <table>
+          <thead><tr><th>Przycisk</th><th>Działanie</th></tr></thead>
+          <tbody>
+            <tr><td>Back to Datasets</td><td>powrót do listy zbiorów</td></tr>
+            <tr><td>Open Dataset in Editor</td><td>otwiera „Video editor” z listą wideo tego zbioru</td></tr>
+            <tr><td>Recompute All Landmarks / Recompute Landmarks (n)</td><td>ponowne obliczenie landmarków, zobacz <a href="#landmarki">Landmarki</a></td></tr>
+            <tr><td>Raw landmarks / Training format i Export Dataset</td><td>wybór formatu i start eksportu, zobacz <a href="#eksport">Eksport zbioru</a></td></tr>
+            <tr><td>Import Video</td><td>wgranie pliku MP4, zobacz <a href="#import">Import wideo</a></td></tr>
+            <tr><td>Record Video</td><td>nagrywanie z kamery, zobacz <a href="#nagrywanie">Nagrywanie z kamery</a></td></tr>
+          </tbody>
+        </table>
+        <p>Na samym dole strony jest tabela „Unfinished Imports” z importami, które jeszcze trwają albo się nie udały.</p>
+        <h3>Usuwanie wideo i zbioru</h3>
+        <ul>
+          <li>Ikona kosza w wierszu wideo usuwa je razem z klipami, landmarkami i plikiem. Tego nie da się cofnąć.</li>
+          <li>Administrator widzi ikonę kosza w wierszu zbioru w „Dataset Manager”. W oknie potwierdzenia jest pole „Also delete all videos in this dataset”. Bez zaznaczenia wideo zostają i trafiają do „Unassigned Videos”; z zaznaczeniem są usuwane razem z klipami. Gotowe eksporty zbioru zostają w obu przypadkach.</li>
+        </ul>
       </section>
+
       <section id="nagrywanie">
         <h2>Nagrywanie z kamery<a class="anchor" href="#nagrywanie" aria-label="Odnośnik do sekcji Nagrywanie z kamery">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Nagranie z kamery od razu dostaje klasę i typ gestu, więc trafia do zbioru jako gotowy, oznaczony klip.</p>
+        <ol class="steps">
+          <li>Otwórz stronę zbioru i kliknij „Record Video”.</li>
+          <li>Przeglądarka zapyta o dostęp do kamery. Zezwól na niego. Dźwięk nie jest nagrywany.</li>
+          <li>W panelu „Settings” wybierz „Gesture class” i „Gesture type”. Bez nich przycisk „Record” jest nieaktywny. Wybrane wartości widać też nad podglądem.</li>
+          <li>Ustaw „Countdown (s)” (odliczanie przed startem, 0–10 s, domyślnie 3) i „Duration (s)” (długość nagrania, 1–30 s, domyślnie 3). Ustawienia zapamiętuje przeglądarka.</li>
+          <li>Kliknij „Record”. Na podglądzie pojawi się odliczanie, potem znacznik „REC” z czasem i czerwonym paskiem postępu. Nagrywanie kończy się samo po ustawionym czasie.</li>
+          <li>Obejrzyj nagranie w podglądzie. Przeciągnij uchwyty początku (zielony) i końca (niebieski) na osi czasu, by przyciąć klip do samego gestu, albo użyj „Set Start” i „Set End” w miejscu znacznika odtwarzania. Klip musi mieć co najmniej 0,2&nbsp;s. Opcja „Loop clip” odtwarza w pętli tylko zaznaczony fragment.</li>
+          <li>Kliknij „Accept” (albo Enter), by zapisać, lub „Reject”, by odrzucić nagranie i wrócić do kamery.</li>
+        </ol>
+        <p>Po „Accept” wysyłane jest całe nagranie razem z wybraną klasą, typem i zaznaczonym fragmentem. Wideo dostaje nazwę z klasy i daty (np. <code>dom_2026-12-15_10-30-00</code>, czas w strefie UTC) i opis „Browser recording”. Komunikat „Saved … It will appear in the dataset after processing.” oznacza, że serwer przetwarza nagranie w tle: liczy landmarki i tworzy klip. Postęp widać w tabeli „Unfinished Imports” na stronie zbioru. Kamera zostaje włączona, więc od razu można nagrać kolejne powtórzenie.</p>
+        <p>Przyciski „Back to Dataset” i „All Datasets” wracają do strony zbioru albo listy zbiorów.</p>
+        <div class="note"><strong>Wskazówki.</strong> Zadbaj o dobre oświetlenie: w słabym świetle wiele kamer obniża liczbę klatek na sekundę, a wtedy ruch jest mniej płynny. Podgląd na żywo jest odbity jak w lustrze; nagranie w kroku przeglądu i zapisane wideo nie są odbite.</div>
+        <table>
+          <thead><tr><th>Komunikat na podglądzie</th><th>Co zrobić</th></tr></thead>
+          <tbody>
+            <tr><td>Camera access was denied…</td><td>Zezwól na kamerę w ustawieniach strony w przeglądarce (ikona kłódki przy adresie) i kliknij „Retry”.</td></tr>
+            <tr><td>No camera was found on this device.</td><td>Podłącz kamerę i kliknij „Retry”.</td></tr>
+            <tr><td>The camera is used by another application.</td><td>Zamknij inny program używający kamery (np. komunikator) i kliknij „Retry”.</td></tr>
+            <tr><td>Recording needs HTTPS (or localhost)…</td><td>Otwórz aplikację przez adres zaczynający się od <code>https://</code>.</td></tr>
+          </tbody>
+        </table>
       </section>
+
       <section id="import">
         <h2>Import wideo<a class="anchor" href="#import" aria-label="Odnośnik do sekcji Import wideo">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Import wgrywa gotowy plik wideo do zbioru. Aplikacja przyjmuje tylko pliki <strong>MP4</strong>. Zaimportowane wideo nie ma jeszcze klipów: gesty zaznacza się później w edytorze.</p>
+        <ol class="steps">
+          <li>Otwórz stronę zbioru i kliknij „Import Video”.</li>
+          <li>Przeciągnij plik MP4 na pole „Drop video here” albo kliknij je i wybierz plik. Inny format zostanie odrzucony komunikatem „Only MP4 videos can be imported”.</li>
+          <li>Pola „Title” i „Description” wypełnią się nazwą pliku. Popraw je w razie potrzeby; oba są wymagane.</li>
+          <li>Kliknij „Start Import” i poczekaj, aż okno się zamknie (plik jest wtedy wysłany na serwer).</li>
+          <li>Import pojawi się w tabeli „Unfinished Imports” na dole strony zbioru. Tabela odświeża się sama co kilka sekund.</li>
+        </ol>
+        <table>
+          <thead><tr><th>Status</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td>In queue</td><td>czeka na przetworzenie; także po nieudanej próbie, przed ponowieniem (w kolumnie „Message” widać wtedy „Attempt … failed, retrying”)</td></tr>
+            <tr><td>Processing</td><td>serwer zapisuje wideo i liczy landmarki</td></tr>
+            <tr><td>Done</td><td>gotowe: import znika z tabeli, a wideo pojawia się na liście zbioru</td></tr>
+            <tr><td>Error</td><td>import się nie udał; przyczynę podaje kolumna „Message” (pełny tekst po najechaniu myszą)</td></tr>
+          </tbody>
+        </table>
+        <p>Serwer ponawia nieudany import do 3 razy. Nie ponawia błędów, których ponowienie nie naprawi, np. gdy wideo nie ma żadnej klatki albo zbiór został w międzyczasie usunięty.</p>
+        <p class="todo">Do ustalenia: jak usunąć z tabeli „Unfinished Imports” import ze statusem Error. Interfejs nie ma do tego przycisku, więc nieudane importy zostają na liście.</p>
       </section>
+
+      <section id="nieprzypisane">
+        <h2>Wideo bez zbioru<a class="anchor" href="#nieprzypisane" aria-label="Odnośnik do sekcji Wideo bez zbioru">#</a></h2>
+        <p>Strona „Unassigned Videos” pokazuje wideo, które nie należą do żadnego zbioru, np. zostały po usunięciu zbioru. Można je przenieść do zbioru albo usunąć.</p>
+        <ol class="steps">
+          <li>Otwórz „Unassigned Videos”.</li>
+          <li>Kliknij wiersze wideo, które chcesz przenieść (kliknięcie zaznacza i odznacza pole wyboru). Pole w nagłówku zaznacza wszystkie widoczne wideo.</li>
+          <li>Kliknij „Add selected to dataset (n)”.</li>
+          <li>W oknie wybierz zbiór z listy „Dataset” i kliknij „add”.</li>
+          <li>Komunikat „Added … to …” ma przycisk „Open dataset”, który otwiera stronę tego zbioru.</li>
+        </ol>
+        <p>„Delete selected (n)” usuwa zaznaczone wideo razem z klipami i plikami; „Clear selection” czyści zaznaczenie. Na liście działają te same <a href="#wyszukiwanie">filtry</a> co na stronie zbioru.</p>
+        <p class="muted">Ta lista pokazuje najwyżej 50 pierwszych wideo i nie ma przełączania stron. Gdy wideo jest więcej, zawęź listę filtrami albo przenieś część i wróć po resztę.</p>
+      </section>
+
+      <section id="wyszukiwanie">
+        <h2>Lista wideo i filtry<a class="anchor" href="#wyszukiwanie" aria-label="Odnośnik do sekcji Lista wideo i filtry">#</a></h2>
+        <p>Ta sama lista wideo jest na stronie zbioru, w „Video editor” i w „Unassigned Videos”. Nad nią są filtry; lista odświeża się chwilę po wpisaniu tekstu i wraca na pierwszą stronę. Wszystkie wpisane filtry muszą być spełnione jednocześnie.</p>
+        <table>
+          <thead><tr><th>Filtr</th><th>Pokazuje wideo</th></tr></thead>
+          <tbody>
+            <tr><td>Name</td><td>których nazwa zawiera wpisany tekst</td></tr>
+            <tr><td>Class</td><td>mające choć jeden klip klasy, której nazwa zawiera wpisany tekst</td></tr>
+            <tr><td>Added by</td><td>dodane przez osobę, której e-mail zawiera wpisany tekst</td></tr>
+            <tr><td>Only unlabeled</td><td>bez żadnego klipu (pole „Class” jest wtedy wyłączone)</td></tr>
+          </tbody>
+        </table>
+        <table>
+          <thead><tr><th>Kolumna</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td>ID</td><td>numer wideo</td></tr>
+            <tr><td>Name</td><td>nazwa (pełna po najechaniu myszą)</td></tr>
+            <tr><td>Size</td><td>rozmiar wideo razem z landmarkami; podpowiedź rozbija go na części. „—” oznacza, że wideo nie jest jeszcze zmierzone</td></tr>
+            <tr><td>Clips</td><td>liczba klipów; „—” oznacza wideo jeszcze nieoznaczone</td></tr>
+            <tr><td>Landmarks</td><td>stan przeliczania landmarków: „Queued”, „Recomputing” albo „Failed” (przyczyna po najechaniu myszą); puste, gdy landmarki są aktualne</td></tr>
+            <tr><td>Added by</td><td>e-mail osoby, która dodała wideo; „Unknown”, gdy konta już nie ma</td></tr>
+          </tbody>
+        </table>
+        <p>Na stronie zbioru i w edytorze lista jest podzielona na strony. Pod nią wybierzesz liczbę wierszy na stronę (12, 24, 48 albo 96; przeglądarka ją zapamięta), a przyciski «&nbsp;‹&nbsp;›&nbsp;» przechodzą na pierwszą, poprzednią, następną i ostatnią stronę. Napis „1–12 of 40” podaje, które wideo widać i ile jest wszystkich.</p>
+      </section>
+
       <section id="oznaczanie">
         <h2>Oznaczanie gestów w edytorze<a class="anchor" href="#oznaczanie" aria-label="Odnośnik do sekcji Oznaczanie gestów w edytorze">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Klip to fragment wideo od klatki początkowej do końcowej z dwiema etykietami: klasą gestu i typem gestu. Z klipów powstają eksporty do trenowania modelu.</p>
+        <h3>Otwieranie wideo</h3>
+        <ol class="steps">
+          <li>Otwórz „Video editor”. Pod pustym odtwarzaczem jest lista zbiorów.</li>
+          <li>Kliknij zbiór. Pod odtwarzaczem pojawi się lista jego wideo, a pierwsze z nich otworzy się w edytorze.</li>
+          <li>Kliknij inne wideo, by je otworzyć. Klawisze W i S przechodzą do poprzedniego i następnego wideo, także na sąsiednią stronę listy.</li>
+          <li>„Change Dataset” pod listą wraca do wyboru zbioru.</li>
+        </ol>
+        <p>Wideo otworzysz też ze strony zbioru: „Open in Editor” w panelu „Details” albo „Open Dataset in Editor”.</p>
+        <h3>Odtwarzanie</h3>
+        <ul>
+          <li>Przycisk odtwarzania (albo Spacja) uruchamia i zatrzymuje wideo; przyciski obok (albo A i D) cofają i przesuwają o jedną klatkę.</li>
+          <li>Kliknięcie osi czasu przenosi pomarańczowy znacznik odtwarzania w to miejsce. Suwak „Zoom” pod osią ją rozciąga.</li>
+          <li>Po prawej stronie paska widać bieżący czas w formacie godziny:minuty:sekundy:klatka, liczbę klatek na sekundę wideo („fps step”) oraz ustawione „Start” i „End”.</li>
+        </ul>
+        <h3>Tworzenie klipu</h3>
+        <ol class="steps">
+          <li>Ustaw wideo na pierwszej klatce gestu i kliknij „Set Start” (albo Q). Na osi pojawi się zielony znacznik START.</li>
+          <li>Ustaw wideo na ostatniej klatce gestu i kliknij „Set End” (albo E). Pojawi się niebieski znacznik END, a zaznaczony fragment podświetli się na żółto. Klatka końcowa też należy do klipu.</li>
+          <li>Wybierz „Gesture Class” i „Gesture Type”. Edytor zapamiętuje ostatni wybór, więc przy serii takich samych gestów wystarczy zrobić to raz.</li>
+          <li>Kliknij „Save” (albo Enter). Pojawi się komunikat „Clip saved”, a klip trafi do tabeli „Clips” obok odtwarzacza.</li>
+        </ol>
+        <p>Jeśli czegoś brakuje, edytor napisze, co ustawić: „Set clip start point”, „Set clip end point”, „Clip end point cannot be before start point”, „Select gesture class” albo „Select gesture type”. Znaczniki START i END kasują się przy przejściu do innego wideo.</p>
+        <h3>Tabela klipów</h3>
+        <p>Tabela „Clips” pokazuje klipy otwartego wideo w kolejności na osi czasu: klatkę początkową i końcową (z czasem w sekundach), klasę, typ i autora („owner”).</p>
+        <ul>
+          <li>Kliknięcie wiersza zaznacza klip, przenosi odtwarzanie na jego pierwszą klatkę i rysuje go pod osią czasu z numerem i klasą. Ponowne kliknięcie ukrywa go z osi. Można zaznaczyć kilka klipów naraz.</li>
+          <li>Ikona ołówka otwiera okno „Edit Clip”: można tam zmienić numer klatki „Start” i „End”, klasę i typ, a potem kliknąć „Save Changes”.</li>
+          <li>Ikona kosza usuwa klip po potwierdzeniu.</li>
+        </ul>
+        <div class="note"><strong>Skróty nie działają?</strong> Edytor ignoruje skróty klawiszowe, gdy kursor jest w polu albo na przycisku (np. po kliknięciu „Set Start” myszą). Kliknij wtedy w puste miejsce strony albo w obraz wideo i spróbuj ponownie.</div>
       </section>
+
+      <section id="landmarki">
+        <h2>Landmarki<a class="anchor" href="#landmarki" aria-label="Odnośnik do sekcji Landmarki">#</a></h2>
+        <p>Landmarki to punkty sylwetki i dłoni, które serwer wykrywa w każdej klatce wideo podczas importu. To one, a nie samo wideo, trafiają do eksportu.</p>
+        <h3>Podgląd w edytorze</h3>
+        <p>W pasku pod odtwarzaczem są przyciski warstw <strong>Pose</strong> (sylwetka) i <strong>Hands</strong> (dłonie, każda dłoń w innym kolorze). Włączona warstwa jest rysowana na obrazie wideo; przeglądarka zapamięta wybór. Napis obok podaje stan landmarków:</p>
+        <table>
+          <thead><tr><th>Napis</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td>Loading landmarks</td><td>landmarki się wczytują</td></tr>
+            <tr><td>Landmarks</td><td>gotowe; warstwy można włączać</td></tr>
+            <tr><td>No landmarks</td><td>to wideo nie ma landmarków</td></tr>
+            <tr><td>Landmarks unavailable</td><td>nie udało się ich wczytać</td></tr>
+            <tr><td>Recomputing landmarks</td><td>trwa ponowne przeliczanie</td></tr>
+          </tbody>
+        </table>
+        <p>Jeśli punkty nie pokrywają się z dłońmi albo sylwetką, przelicz landmarki tego wideo.</p>
+        <h3>Ponowne przeliczenie</h3>
+        <ol class="steps">
+          <li>Otwórz stronę zbioru.</li>
+          <li>Zaznacz pola wyboru przy wybranych wideo albo nie zaznaczaj nic, by przeliczyć cały zbiór.</li>
+          <li>Kliknij „Recompute Landmarks (n)” albo „Recompute All Landmarks”.</li>
+          <li>Kolumna „Landmarks” pokaże „Queued”, potem „Recomputing”. Gdy napis zniknie, landmarki są aktualne. „Failed” oznacza błąd (przyczyna po najechaniu myszą).</li>
+        </ol>
+        <p>Klipy zostają w tym samym miejscu na osi czasu. Przeliczenie mierzy też rozmiar wideo, więc uzupełnia puste wartości w kolumnie „Size”.</p>
+      </section>
+
+      <section id="klasy">
+        <h2>Klasy i typy gestów<a class="anchor" href="#klasy" aria-label="Odnośnik do sekcji Klasy i typy gestów">#</a></h2>
+        <p>Każdy klip ma dwie etykiety wybierane z list: <strong>klasę gestu</strong> (co gest znaczy) i <strong>typ gestu</strong>. Listami zarządzają strony „Gesture Class” i „Gesture Types”. Wszyscy mogą je przeglądać, a zmieniać może tylko administrator.</p>
+        <p class="todo">Do ustalenia: co oznacza typ gestu i jakie typy są przewidziane. Kod traktuje go tylko jako drugą etykietę z listy.</p>
+        <ol class="steps">
+          <li>Administrator otwiera „Gesture Class” (albo „Gesture Types”) i klika „Add Gesture Class” (albo „Add Gesture Type”).</li>
+          <li>Wpisuje „Name” i klika „Submit”.</li>
+          <li>Ikona ołówka w wierszu zmienia nazwę („Save Changes”). Nowa nazwa pojawi się we wszystkich istniejących klipach.</li>
+        </ol>
+        <div class="warn"><strong>Uwaga.</strong> Usunięcie klasy albo typu usuwa też wszystkie klipy z tą etykietą, we wszystkich wideo. Tego nie da się cofnąć. Zamiast usuwać, lepiej zmienić nazwę.</div>
+      </section>
+
       <section id="eksport">
         <h2>Eksport zbioru<a class="anchor" href="#eksport" aria-label="Odnośnik do sekcji Eksport zbioru">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Eksport zbiera landmarki wszystkich klipów zbioru w jeden plik ZIP do trenowania modelu. W archiwum jest folder dla każdej klasy gestu, a w nim jeden plik <code>.npy</code> na klip (nazwa: numer wideo i numer klipu). Wideo bez klipów są pomijane.</p>
+        <table>
+          <thead><tr><th>Format</th><th>Do czego</th></tr></thead>
+          <tbody>
+            <tr><td>Raw landmarks</td><td>landmarki tak, jak są zapisane (225 liczb na klatkę); do własnej analizy</td></tr>
+            <tr><td>Training format</td><td>cechy gotowe do treningu (144 liczby na klatkę) w folderze <code>Features/&lt;klasa&gt;/</code>, w układzie, którego oczekuje kod treningowy projektu</td></tr>
+          </tbody>
+        </table>
+        <ol class="steps">
+          <li>Otwórz stronę zbioru.</li>
+          <li>Wybierz format z listy obok przycisku „Export Dataset”.</li>
+          <li>Kliknij „Export Dataset”. Komunikat „Export started” ma przycisk „View exports”, który otwiera stronę „Exports”.</li>
+          <li>Na stronie „Exports” poczekaj, aż status zmieni się z „In queue” i „Processing” na „Done”. Tabela odświeża się sama.</li>
+          <li>Kliknij ikonę pobierania w wierszu, by pobrać ZIP. Przy innych statusach ikona jest nieaktywna.</li>
+        </ol>
+        <p>Tabela „Exports” ma kolumny: ID, Dataset, Status, Format, Size, Exported by, Created i Updated. Status „Error” oznacza, że eksport się nie udał, np. gdy zbiór nie ma żadnego klipu. Administrator może usunąć eksport ikoną kosza (z wyjątkiem trwającego); usuwany jest też plik ZIP.</p>
+        <p class="todo">Do ustalenia: gdzie anotator ma sprawdzić przyczynę eksportu ze statusem „Error”. Tabela „Exports” nie pokazuje komunikatu błędu.</p>
+        <p class="muted">Szczegóły techniczne eksportu opisuje strona <a href="data-collection.html#eksport">Data collection</a>.</p>
+      </section>
+
+      <section id="uzytkownicy">
+        <h2>Użytkownicy<a class="anchor" href="#uzytkownicy" aria-label="Odnośnik do sekcji Użytkownicy">#</a></h2>
+        <p>Strona „Users” jest widoczna tylko dla administratora. Pokazuje wszystkie konta z kolumnami ID, Email, Role i Created.</p>
+        <ol class="steps">
+          <li>Otwórz „Users”.</li>
+          <li>W kolumnie „Role” wybierz <code>admin</code> albo <code>user</code> przy danym koncie. Zmiana zapisuje się od razu.</li>
+          <li>Poproś tę osobę, by odświeżyła stronę aplikacji.</li>
+        </ol>
+        <p>Nie można odebrać roli administratora samemu sobie; pole przy własnym koncie jest nieaktywne. Strona nie pozwala usuwać kont ani zmieniać haseł.</p>
+      </section>
+
+      <section id="skroty">
+        <h2>Skróty klawiszowe<a class="anchor" href="#skroty" aria-label="Odnośnik do sekcji Skróty klawiszowe">#</a></h2>
+        <table>
+          <thead><tr><th>Klawisz</th><th>Video editor</th><th>Przegląd nagrania</th></tr></thead>
+          <tbody>
+            <tr><td>Spacja</td><td>odtwarzanie / pauza</td><td>odtwarzanie / pauza</td></tr>
+            <tr><td>A / D</td><td>poprzednia / następna klatka</td><td>poprzednia / następna klatka</td></tr>
+            <tr><td>← / →</td><td>—</td><td>poprzednia / następna klatka</td></tr>
+            <tr><td>Q / E</td><td>ustaw początek / koniec klipu</td><td>ustaw początek / koniec klipu</td></tr>
+            <tr><td>Enter</td><td>zapisz klip („Save”)</td><td>zapisz nagranie („Accept”)</td></tr>
+            <tr><td>W / S</td><td>poprzednie / następne wideo na liście</td><td>—</td></tr>
+          </tbody>
+        </table>
+        <p>W polach edytowanych ołówkiem (nazwa i opis zbioru) Enter zapisuje, Escape anuluje, a Shift+Enter w opisie wstawia nową linię.</p>
       </section>
     </div>
     <p class="page-footer">Źródło: <code>docs/site/dc-user-guide.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>

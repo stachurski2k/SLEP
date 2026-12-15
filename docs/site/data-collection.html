@@ -17,37 +17,350 @@
       <p class="lead">Aplikacja do zbierania danych: API, worker Celery, MinIO i frontend.</p>
     </header>
     <div class="panel">
+      <section id="przeglad">
+        <h2>Co robi i z czego się składa<a class="anchor" href="#przeglad" aria-label="Odnośnik do sekcji Co robi i z czego się składa">#</a></h2>
+        <p>Data-collection zbiera nagrania języka migowego i opisuje je do treningu modelu. Użytkownik nagrywa gest w przeglądarce albo importuje plik wideo. Worker liczy dla każdej klatki punkty dłoni i sylwetki (MediaPipe) i zapisuje je jako plik <code>.npy</code>. W edytorze użytkownik zaznacza klipy, czyli zakresy klatek z klasą i typem gestu. Gotowy zbiór eksportuje się do zipa z plikami <code>.npy</code> pogrupowanymi według klas. Obsługę z punktu widzenia anotatora opisuje <a href="dc-user-guide.html">przewodnik użytkownika</a>, a tabele bazy strona <a href="database.html#tabele-dc">Baza danych</a>. Diagram połączeń jest w <a href="architecture/data-collection.html">architekturze data-collection</a>.</p>
+        <table>
+          <thead><tr><th>Usługa (Compose)</th><th>Port na hoście</th><th>Rola</th></tr></thead>
+          <tbody>
+            <tr><td><code>data-collection-frontend</code></td><td>3444 (HTTPS), 3000 (przekierowanie na HTTPS)</td><td>nginx z buildem Reacta. Przekazuje <code>/api/</code> do API i <code>/slep-bucket/</code> do MinIO. Certyfikat self-signed powstaje w Dockerfile, bo kamera wymaga HTTPS.</td></tr>
+            <tr><td><code>data-collection-api</code></td><td>5000</td><td>FastAPI. Przy starcie aplikuje migracje Alembica, zapisuje zlecenia w Postgresie i publikuje zadania w Redisie. Dokumentacja OpenAPI: <code>/docs</code> i <code>/redoc</code>.</td></tr>
+            <tr><td><code>data-collection-worker</code></td><td>brak</td><td>Worker Celery. Pobiera zadania z Redisa, liczy dane o ruchu, robi eksporty i zapisuje wyniki w MinIO i Postgresie. Nie migruje bazy.</td></tr>
+            <tr><td><code>data-collection-flower</code></td><td>5555</td><td>Podgląd zadań Celery (Flower), opcjonalny.</td></tr>
+            <tr><td><code>redis</code></td><td>6379</td><td>Broker i backend wyników Celery.</td></tr>
+            <tr><td><code>postgres</code></td><td>5435</td><td>Baza <code>slep</code>, wspólna z language-learning.</td></tr>
+            <tr><td><code>s3-dev</code> albo <code>s3</code></td><td>9000 (API S3), 9001 (konsola)</td><td>MinIO z kubełkiem <code>slep-bucket</code>. Obie usługi mają nazwę hosta <code>s3</code> i te same porty, więc uruchamia się jedną z nich: <code>s3-dev</code> trzyma dane w <code>./tmp/s3-data</code>, a <code>s3</code> w <code>/mnt/data</code>.</td></tr>
+          </tbody>
+        </table>
+      </section>
       <section id="uruchomienie">
         <h2>Uruchomienie i rozwój<a class="anchor" href="#uruchomienie" aria-label="Odnośnik do sekcji Uruchomienie i rozwój">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Instalację, zmienne środowiska i problemy z uruchomieniem opisuje strona <a href="install.html">Instalacja</a> (zmienne: <a href="install.html#konfiguracja">Konfiguracja</a>). Poniżej skrót dla programisty.</p>
+        <h3>W Dockerze</h3>
+        <pre><code>docker compose up -d s3-dev postgres redis data-collection-api data-collection-worker data-collection-flower data-collection-frontend</code></pre>
+        <p>Aplikacja: <a data-app="data-collection">https://localhost:3444</a> (przeglądarka ostrzeże o certyfikacie self-signed). Kod backendu jest kopiowany do obrazu, więc po zmianie trzeba przebudować kontener API i workera:</p>
+        <pre><code>docker compose up -d --build --force-recreate data-collection-api data-collection-worker</code></pre>
+        <h3>Lokalnie</h3>
+        <p>Backend (z katalogu <code>src/data-collection-backend</code>). Domyślne adresy w <code>app/core/config.py</code> wskazują nazwy usług z Compose, więc lokalnie trzeba je nadpisać, np. w pliku <code>.env</code>:</p>
+        <pre><code>DB_HOST=localhost
+DB_PORT=5435
+REDIS_URL=redis://localhost:6379/0
+S3_URL=http://localhost:9000</code></pre>
+        <pre><code>uv sync
+uv run uvicorn app.main:app --port 5000 --reload
+uv run celery -A app.workers.celery_app worker --loglevel=info</code></pre>
+        <p class="warn"><strong>Modele MediaPipe</strong>Worker szuka modeli pod stałą ścieżką <code>/app/models/hand_landmarker.task</code> i <code>/app/models/pose_landmarker_full.task</code>. Obraz Dockera pobiera je w trakcie budowania; przy workerze uruchomionym poza Dockerem pliki trzeba umieścić tam samodzielnie (adresy pobrania są w <code>src/data-collection-backend/Dockerfile</code>).</p>
+        <p>Frontend (z katalogu <code>src/data-collection-frontend</code>, na PowerShellu <code>npm.cmd</code>):</p>
+        <pre><code>npm install
+npm run dev</code></pre>
+        <p>Serwer Vite przekazuje <code>/api</code> na <code>http://localhost:5000</code> (<code>vite.config.ts</code>), więc frontend woła API zawsze względnie. Nagrywanie kamerą działa na <code>localhost</code>, bo to bezpieczny kontekst. CORS API dopuszcza <code>http://localhost:5173</code>, <code>:5174</code> i ich odpowiedniki na <code>127.0.0.1</code>.</p>
+        <p>Pliki tymczasowe workera (wideo, <code>.npy</code>, zipy) trafiają do <code>TMP_DIR</code>: w obrazie <code>/tmp-dir</code> wewnątrz kontenera, poza Dockerem systemowy katalog tymczasowy.</p>
       </section>
       <section id="backend">
-        <h2>Backend (FastAPI)<a class="anchor" href="#backend" aria-label="Odnośnik do sekcji Backend (FastAPI)">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <h2>Struktura backendu<a class="anchor" href="#backend" aria-label="Odnośnik do sekcji Struktura backendu">#</a></h2>
+        <p>Kod w <code>src/data-collection-backend/app</code>:</p>
+        <table>
+          <thead><tr><th>Katalog / plik</th><th>Zawartość</th></tr></thead>
+          <tbody>
+            <tr><td><code>main.py</code></td><td>Aplikacja FastAPI: migracje przy starcie, CORS, podpięcie routerów pod <code>/api/v1</code>, globalne obsługi błędów (kolejka niedostępna → 503, naruszenie ograniczenia bazy → 409).</td></tr>
+            <tr><td><code>api/v1/&lt;obszar&gt;/router.py</code></td><td>Cienkie routery: <code>auth</code>, <code>users</code>, <code>datasets</code>, <code>videos</code>, <code>import_video_jobs</code>, <code>export_dataset_jobs</code>, <code>exported_datasets</code>, <code>gesture_classes</code>, <code>gesture_types</code>, <code>s3</code>. Obok schematy żądań (<code>schemas.py</code>).</td></tr>
+            <tr><td><code>services/</code></td><td>Logika i integracje: <code>video.py</code> (import, usuwanie, przeliczanie), <code>dataset.py</code>, <code>export_dataset.py</code>, <code>landmark_extraction.py</code> (MediaPipe), <code>s3.py</code> (boto3), <code>auth.py</code> (hasła, tokeny), <code>task_queue.py</code> (publikacja zadań po commicie).</td></tr>
+            <tr><td><code>crud/</code>, <code>models/</code>, <code>schemas/</code></td><td>Zapytania SQLAlchemy async, modele ORM, schematy odpowiedzi Pydantic.</td></tr>
+            <tr><td><code>workers/</code></td><td><code>celery_app.py</code> (konfiguracja Celery) i <code>tasks.py</code> (zadania).</td></tr>
+            <tr><td><code>db/</code></td><td>Silnik i sesje (<code>asyncpg</code>), <code>migrations.py</code> (Alembic przy starcie API).</td></tr>
+            <tr><td><code>dependencies.py</code></td><td>Zależności FastAPI: sesja bazy (commit po udanym żądaniu, rollback po błędzie), klient S3, bieżący użytkownik, wymóg administratora.</td></tr>
+            <tr><td><code>core/config.py</code></td><td>Ustawienia z <code>BaseSettings</code> (zmienne środowiska albo <code>.env</code>).</td></tr>
+          </tbody>
+        </table>
+        <p>API przy każdym starcie aplikuje brakujące migracje; nieudana migracja zatrzymuje start. Alembic łączy się synchronicznie (<code>psycopg2</code>). Baza jest wspólna z language-learning, więc <code>alembic revision --autogenerate</code> proponuje usunięcie tabel LL; takie operacje trzeba usunąć z wygenerowanej migracji. Szczegóły tabel i migracji: <a href="database.html">Baza danych</a>.</p>
+      </section>
+      <section id="logowanie">
+        <h2>Logowanie i role<a class="anchor" href="#logowanie" aria-label="Odnośnik do sekcji Logowanie i role">#</a></h2>
+        <ul>
+          <li>Konta są w tabeli <code>dc_users</code> (e-mail, hash bcrypt, rola <code>user</code> albo <code>admin</code>). Rejestracja jest otwarta i daje rolę <code>user</code>. E-mail jest przycinany i zamieniany na małe litery; hasło ma co najmniej 5 znaków i najwyżej 72 bajty (limit bcrypt).</li>
+          <li>Logowanie i rejestracja zwracają parę tokenów i dane użytkownika. <strong>Access token</strong> to JWT HS256 podpisany <code>JWT_SECRET</code>, z identyfikatorem użytkownika i ważnością 60 minut (<code>ACCESS_TOKEN_MINUTES</code>). Rola nie jest w tokenie: API czyta ją z bazy przy każdym żądaniu, więc zmiana roli działa od razu.</li>
+          <li><strong>Refresh token</strong> to losowy ciąg ważny 7 dni (<code>REFRESH_TOKEN_DAYS</code>). Baza trzyma tylko jego skrót SHA-256 w <code>dc_refresh_tokens</code>. <code>POST /auth/refresh</code> unieważnia użyty token i wydaje nową parę (rotacja); <code>POST /auth/logout</code> unieważnia token.</li>
+          <li>Wszystkie routery poza <code>/auth</code> wymagają nagłówka <code>Authorization: Bearer &lt;access token&gt;</code> (bez niego 401). Router dopisany w pętli w <code>main.py</code> jest chroniony automatycznie. Akcje tylko dla administratora (403 dla zwykłego użytkownika) są oznaczone w tabelach endpointów.</li>
+          <li>Administrator nie może odebrać roli sobie (409), więc zawsze zostaje co najmniej jeden.</li>
+        </ul>
+        <p class="warn"><strong>Domyślne konto i sekret</strong>Migracja <code>e514db105536</code> tworzy administratora <code>admin@admin.pl</code> z hasłem <code>admin</code> i przypisuje mu autorstwo rekordów istniejących przed wprowadzeniem kont. <code>JWT_SECRET</code> ma w kodzie wartość tylko do developmentu. Poza środowiskiem lokalnym trzeba ustawić własny sekret i zmienić hasło administratora.</p>
+        <p class="todo">Do ustalenia: jak zmienić hasło administratora albo innego konta. API nie ma endpointu zmiany hasła ani usuwania konta; obecnie zostaje tylko ręczna zmiana hasha w bazie.</p>
+        <p>Frontend trzyma tokeny w <code>localStorage</code> pod kluczem <code>slep-dc-session</code> (<code>src/auth.ts</code>). Każde wywołanie API idzie przez <code>authFetch</code>: po odpowiedzi 401 odświeża tokeny raz (równoległe żądania czekają na to samo odświeżenie) i powtarza żądanie. Gdy odświeżenie zwróci 401, sesja jest czyszczona, a aplikacja pokazuje stronę logowania. Przy starcie <code>AuthProvider</code> pobiera <code>/auth/me</code>, bo rola mogła się zmienić.</p>
       </section>
       <section id="api">
         <h2>Endpointy API<a class="anchor" href="#api" aria-label="Odnośnik do sekcji Endpointy API">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Wszystkie ścieżki mają prefiks <code>/api/v1</code>. Kolumna „Kto”: <em>wszyscy</em> to bez logowania, <em>zalogowany</em> to dowolna rola, <em>admin</em> to tylko administrator. Listy przyjmują <code>page</code> (od 0) i <code>limit</code> (domyślnie 100). Aktualny opis pól daje OpenAPI pod <code>http://localhost:5000/docs</code>.</p>
+        <h3>Logowanie (<code>/auth</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/auth/register</code></td><td>wszyscy</td><td>Zakłada konto z rolą <code>user</code> i zwraca tokeny (201); zajęty e-mail → 409.</td></tr>
+            <tr><td>POST</td><td><code>/auth/login</code></td><td>wszyscy</td><td>Zwraca tokeny i użytkownika; złe dane → 401.</td></tr>
+            <tr><td>POST</td><td><code>/auth/refresh</code></td><td>wszyscy</td><td>Wymienia refresh token na nową parę (stary przestaje działać).</td></tr>
+            <tr><td>POST</td><td><code>/auth/logout</code></td><td>wszyscy</td><td>Unieważnia refresh token (204).</td></tr>
+            <tr><td>GET</td><td><code>/auth/me</code></td><td>zalogowany</td><td>Bieżący użytkownik.</td></tr>
+          </tbody>
+        </table>
+        <h3>Użytkownicy (<code>/users</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/users/</code></td><td>admin</td><td>Lista kont.</td></tr>
+            <tr><td>PATCH</td><td><code>/users/{id}/role</code></td><td>admin</td><td>Zmienia rolę; odebranie roli samemu sobie → 409.</td></tr>
+          </tbody>
+        </table>
+        <h3>Zbiory (<code>/datasets</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/datasets/</code></td><td>zalogowany</td><td>Tworzy zbiór (nazwa, opis); autorem jest wywołujący.</td></tr>
+            <tr><td>GET</td><td><code>/datasets/</code></td><td>zalogowany</td><td>Lista zbiorów.</td></tr>
+            <tr><td>GET</td><td><code>/datasets/{id}</code></td><td>zalogowany</td><td>Jeden zbiór.</td></tr>
+            <tr><td>GET</td><td><code>/datasets/{id}/stats</code></td><td>zalogowany</td><td>Liczba wideo, klipów i klipów na klasę gestu.</td></tr>
+            <tr><td>PATCH</td><td><code>/datasets/{id}</code></td><td>zalogowany</td><td>Zmienia nazwę i opis.</td></tr>
+            <tr><td>DELETE</td><td><code>/datasets/{id}?delete_videos=</code></td><td>admin</td><td>Usuwa zbiór. Z <code>delete_videos=true</code> także jego wideo, klipy, dane o ruchu i pliki; inaczej wideo zostają bez zbioru. Gotowe eksporty zostają, nieudane są usuwane. Zbiór w trakcie eksportu → 409.</td></tr>
+            <tr><td>POST</td><td><code>/datasets/{id}/videos</code></td><td>zalogowany</td><td>Dodaje do zbioru wideo bez zbioru (<code>video_ids</code>). Wideo z innego zbioru → 409 (przenoszenie nie jest obsługiwane).</td></tr>
+            <tr><td>POST</td><td><code>/datasets/{id}/recompute-landmarks</code></td><td>zalogowany</td><td>Kolejkuje ponowne liczenie danych o ruchu wszystkich wideo zbioru, pomijając te już w kolejce (202, lista zleceń).</td></tr>
+          </tbody>
+        </table>
+        <h3>Wideo, klipy i dane o ruchu (<code>/videos</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/videos/</code></td><td>zalogowany</td><td>Strona wideo od najstarszego (<code>limit</code> do 200), liczba wszystkich w nagłówku <code>X-Total-Count</code>. Filtry: <code>dataset_id</code> albo <code>unassigned=true</code> (bez zbioru), <code>name</code>, <code>gesture_class</code> (fragment nazwy klasy któregoś klipu), <code>author</code> (fragment e-maila), <code>unlabeled=true</code> (bez klipów). Wszystkie filtry muszą być spełnione.</td></tr>
+            <tr><td>GET</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Szczegóły wideo.</td></tr>
+            <tr><td>PATCH</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Nadpisuje nazwę, opis, fps, długość i <code>dataset_id</code> (brak pola ustawia brak zbioru). Frontend z tego nie korzysta.</td></tr>
+            <tr><td>DELETE</td><td><code>/videos/{id}</code></td><td>zalogowany</td><td>Usuwa wideo z klipami, danymi o ruchu i plikami w MinIO.</td></tr>
+            <tr><td>POST</td><td><code>/videos/bulk-delete</code></td><td>zalogowany</td><td>Usuwa kilka wideo (<code>video_ids</code>); wszystkie albo żadne (brak któregoś → 404).</td></tr>
+            <tr><td>POST</td><td><code>/videos/recompute-landmarks</code></td><td>zalogowany</td><td>Kolejkuje ponowne liczenie danych o ruchu wskazanych wideo (202). Brak wideo → 404, wideo już w kolejce → 409; wszystkie albo żadne.</td></tr>
+            <tr><td>GET</td><td><code>/videos/{id}/clips</code></td><td>zalogowany</td><td>Klipy wideo w kolejności osi czasu; filtry <code>gesture_class_id</code>, <code>gesture_type_id</code>, opcjonalnie <code>page</code> i <code>limit</code> (do 200), <code>X-Total-Count</code>.</td></tr>
+            <tr><td>POST</td><td><code>/videos/{id}/clips</code></td><td>zalogowany</td><td>Dodaje klip: <code>start_frame_index</code>, <code>end_frame_index</code> (obie klatki włącznie), <code>gesture_class_id</code>, <code>gesture_type_id</code>. Właścicielem jest wywołujący.</td></tr>
+            <tr><td>PATCH</td><td><code>/videos/clips/{clip_id}</code></td><td>zalogowany</td><td>Zmienia klip; właścicielem zostaje edytujący.</td></tr>
+            <tr><td>DELETE</td><td><code>/videos/clips/{clip_id}</code></td><td>zalogowany</td><td>Usuwa klip.</td></tr>
+            <tr><td>GET</td><td><code>/videos/{id}/landmarks</code></td><td>zalogowany</td><td>Rekordy plików danych o ruchu wideo (klucz <code>.npy</code> w MinIO).</td></tr>
+            <tr><td>POST</td><td><code>/videos/{id}/landmarks</code></td><td>zalogowany</td><td>Ręcznie dopisuje rekord pliku danych o ruchu.</td></tr>
+            <tr><td>PATCH</td><td><code>/videos/landmarks/{id}</code></td><td>zalogowany</td><td>Zmienia <code>landmark_on_video_preview_path</code>.</td></tr>
+            <tr><td>DELETE</td><td><code>/videos/landmarks/{id}</code></td><td>zalogowany</td><td>Usuwa rekord i plik, jeśli żaden inny rekord go nie używa.</td></tr>
+          </tbody>
+        </table>
+        <h3>Import wideo (<code>/import-video-jobs</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/import-video-jobs/</code></td><td>zalogowany</td><td>Zlecenie importu pliku już wgranego do MinIO (<code>video_filepath</code> to klucz z <code>/s3/upload-url</code>). Publikuje zadanie <code>process_video</code>.</td></tr>
+            <tr><td>POST</td><td><code>/import-video-jobs/upload</code></td><td>zalogowany</td><td>Multipart: plik <code>video</code> (typ <code>video/*</code>, do 200 MB; inny typ → 415, pusty → 400, za duży → 413) i pola formularza. API zapisuje plik w MinIO i tworzy zlecenie. Tak wysyła nagrania frontend.</td></tr>
+            <tr><td>GET</td><td><code>/import-video-jobs/</code></td><td>zalogowany</td><td>Zlecenia od najnowszego; filtry <code>dataset_id</code>, <code>unfinished=true</code> (w kolejce, w trakcie albo z błędem).</td></tr>
+            <tr><td>GET</td><td><code>/import-video-jobs/{id}</code></td><td>zalogowany</td><td>Jedno zlecenie (status, komunikat błędu, <code>video_id</code> po sukcesie).</td></tr>
+            <tr><td>DELETE</td><td><code>/import-video-jobs/{id}</code></td><td>zalogowany</td><td>Usuwa rekord zlecenia.</td></tr>
+          </tbody>
+        </table>
+        <p>Oba warianty importu przyjmują opcjonalny klip tworzony razem z wideo: <code>gesture_class_id</code> i <code>gesture_type_id</code> (tylko razem), <code>clip_start_seconds</code> &lt; <code>clip_end_seconds</code> oraz <code>duration_seconds</code>, czyli długość zmierzona przez przeglądarkę (nagrania webm nie mają jej w pliku).</p>
+        <h3>Eksport (<code>/export-dataset-jobs</code>, <code>/exported-datasets</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/export-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenie eksportu: <code>original_dataset_id</code> i <code>format</code> (<code>raw</code> domyślnie albo <code>training</code>). Publikuje zadanie <code>export_dataset_task</code>.</td></tr>
+            <tr><td>GET</td><td><code>/export-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenia od najnowszego.</td></tr>
+            <tr><td>GET</td><td><code>/export-dataset-jobs/{id}</code></td><td>zalogowany</td><td>Jedno zlecenie.</td></tr>
+            <tr><td>GET</td><td><code>/export-dataset-jobs/{id}/download-url</code></td><td>zalogowany</td><td>Podpisany adres pobrania zipa (godzina ważności, zapis pod nazwą pliku). Eksport niegotowy → 409.</td></tr>
+            <tr><td>DELETE</td><td><code>/export-dataset-jobs/{id}</code></td><td>admin</td><td>Usuwa zlecenie, rekord eksportu i zip. Eksport w trakcie → 409; zlecenie w kolejce można usunąć (worker je potem pominie).</td></tr>
+            <tr><td>GET</td><td><code>/exported-datasets/</code></td><td>zalogowany</td><td>Gotowe eksporty (tylko odczyt; usuwa się je przez zlecenie).</td></tr>
+            <tr><td>GET</td><td><code>/exported-datasets/{id}</code></td><td>zalogowany</td><td>Jeden eksport.</td></tr>
+          </tbody>
+        </table>
+        <h3>Klasy i typy gestów (<code>/gesture-classes</code>, <code>/gesture-types</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/gesture-classes/</code>, <code>/gesture-classes/{id}</code></td><td>zalogowany</td><td>Lista albo jedna klasa.</td></tr>
+            <tr><td>POST, PATCH</td><td><code>/gesture-classes/</code>, <code>/gesture-classes/{id}</code></td><td>admin</td><td>Tworzy albo zmienia nazwę klasy.</td></tr>
+            <tr><td>DELETE</td><td><code>/gesture-classes/{id}</code></td><td>admin</td><td>Usuwa klasę razem z jej klipami (kaskada w bazie).</td></tr>
+            <tr><td>GET</td><td><code>/gesture-types/</code>, <code>/gesture-types/{id}</code></td><td>zalogowany</td><td>Lista albo jeden typ.</td></tr>
+            <tr><td>POST, PATCH</td><td><code>/gesture-types/</code>, <code>/gesture-types/{id}</code></td><td>admin</td><td>Tworzy albo zmienia nazwę typu.</td></tr>
+            <tr><td>DELETE</td><td><code>/gesture-types/{id}</code></td><td>admin</td><td>Usuwa typ razem z jego klipami (kaskada w bazie).</td></tr>
+          </tbody>
+        </table>
+        <h3>Pliki (<code>/s3</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/s3/upload-url</code></td><td>zalogowany</td><td>Podpisany adres PUT dla <code>s3_key</code> i <code>content_type</code>. Do nazwy pliku dokleja losowy prefiks; zwraca <code>url</code>, faktyczny <code>key</code> i <code>expires_in</code> (domyślnie 3600 s).</td></tr>
+            <tr><td>POST</td><td><code>/s3/download-url</code></td><td>zalogowany</td><td>Podpisany adres GET dla dowolnego <code>s3_key</code> (domyślnie 3600 s).</td></tr>
+          </tbody>
+        </table>
+        <p>Wspólne kody błędów: 401 bez ważnego tokenu, 403 dla akcji administratora, 409 przy naruszeniu ograniczenia bazy (rekord wciąż używany), 503 gdy zlecenie zapisano, ale nie udało się opublikować zadania w Redisie (zlecenie dostaje wtedy status <code>error</code>).</p>
       </section>
       <section id="worker">
         <h2>Worker i zadania w tle<a class="anchor" href="#worker" aria-label="Odnośnik do sekcji Worker i zadania w tle">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Celery używa Redisa jako brokera i backendu wyników (<code>REDIS_URL</code>), serializacji JSON, <code>acks_late=True</code> i <code>prefetch_multiplier=1</code>, więc zadanie przerwane awarią workera wraca do kolejki. Każde zadanie ma zlecenie w bazie (<code>import_video_jobs</code>, <code>landmark_jobs</code>, <code>export_dataset_jobs</code>) ze statusem <code>in_queue</code> → <code>processing</code> → <code>done</code> albo <code>error</code> i komunikatem błędu.</p>
+        <h3>Publikacja i ponowienia</h3>
+        <ul>
+          <li>API najpierw zapisuje (commit) zlecenie, a dopiero potem publikuje zadanie, żeby worker nie szukał rekordu, którego jeszcze nie widać. Gdy publikacja się nie uda, zlecenie dostaje <code>error</code>, a API zwraca 503.</li>
+          <li>Każde zadanie ma do 3 ponowień co 5 s. Po błędzie chwilowym zlecenie wraca do <code>in_queue</code> z notatką „Attempt N failed, retrying: …”.</li>
+          <li>Od razu kończą się statusem <code>error</code>: błędy trwałe (brak zlecenia, zbioru lub wideo, wideo bez klatek, eksport bez klipów), naruszenie ograniczenia bazy i brak obiektu w MinIO (<code>404</code>/<code>NoSuchKey</code>). Status <code>error</code> dostaje też ostatnia nieudana próba.</li>
+          <li>Worker trzyma jedną pętlę zdarzeń na proces, bo pula połączeń <code>asyncpg</code> jest z nią związana.</li>
+        </ul>
+        <h3><code>process_video</code>: import wideo</h3>
+        <ol>
+          <li>Czyta zlecenie importu i sprawdza, czy docelowy zbiór nadal istnieje; potem ustawia <code>processing</code>.</li>
+          <li>Pobiera wideo z MinIO do <code>TMP_DIR</code> i czyta z kontenera fps i długość. Gdy plik nie ma zapisanej długości (nagranie webm z przeglądarki), przepakowuje go bez ponownego kodowania (<a href="#s3">make_seekable</a>) i nadpisuje w MinIO pod tym samym kluczem.</li>
+          <li>Liczy dane o ruchu (<a href="#landmarki">MediaPipe</a>), wybiera fps i zapisuje <code>.npy</code> w MinIO pod nowym kluczem.</li>
+          <li>W jednej transakcji: ponownie sprawdza zbiór, tworzy wideo (fps, długość, rozmiar pliku, autor ze zlecenia), rekord pliku <code>.npy</code> i opcjonalny klip, a zlecenie dostaje <code>done</code> i <code>video_id</code>. Sekundy klipu zamieniają się na klatki tak: start <code>floor(start × fps)</code>, koniec <code>ceil(end × fps) − 1</code>, obie przycięte do zakresu wideo. Klip przy nieznanym fps kończy zadanie błędem.</li>
+          <li>Gdy zapis się nie uda, wgrany <code>.npy</code> jest usuwany (ponowienie wgra go znowu). Po ostatecznej porażce usuwany jest też plik źródłowy, jeśli nie używa go żadne wideo ani inny import, który się nie zakończył błędem.</li>
+        </ol>
+        <h3><code>recompute_landmarks</code>: ponowne liczenie danych o ruchu</h3>
+        <ol>
+          <li>Zlecenie powstaje przez <code>POST /videos/recompute-landmarks</code> albo <code>POST /datasets/{id}/recompute-landmarks</code>. Częściowy indeks unikalny pozwala na najwyżej jedno niezakończone zlecenie na wideo.</li>
+          <li>Worker liczy dane o ruchu jak przy imporcie; jako długość z przeglądarki podaje długość zapisaną przy wideo.</li>
+          <li>W jednej transakcji, z blokadą wiersza wideo: podmienia plik <code>.npy</code>, przesuwa klipy na te same chwile przy nowym fps (klatka <code>i</code> trwa od <code>i/fps</code> do <code>(i+1)/fps</code>), zapisuje nowe fps, długość i rozmiar wideo.</li>
+          <li>Po commicie usuwa stare pliki <code>.npy</code>, jeśli nic ich już nie używa. Gdy zapis się nie uda, usuwa nowy plik.</li>
+        </ol>
+        <h3><code>export_dataset_task</code>: eksport zbioru</h3>
+        <ol>
+          <li>Ustawia <code>processing</code>, czyta zbiór i jego wideo z klipami.</li>
+          <li>Dla każdego wideo z danymi o ruchu pobiera pierwszy plik <code>.npy</code> i wycina klatki każdego klipu (włącznie z końcową, przycięte do długości pliku). Wideo bez klipów jest pomijane.</li>
+          <li>Pakuje pliki do zipa (<a href="#eksport">format</a>), wgrywa go do MinIO, tworzy rekord <code>exported_datasets</code> (z nazwą i opisem zbioru z chwili eksportu) i ustawia <code>done</code>.</li>
+          <li>Eksport bez żadnego klipu kończy się błędem. Błąd jednego wideo (np. brak pliku) jest tylko logowany, a wideo pomijane.</li>
+        </ol>
+      </section>
+      <section id="landmarki">
+        <h2>Dane o ruchu (MediaPipe)<a class="anchor" href="#landmarki" aria-label="Odnośnik do sekcji Dane o ruchu (MediaPipe)">#</a></h2>
+        <p>Liczenie jest w <code>app/services/landmark_extraction.py</code>. Ma działać tak samo jak trening (<code>research/test_version/DataProcessing/collector.py</code>) i rozpoznawanie na żywo (<code>src/model-service/app/landmarks.py</code>); zmiany trzeba wprowadzać we wszystkich trzech miejscach.</p>
+        <ul>
+          <li>Dwa osobne modele w trybie wideo: <code>hand_landmarker.task</code> (do 2 dłoni, progi wykrycia i obecności 0,25, śledzenia 0,3) i <code>pose_landmarker_full.task</code> (1 osoba, progi 0,5).</li>
+          <li>Klatki są dekodowane tak, jak zapisano je w pliku (ffmpeg <code>-fps_mode passthrough</code>), bez dorabiania klatek do stałego fps. Bez tego nagrania webm z przeglądarki dawały ok. 1000 klatek na sekundę z powtórzeniami.</li>
+          <li>Tryb wideo wymaga rosnących znaczników czasu: klatka <code>i</code> dostaje <code>i × 1000 / fps</code> ms, gdzie fps pochodzi z kontenera, jeśli mieści się w (0, 240], a inaczej wynosi 30.</li>
+          <li>Przypisanie dłoni: przy wykrytej sylwetce dłoń trafia do bliższego nadgarstka (przy dwóch dłoniach wybierane jest parowanie o mniejszej sumie odległości). Bez sylwetki decyduje etykieta modelu dłoni, który zakłada obraz lustrzany, więc jego „Right” to lewa dłoń osoby.</li>
+          <li>Zapisywane fps wideo: fps kontenera, jeśli mieści się w (0, 240]; inaczej liczba klatek podzielona przez długość z kontenera albo, gdy jej nie ma, przez długość zmierzoną w przeglądarce; 0, gdy nic nie wiadomo. Długość wideo to liczba klatek / fps.</li>
+        </ul>
+        <h3>Układ pliku <code>.npy</code></h3>
+        <p>Tablica NumPy <code>float32</code> o kształcie <code>(F, 225)</code>: jeden wiersz na zdekodowaną klatkę wideo, w każdym punkcie kolejno <code>x, y, z</code>. <code>x</code> i <code>y</code> są znormalizowane do rozmiaru klatki (0..1). Część niewykryta w danej klatce ma same <code>NaN</code>.</p>
+        <table>
+          <thead><tr><th>Kolumny</th><th>Część</th><th>Punkty</th></tr></thead>
+          <tbody>
+            <tr><td>0–98</td><td>sylwetka (pose)</td><td>33 × 3</td></tr>
+            <tr><td>99–161</td><td>lewa dłoń osoby</td><td>21 × 3</td></tr>
+            <tr><td>162–224</td><td>prawa dłoń osoby</td><td>21 × 3</td></tr>
+          </tbody>
+        </table>
+        <pre><code>import numpy as np
+landmarks = np.load("..._landmarks.npy")          # (F, 225) float32
+pose  = landmarks[:, 0:99].reshape(-1, 33, 3)      # x, y, z
+left  = landmarks[:, 99:162].reshape(-1, 21, 3)
+right = landmarks[:, 162:225].reshape(-1, 21, 3)</code></pre>
+        <p>Starsze pliki z dawnej analizy Holistic mają 1659 kolumn: sylwetka 0–98, twarz 99–1532 (478 × 3), dłonie 1533–1658, a braki zapisane jako zera. Eksport i edytor czytają je, pomijając kolumny twarzy; po ponownym przeliczeniu (<code>recompute-landmarks</code>) mają już układ 225 kolumn.</p>
       </section>
       <section id="s3">
         <h2>Pliki w MinIO (S3)<a class="anchor" href="#s3" aria-label="Odnośnik do sekcji Pliki w MinIO (S3)">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
-      </section>
-      <section id="frontend">
-        <h2>Frontend<a class="anchor" href="#frontend" aria-label="Odnośnik do sekcji Frontend">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Wszystkie pliki są w kubełku <code>slep-bucket</code> (<code>S3_BUCKET</code>), tworzonym przy pierwszym zapisie. Klient to boto3 z podpisem SigV4 i adresowaniem ścieżkowym.</p>
+        <table>
+          <thead><tr><th>Plik</th><th>Klucz</th></tr></thead>
+          <tbody>
+            <tr><td>Wideo z importu pliku (adres podpisany)</td><td><code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa pliku&gt;</code>; frontend proponuje <code>videos/dataset-&lt;id&gt;/&lt;nazwa&gt;</code>, a API dokleja losowy prefiks.</td></tr>
+            <tr><td>Wideo wysłane przez API (nagranie)</td><td><code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa&gt;</code>, bez zbioru <code>videos/&lt;16 hex&gt;_&lt;nazwa&gt;</code>; znaki spoza <code>A-Za-z0-9._-</code> zamienione na <code>-</code>.</td></tr>
+            <tr><td>Dane o ruchu</td><td><code>&lt;nazwa pliku wideo bez rozszerzenia&gt;_&lt;8 hex&gt;_landmarks.npy</code> w katalogu głównym kubełka; każde przeliczenie daje nowy klucz.</td></tr>
+            <tr><td>Eksport</td><td><code>exports/dataset_&lt;id zbioru&gt;_export_&lt;id zlecenia&gt;_&lt;format&gt;.zip</code></td></tr>
+          </tbody>
+        </table>
+        <p>Rozmiary plików zapisuje baza (<code>size_bytes</code>). Przy usuwaniu wideo, danych o ruchu, eksportu albo zbioru z wideo API najpierw zatwierdza zmiany w bazie, a dopiero potem kasuje pliki, i tylko te, których nie używa już żaden rekord. Nieudane skasowanie pliku jest tylko logowane.</p>
+        <h3>Adresy podpisane i proxy nginx</h3>
+        <ul>
+          <li>Przeglądarka nie dostaje plików przez API, tylko przez podpisane adresy MinIO (ważne domyślnie godzinę): odtwarzanie wideo, pobranie <code>.npy</code> do edytora, wysyłka pliku przy imporcie i pobranie zipa.</li>
+          <li>Adres w podpisie: <code>S3_PUBLIC_URL</code>, jeśli jest ustawiony. Inaczej, gdy żądanie przyszło przez nginx frontendu (nagłówek <code>X-Forwarded-Host</code>), jest to <code>&lt;proto&gt;://&lt;host:port strony&gt;</code>, a gdy nie, <code>http://&lt;host żądania&gt;:9000</code>.</li>
+          <li>nginx frontendu przekazuje <code>/slep-bucket/</code> do <code>http://s3:9000</code> z oryginalnym nagłówkiem <code>Host</code> (wchodzi do podpisu SigV4), bez buforowania i bez limitu rozmiaru. Dzięki temu strona HTTPS nie musi łączyć się z <code>http://…:9000</code>.</li>
+        </ul>
+        <h3><code>make_seekable</code></h3>
+        <p>Nagrania z MediaRecorder (webm) nie mają zapisanej długości ani indeksu przewijania. Gdy kontener nie podaje długości, worker przepakowuje plik <code>.webm</code> przez ffmpeg (<code>-map 0 -c copy</code>, bez ponownego kodowania, limit 5 min) i wgrywa go z powrotem pod tym samym kluczem. Odtwarzacz zna wtedy długość i szybko przewija. Gdy przepakowanie się nie uda, worker liczy dane o ruchu z pliku oryginalnego.</p>
       </section>
       <section id="eksport">
         <h2>Formaty eksportu<a class="anchor" href="#eksport" aria-label="Odnośnik do sekcji Formaty eksportu">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Zip zawiera jeden plik <code>.npy</code> na klip, nazwany <code>&lt;id wideo&gt;_&lt;id klipu&gt;.npy</code>, w katalogu klasy gestu. Nazwa katalogu to nazwa klasy, w której znaki <code>\ / : * ? " &lt; &gt; |</code> i znaki sterujące są zamienione na <code>_</code>, a spacje i kropki na brzegach usunięte (pusta nazwa daje <code>class_&lt;id&gt;</code>). Plik ma klatki od <code>start_frame_index</code> do <code>end_frame_index</code> włącznie.</p>
+        <table>
+          <thead><tr><th>Format</th><th>Ścieżka w zipie</th><th>Kształt klipu</th><th>Zawartość</th></tr></thead>
+          <tbody>
+            <tr><td><code>raw</code> (domyślny)</td><td><code>&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 225)</code></td><td>Dane jak w pliku wideo (sylwetka i obie dłonie), starsze pliki przycięte do 225 kolumn.</td></tr>
+            <tr><td><code>training</code></td><td><code>Features/&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 144)</code></td><td>Układ, który czyta trening w <code>research/test_version</code>: punkty sylwetki 11–16 (barki, łokcie, nadgarstki; 18 kolumn), lewa dłoń (63), prawa dłoń (63), <code>float32</code>. Punkt równy (0, 0, 0) z dawnych plików Holistic zamienia się na <code>NaN</code>.</td></tr>
+          </tbody>
+        </table>
+        <pre><code>dataset_3_export_12_training.zip
+└── Features/
+    ├── dzień dobry/
+    │   ├── 41_107.npy
+    │   └── 42_108.npy
+    └── dziękuję/
+        └── 43_109.npy
+
+dataset_3_export_13_raw.zip
+├── dzień dobry/
+│   ├── 41_107.npy
+│   └── 42_108.npy
+└── dziękuję/
+    └── 43_109.npy</code></pre>
+        <p>Paczka nie zawiera typu gestu, fps wideo ani pliku z opisem. Pole <code>videos_count</code> w rekordzie eksportu to liczba wszystkich wideo zbioru, także pominiętych.</p>
+      </section>
+      <section id="frontend">
+        <h2>Frontend<a class="anchor" href="#frontend" aria-label="Odnośnik do sekcji Frontend">#</a></h2>
+        <p>React 19, TypeScript, Vite, React Router i Tailwind w <code>src/data-collection-frontend/src</code>. Wygląd opisuje <a href="style-guide.html">Styl interfejsu</a>.</p>
+        <ul>
+          <li><code>App.tsx</code>: topbar, panel boczny i treść; <code>AuthProvider.tsx</code> pokazuje stronę logowania, dopóki nie ma sesji.</li>
+          <li><code>routes.ts</code>: ścieżki i pozycje panelu bocznego; <code>AppRoutes.tsx</code> łączy je ze stronami z <code>pages/</code>.</li>
+          <li><code>actions.ts</code>: typy i funkcje wywołań API (zawsze względnie pod <code>/api</code>, przez <code>authFetch</code>); <code>auth.ts</code>: tokeny i sesja.</li>
+          <li><code>landmarks.ts</code>: odczyt pliku <code>.npy</code> w przeglądarce (225 albo 1659 kolumn) i połączenia punktów do nakładki.</li>
+          <li><code>ui/classes.ts</code>: wspólne zestawy klas Tailwind.</li>
+        </ul>
+        <table>
+          <thead><tr><th>Ścieżka</th><th>Strona</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td><code>/</code></td><td><code>EditorPage</code></td><td>Edytor wideo (<code>VideoEditor</code>): oś czasu, klipy, nakładka punktów.</td></tr>
+            <tr><td><code>/datasets</code></td><td><code>DatasetsPage</code></td><td>Lista zbiorów, tworzenie, edycja i usuwanie.</td></tr>
+            <tr><td><code>/datasets/:datasetId/videos</code></td><td><code>DatasetVideosPage</code></td><td>Wideo zbioru, import pliku, eksport, statystyki, przeliczanie.</td></tr>
+            <tr><td><code>/datasets/:datasetId/record</code></td><td><code>RecordVideoPage</code></td><td>Nagrywanie kamerą do zbioru.</td></tr>
+            <tr><td><code>/videos/unassigned</code></td><td><code>UnassignedVideosPage</code></td><td>Wideo bez zbioru i przypisywanie ich do zbioru.</td></tr>
+            <tr><td><code>/gesture-classes</code>, <code>/gesture-types</code></td><td><code>GestureClassesPage</code>, <code>GestureTypesPage</code></td><td>Słowniki klas i typów gestów.</td></tr>
+            <tr><td><code>/exports</code></td><td><code>ExportsPage</code></td><td>Zlecenia eksportu i pobieranie zipów.</td></tr>
+            <tr><td><code>/users</code></td><td><code>UsersPage</code></td><td>Konta i role; trasa istnieje tylko dla administratora.</td></tr>
+          </tbody>
+        </table>
+        <p>Nieznana ścieżka przekierowuje na <code>/</code>.</p>
+        <h3>Edytor wideo</h3>
+        <p>Edytor pobiera podpisany adres wideo i plik <code>.npy</code> z MinIO. fps bierze z rekordu wideo (30, gdy zapisano 0). Klatka wyświetlana w chwili <code>t</code> to <code>floor(t × fps)</code>, a klipy zapisuje jako zakresy klatek. Obsługę edytora opisuje <a href="dc-user-guide.html#oznaczanie">przewodnik użytkownika</a>.</p>
+        <h3>Nagrywanie i import</h3>
+        <ul>
+          <li>Kamera: <code>getUserMedia</code> z preferowanym 1280×720 i 30 fps. Format to pierwszy obsługiwany z <code>video/webm;codecs=vp9</code>, <code>vp8</code>, <code>video/webm</code>, <code>video/mp4</code> (Safari nagrywa mp4). Nagrywanie wymaga bezpiecznego kontekstu (HTTPS albo <code>localhost</code>).</li>
+          <li>Ustawienia: klasa, typ, odliczanie 0–10 s (domyślnie 3) i długość 1–30 s (domyślnie 3). Są zapisywane w <code>localStorage</code> pod <code>slep.recording-settings</code>.</li>
+          <li>Po nagraniu użytkownik przycina klip. Nagranie idzie przez <code>POST /import-video-jobs/upload</code> z nazwą <code>&lt;klasa&gt;_&lt;data_godzina&gt;</code>, zakresem klipu w sekundach i długością zmierzoną w przeglądarce.</li>
+          <li>Import pliku: frontend pobiera podpisany adres PUT (<code>/s3/upload-url</code>), wysyła plik prosto do MinIO, a potem tworzy zlecenie <code>POST /import-video-jobs/</code> bez klipu.</li>
+        </ul>
+        <p>Przed oddaniem zmian: <code>npm run lint</code> i <code>npm run build</code>.</p>
       </section>
       <section id="testy">
         <h2>Testy<a class="anchor" href="#testy" aria-label="Odnośnik do sekcji Testy">#</a></h2>
-        <p class="todo">Do uzupełnienia.</p>
+        <p>Testy backendu są w <code>src/data-collection-backend/tests</code> (pytest). Testy endpointów działają domyślnie jako administrator bez konta w bazie (podmiana zależności w <code>conftest.py</code>); prawdziwe tokeny sprawdza <code>test_auth.py</code>.</p>
+        <pre><code>uv run pytest</code></pre>
+        <p>Testy na prawdziwym Postgresie wymagają <code>TEST_DATABASE_URL</code> i pustej, zmigrowanej bazy (bez tej zmiennej są pomijane; tabele są czyszczone przed każdym testem). Przykład z jednorazowym kontenerem:</p>
+        <pre><code>docker run -d --rm --name slep-test-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=slep -p 5499:5432 postgres:17
+DB_HOST=localhost DB_PORT=5499 uv run alembic upgrade head
+TEST_DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5499/slep uv run pytest -q
+docker stop slep-test-db</code></pre>
+        <table>
+          <thead><tr><th>Plik</th><th>Co sprawdza</th><th>Baza</th></tr></thead>
+          <tbody>
+            <tr><td><code>test_auth.py</code></td><td>Rejestracja, logowanie, rotacja i unieważnianie tokenów, akcje administratora, zmiana ról, autorzy rekordów, rozmiary plików na listach.</td><td>tak</td></tr>
+            <tr><td><code>test_entity_deletes.py</code></td><td>Usuwanie wideo, klas, typów i zbiorów (rekordy i pliki).</td><td>tak</td></tr>
+            <tr><td><code>test_dataset_stats.py</code></td><td>Statystyki zbioru.</td><td>tak</td></tr>
+            <tr><td><code>test_video_search.py</code></td><td>Filtry listy wideo.</td><td>tak</td></tr>
+            <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu w formatach <code>raw</code> i <code>training</code>.</td><td>tak</td></tr>
+            <tr><td><code>test_landmark_recompute.py</code></td><td>Ponowne liczenie danych o ruchu i przesuwanie klipów.</td><td>tak</td></tr>
+            <tr><td><code>test_export_jobs.py</code></td><td>Adres pobrania, usuwanie zleceń eksportu, bezpieczne nazwy katalogów klas.</td><td>nie</td></tr>
+            <tr><td><code>test_task_queue.py</code></td><td>Commit przed publikacją, 503 przy niedostępnej kolejce, ponowienia i błędy trwałe, jedna pętla zdarzeń.</td><td>nie</td></tr>
+            <tr><td><code>test_import_rollback.py</code></td><td>Import do usuniętego zbioru i sprzątanie plików po błędzie.</td><td>nie</td></tr>
+            <tr><td><code>test_upload_import_video_job.py</code></td><td>Wysyłka nagrania przez API i walidacja pól klipu.</td><td>nie</td></tr>
+            <tr><td><code>test_choose_fps.py</code>, <code>test_frame_range.py</code>, <code>test_rescale_frame_range.py</code></td><td>Wybór fps, zamiana sekund na klatki, przeliczanie klipów przy nowym fps.</td><td>nie</td></tr>
+            <tr><td><code>test_landmark_layout.py</code></td><td>Układ kolumn, starsze pliki z twarzą, cechy <code>training</code>, przypisanie dłoni do stron ciała.</td><td>nie</td></tr>
+            <tr><td><code>test_make_seekable.py</code></td><td>Przepakowanie webm z dopisaniem długości i indeksu przewijania (ffmpeg).</td><td>nie</td></tr>
+          </tbody>
+        </table>
+        <p>Frontend nie ma testów automatycznych; sprawdza się go przez <code>npm run lint</code> i <code>npm run build</code>.</p>
       </section>
     </div>
     <p class="page-footer">Źródło: <code>docs/site/data-collection.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>

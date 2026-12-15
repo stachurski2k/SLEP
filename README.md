@@ -1,8 +1,12 @@
 # SLEP
 
-Dokumentacja projektu: [`docs/site/`](docs/site/index.html), po `docker compose up docs -d` pod http://localhost:8088/.
+Zbieranie i opisywanie nagrań polskiego języka migowego, trenowanie modeli rozpoznawania gestów i nauka języka migowego.
 
-Spin up cluster:
+Dokumentacja projektu: [`docs/site/`](docs/site/index.html), po uruchomieniu pod http://localhost:8088/ (instalacja: [`docs/site/install.html`](docs/site/install.html)).
+
+Szybki start (data-collection z lokalnym MinIO i dokumentacją):
 ```
-docker compose up --build
+make run-dev
 ```
+
+Nie uruchamiaj gołego `docker compose up --build`: startuje jednocześnie `s3` i `s3-dev`, które zajmują ten sam port 9000.
