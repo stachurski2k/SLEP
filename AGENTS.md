@@ -16,12 +16,13 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - API FastAPI: `src/data-collection-backend/app/main.py`
 - Routery backendu: `src/data-collection-backend/app/api/v1`
 - Konfiguracja backendu: `src/data-collection-backend/app/core/config.py`
-- Docker Compose: `docker-compose.yml`
+- Docker Compose: `docker-compose.yml`; nakładka GPU dla `model-service`: `docker-compose.gpu.yml`
 - Dokumentacja architektury: `docs/architecture/` (`index.html`, `data-collection.html`, `language-learning.html`); po `docker compose up architecture-docs -d` dostępna pod `http://localhost:8088/`
 
 ## Komendy
 - Uruchomienie środowiska dev: `docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis -d`
 - Zatrzymanie środowiska: `docker compose down`
+- Uruchomienie z GPU (karta NVIDIA + `nvidia-container-toolkit`): `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`. Na stałe: `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` w lokalnym `.env`. Bez nakładki `model-service` liczy na CPU.
 - Frontend lint: `cd src/data-collection-frontend; npm.cmd run lint`
 - Frontend build: `cd src/data-collection-frontend; npm.cmd run build`
 - Backend testy: `cd src/data-collection-backend; uv run pytest`
@@ -34,6 +35,7 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Zbieraj tylko kontekst potrzebny do zadania i trzymaj zmiany blisko dotkniętego obszaru.
 - Upraszczaj kod, unikaj zbędnych abstrakcji, preferuj istniejące wzorce projektu.
 - Możesz dodać bibliotekę, jeśli realnie upraszcza rozwiązanie albo ogranicza ryzyko błędów.
+- Utrzymuj oba pliki compose: `docker-compose.yml` musi działać bez GPU, a `docker-compose.gpu.yml` zawiera tylko ustawienia GPU. Przy zmianie usługi `model-service` (nazwa, struktura) albo konfiguracji GPU zaktualizuj oba pliki i sprawdź oba warianty: `docker compose config -q` oraz `docker compose -f docker-compose.yml -f docker-compose.gpu.yml config -q`.
 - Przy zmianach frontendu uruchom `npm.cmd run lint` i `npm.cmd run build`, jeśli jest to wykonalne.
 - Przy zmianach backendu uruchom adekwatne testy przez `uv run pytest`; przy modelach bazy sprawdź migracje Alembic.
 - Jeśli zmiana dotyczy architektury, zaktualizuj w tym samym PR pliki w `docs/architecture/`. Za zmianę architektury uznaj:
