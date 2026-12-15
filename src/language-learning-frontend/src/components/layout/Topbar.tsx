@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useAuth } from '../../auth/useAuth'
 import { routes } from '../../router/routes'
+import AppSwitcher from './AppSwitcher'
 
 export default function Topbar() {
   const navigate = useNavigate()
@@ -14,11 +15,9 @@ export default function Topbar() {
   const isAdmin = session?.role === 'admin'
 
   return (
-    <header className="flex min-h-[76px] min-w-0 items-center justify-between gap-3 border-b border-slate-400/15 bg-surface/70 px-7 backdrop-blur-[18px] max-[640px]:px-5">
+    <header className="relative z-20 flex min-h-[76px] min-w-0 items-center justify-between gap-3 border-b border-slate-400/15 bg-surface/70 px-7 backdrop-blur-[18px] max-[640px]:px-5">
       <div className="flex min-w-0 items-center gap-3.5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#39d5ab,#4778ff)] text-lg font-bold text-white shadow-[0_0_24px_rgba(75,123,255,0.4)]">
-          S
-        </span>
+        <AppSwitcher />
         <div className="min-w-0">
           <p className="m-0 text-[0.72rem] tracking-[0.14em] text-subtle uppercase">SLEP</p>
           <h1 className="m-0 text-xl font-semibold text-foreground max-[640px]:text-base">Sign language learning</h1>
@@ -41,13 +40,15 @@ export default function Topbar() {
             </span>
           </div>
         )}
-        <button
-          type="button"
-          className="cursor-pointer rounded-xl border border-slate-400/15 bg-slate-400/5 px-3.5 py-2 text-sm text-muted transition hover:border-emerald-300/35 hover:text-foreground"
-          onClick={() => void handleLogOut()}
-        >
-          Log out
-        </button>
+        {session && (
+          <button
+            type="button"
+            className="cursor-pointer rounded-xl border border-slate-400/15 bg-slate-400/5 px-3.5 py-2 text-sm text-muted transition hover:border-emerald-300/35 hover:text-foreground"
+            onClick={() => void handleLogOut()}
+          >
+            Log out
+          </button>
+        )}
       </div>
     </header>
   )

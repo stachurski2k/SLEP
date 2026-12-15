@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Aplikacja do nauki języka migowego: funkcje, uruchomienie, backend, API, lekcje z rozpoznawaniem gestów, panel administratora, frontend i testy.">
+<title>Language-learning · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="language-learning" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Nauka języka</p>
+      <h1>Language-learning</h1>
+      <p class="lead">Aplikacja do nauki języka migowego: lekcje i Playground z rozpoznawaniem gestów z kamery, postępy, statystyki i panel administratora do tworzenia kursu.</p>
+    </header>
+    <div class="panel">
+      <section id="funkcje">
+        <h2>Co robi aplikacja<a class="anchor" href="#funkcje" aria-label="Odnośnik do sekcji Co robi aplikacja">#</a></h2>
+        <p>Użytkownik loguje się w <a data-app="language-learning" href="https://localhost:3443/">Sign language learning</a> i pokazuje znaki do kamery, a model z <a href="model-service.html">model-service</a> rozpoznaje je na żywo. Interfejs jest po angielsku.</p>
+        <ul>
+          <li><strong>Lessons</strong>: lista działów (units) i lekcji z paskiem postępu kursu. Lekcja to seria ćwiczeń „pokaż znak X”; za poprawne znaki są punkty, a za pierwsze ukończenie lekcji XP.</li>
+          <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
+          <li><strong>Statistics</strong>: suma XP, ukończone lekcje i działy, trafność, liczba aktywnych dni oraz aktywność w wybranym tygodniu.</li>
+          <li><strong>Settings</strong>: nazwa wyświetlana, kod kraju, motyw jasny/ciemny, dzienny cel i powiadomienia.</li>
+          <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń, publikacja lekcji.</li>
+        </ul>
+        <p>Konto zakłada się e-mailem i hasłem albo przez Google. Konta są niezależne od kont w Data collector.</p>
+      </section>
+
+      <section id="komponenty">
+        <h2>Komponenty<a class="anchor" href="#komponenty" aria-label="Odnośnik do sekcji Komponenty">#</a></h2>
+        <table>
+          <thead><tr><th>Komponent</th><th>Kod</th><th>Port</th><th>Rola</th></tr></thead>
+          <tbody>
+            <tr><td>Frontend (nginx)</td><td><code>src/language-learning-frontend</code></td><td>3443 (HTTPS), 3001 (HTTP → przekierowanie na 3443)</td><td>Serwuje zbudowaną aplikację React i przekazuje <code>/api/</code> do backendu oraz <code>/model-service/</code> do model-service.</td></tr>
+            <tr><td>Backend <code>language-learning-api</code></td><td><code>src/language-learning-backend</code></td><td>8000</td><td>FastAPI: konta, kurs, postęp, statystyki.</td></tr>
+            <tr><td>PostgreSQL</td><td>usługa <code>postgres</code></td><td>5435 na hoście</td><td>Baza <code>slep</code> wspólna z data-collection. Tabele opisuje <a href="database.html">Baza danych</a>.</td></tr>
+            <tr><td>model-service</td><td><code>src/model-service</code></td><td>5001</td><td>Rozpoznawanie gestów; frontend łączy się z nim bezpośrednio (przez proxy), backend go nie woła.</td></tr>
+          </tbody>
+        </table>
+        <p>Trasy w <code>nginx.conf</code>:</p>
+        <ul>
+          <li><code>/api/</code> → <code>http://host.docker.internal:8000</code>;</li>
+          <li><code>/model-service/api/v1/frames/stream</code> → WebSocket do <code>:5001/api/v1/frames/stream</code> (nagłówki <code>Upgrade</code>, <code>Connection</code> i <code>Host</code> z portem, bo model-service porównuje go z nagłówkiem <code>Origin</code>);</li>
+          <li><code>/model-service/</code> → <code>http://host.docker.internal:5001/</code> (prefiks jest obcinany);</li>
+          <li>pozostałe ścieżki → pliki aplikacji z fallbackiem na <code>index.html</code>.</li>
+        </ul>
+        <p class="muted">HTTPS jest potrzebny, bo przeglądarka udostępnia kamerę tylko w bezpiecznym kontekście. Certyfikat self-signed jest generowany w <code>Dockerfile</code> frontendu. Nginx łączy się z API i model-service przez porty hosta, więc oba muszą być wystawione na hoście.</p>
+        <p>Diagram komponentów i przebiegów: <a href="architecture/language-learning.html">architektura language-learning</a>.</p>
+      </section>
+
+      <section id="uruchomienie">
+        <h2>Uruchomienie i rozwój<a class="anchor" href="#uruchomienie" aria-label="Odnośnik do sekcji Uruchomienie i rozwój">#</a></h2>
+        <p>Pełny opis Dockera i zmiennych środowiskowych jest w <a href="install.html">Instalacji</a>. Skrót:</p>
+        <h3>Docker</h3>
+        <pre><code>docker compose up postgres model-service language-learning-api language-learning-frontend -d</code></pre>
+        <p>Aplikacja: <code>https://localhost:3443</code>, Swagger API: <code>http://localhost:8000/docs</code>, stan API: <code>http://localhost:8000/health</code>. Po zmianie kodu przebuduj obraz (<code>--build</code>).</p>
+        <h3>Lokalnie</h3>
+        <pre><code>cd src/language-learning-backend
+uv run uvicorn main:app --reload --port 8000
+
+cd src/language-learning-frontend
+npm.cmd install
+npm.cmd run dev</code></pre>
+        <p>Backend czyta <code>.env</code> ze swojego katalogu (wzór: <code>.env.example</code>); bez niego łączy się z <code>postgresql+asyncpg://postgres:postgres@localhost:5435/slep</code>, więc wystarczy uruchomiony kontener <code>postgres</code>. Serwer Vite przekazuje <code>/api</code> do <code>http://localhost:8000</code> i <code>/model-service</code> (także WebSocket) do <code>http://localhost:5001</code>, obcinając prefiks.</p>
+        <h3>Zmienne frontendu</h3>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>VITE_API_BASE_URL</code></td><td>pusta (ścieżki względne <code>/api/…</code>)</td><td>Adres backendu, gdy nie używamy proxy.</td></tr>
+            <tr><td><code>VITE_MODEL_SERVICE_URL</code></td><td><code>/model-service</code></td><td>Adres model-service (HTTP i WebSocket).</td></tr>
+            <tr><td><code>VITE_GOOGLE_CLIENT_ID</code></td><td>brak</td><td>Client ID Google; bez niego przycisk „Sign in with Google” się nie pokazuje.</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Zmienne <code>VITE_*</code> są wkompilowywane przy budowaniu (<code>npm run build</code>, także w <code>Dockerfile</code> jako argumenty budowania albo z pliku <code>.env</code>).</p>
+        <p class="note">Backend nie ma migracji Alembic. Przy starcie tworzy brakujące tabele (<code>create_all</code>), dodaje kolumnę <code>role</code> do <code>user_credentials</code>, jeśli jej brak, i zakłada konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code> (domyślnie <code>admin@admin.pl</code> / <code>admin</code>). Jeśli to konto istnieje, ale ma inną rolę albo inne hasło, start przywraca rolę i hasło z konfiguracji. Błąd bazy przy starcie jest tylko logowany jako ostrzeżenie.</p>
+      </section>
+
+      <section id="backend">
+        <h2>Backend<a class="anchor" href="#backend" aria-label="Odnośnik do sekcji Backend">#</a></h2>
+        <p>FastAPI + SQLAlchemy async (asyncpg). Wejście to <code>main.py</code>: rejestruje modele, uruchamia inicjalizację bazy, dodaje CORS i montuje routery. Połączenie i sesję daje <code>shared/database.py</code>; sesja z <code>get_db</code> działa jak jedna transakcja na request (commit po sukcesie, rollback po wyjątku).</p>
+        <h3>Warstwy modułu</h3>
+        <p>Każdy moduł w <code>modules/&lt;nazwa&gt;/</code> ma te same cztery katalogi:</p>
+        <ul>
+          <li><code>domain/</code>: encje, obiekty wartości (np. <code>Email</code>, role, typy ćwiczeń) i wyjątki domenowe; bez zależności od FastAPI i SQLAlchemy;</li>
+          <li><code>application/</code>: komendy, DTO, interfejsy repozytoriów i serwisy aplikacyjne z logiką przypadków użycia;</li>
+          <li><code>infrastructure/</code>: modele SQLAlchemy, mapery encja ↔ model i repozytoria Postgres (w <code>auth</code> także bcrypt, JWT, weryfikacja Google i seed admina);</li>
+          <li><code>presentation/</code>: routery (<code>controllers</code>), schematy Pydantic i zależności FastAPI, które składają serwis z repozytoriów.</li>
+        </ul>
+        <h3>Moduły</h3>
+        <table>
+          <thead><tr><th>Moduł</th><th>Odpowiada za</th><th>Tabele</th></tr></thead>
+          <tbody>
+            <tr><td><code>auth</code></td><td>Rejestracja, logowanie e-mailem i przez Google, tokeny, wylogowanie, zmiana hasła, role, zależności <code>get_current_user_id</code> i <code>require_admin</code>.</td><td><code>user_credentials</code>, <code>refresh_tokens</code>, <code>external_identities</code></td></tr>
+            <tr><td><code>users</code></td><td>Profil i preferencje konta (<code>/users/me</code>), zakładane automatycznie przy pierwszym odczycie; starsze trasy CRUD użytkowników.</td><td><code>users</code>, <code>user_profiles</code>, <code>user_preferences</code></td></tr>
+            <tr><td><code>learning</code></td><td>Kurs: działy, lekcje, ćwiczenia z mediami, publikacja i sprawdzanie odpowiedzi.</td><td><code>units</code>, <code>lessons</code>, <code>exercises</code>, <code>exercise_media</code></td></tr>
+            <tr><td><code>progress</code></td><td>XP użytkownika i postęp lekcji (start, ukończenie, reset).</td><td><code>user_progress</code>, <code>lesson_progress</code></td></tr>
+            <tr><td><code>statistics</code></td><td>Aktywność dzienna, raport tygodniowy, trafność i statystyki zbiorcze.</td><td><code>daily_activities</code></td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Moduły korzystają ze swoich repozytoriów nawzajem: <code>progress</code> zapisuje aktywność dnia przez repozytorium <code>statistics</code>, a <code>statistics</code> czyta postęp i kurs.</p>
+      </section>
+
+      <section id="logowanie">
+        <h2>Logowanie i konto<a class="anchor" href="#logowanie" aria-label="Odnośnik do sekcji Logowanie i konto">#</a></h2>
+        <h3>Backend</h3>
+        <ul>
+          <li><strong>E-mail i hasło</strong>: e-mail jest normalizowany do małych liter, hasło ma co najmniej 5 znaków i jest hashowane bcryptem. Rejestracja wymaga powtórzenia hasła i od razu zwraca tokeny.</li>
+          <li><strong>Google</strong>: frontend ładuje Google Identity Services i wysyła ID token do <code>POST /api/v1/auth/google</code>. Backend sprawdza go w <code>https://oauth2.googleapis.com/tokeninfo</code> (i pole <code>aud</code>, gdy ustawiono <code>GOOGLE_CLIENT_ID</code>). Konto Google jest wiązane z istniejącym kontem o tym samym e-mailu albo tworzone bez hasła.</li>
+          <li><strong>Tokeny</strong>: access token to JWT (HS256, <code>JWT_SECRET_KEY</code>, ważny <code>ACCESS_TOKEN_EXPIRE_MINUTES</code> = 60 min) z polami <code>sub</code>, <code>email</code>, <code>role</code>, <code>type</code>. Refresh token to losowy ciąg zapisany w <code>refresh_tokens</code>, ważny <code>REFRESH_TOKEN_EXPIRE_DAYS</code> = 7 dni. Odświeżenie unieważnia stary refresh token i wydaje nową parę (rotacja). Wylogowanie unieważnia podany refresh token, zmiana hasła wszystkie tokeny użytkownika.</li>
+          <li><strong>Role</strong>: <code>user</code> albo <code>admin</code>, zapisane w <code>user_credentials.role</code> i przepisywane do tokenu. Rola admina nie ma endpointu do nadawania; jedyny admin powstaje z seeda przy starcie.</li>
+          <li><strong>Konto i ustawienia</strong>: <code>GET /api/v1/users/me</code> przy pierwszym wywołaniu tworzy profil (nazwa z części e-maila przed „@”) i preferencje (motyw ciemny, cel 50, powiadomienia wyłączone). <code>PUT /api/v1/users/me</code> zapisuje profil i preferencje w jednej transakcji.</li>
+        </ul>
+        <p class="warn">Sekret JWT i hasło konta administratora mają domyślne wartości zapisane w kodzie. Przed wystawieniem aplikacji poza sieć deweloperską ustaw własne (<a href="install.html#konfiguracja">konfiguracja</a>).</p>
+        <h3>Frontend</h3>
+        <ul>
+          <li>Sesja (<code>userId</code>, <code>email</code>, <code>role</code>, tokeny) jest w <code>localStorage</code> pod kluczem <code>slep-learning-auth</code> (<code>src/auth/storage.ts</code>); stary klucz <code>slep-learning-authenticated</code> jest usuwany.</li>
+          <li><code>authenticatedFetch</code> w <code>src/api/client.ts</code> dodaje nagłówek <code>Authorization: Bearer</code>. Po odpowiedzi 401 raz woła <code>/api/v1/auth/refresh</code> (jedno wspólne odświeżenie dla równoległych żądań), zapisuje nowe tokeny i ponawia żądanie. Gdy odświeżenie się nie uda, czyści sesję i wysyła zdarzenie <code>slep:auth-expired</code>, na które <code>AuthProvider</code> wylogowuje użytkownika.</li>
+          <li><code>AuthProvider</code> po zalogowaniu pobiera <code>/users/me</code> i ustawia <code>data-theme</code> na <code>&lt;html&gt;</code> według motywu konta (domyślnie <code>dark</code>). Kolory obu motywów są w <code>src/theme.css</code>, opisuje je <a href="style-guide.html">Styl interfejsu</a>.</li>
+          <li>Przycisk „Log out” woła <code>/auth/logout</code> z refresh tokenem; sesja lokalna jest czyszczona niezależnie od wyniku.</li>
+        </ul>
+      </section>
+
+      <section id="api">
+        <h2>Endpointy API<a class="anchor" href="#api" aria-label="Odnośnik do sekcji Endpointy API">#</a></h2>
+        <p>Wszystkie ścieżki mają prefiks <code>/api/v1</code>. Kolumna „Dostęp”: <em>publiczny</em> (bez tokenu), <em>zalogowany</em> (ważny access token), <em>admin</em> (rola <code>admin</code>), <em>właściciel</em> (zalogowany i to jego konto albo admin).</p>
+        <p class="muted">Każdy router jest zamontowany dwa razy: z prefiksem <code>/api/v1</code> i bez niego (np. <code>/auth/login</code>). Frontend używa tylko wersji z prefiksem. Poza tym są <code>GET /health</code> i <code>GET /</code>.</p>
+        <h3>auth</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/auth/register</code></td><td>publiczny</td><td>Rejestracja (<code>email</code>, <code>password</code>, <code>passwordConfirmation</code>), zwraca tokeny; 409 gdy e-mail zajęty.</td></tr>
+            <tr><td>POST</td><td><code>/auth/login</code></td><td>publiczny</td><td>Logowanie e-mailem i hasłem; 401 przy złych danych.</td></tr>
+            <tr><td>POST</td><td><code>/auth/google</code></td><td>publiczny</td><td>Logowanie ID tokenem Google (<code>idToken</code>).</td></tr>
+            <tr><td>POST</td><td><code>/auth/refresh</code></td><td>publiczny</td><td>Nowa para tokenów za refresh token (rotacja).</td></tr>
+            <tr><td>POST</td><td><code>/auth/logout</code></td><td>publiczny</td><td>Unieważnia podany refresh token.</td></tr>
+            <tr><td>POST</td><td><code>/auth/change-password</code></td><td>zalogowany</td><td>Zmiana hasła i unieważnienie wszystkich sesji. Frontend ma funkcję, ale nie ma jej w interfejsie.</td></tr>
+          </tbody>
+        </table>
+        <h3>users</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/users/me</code></td><td>zalogowany</td><td>Konto z profilem i preferencjami; zakłada je przy pierwszym odczycie.</td></tr>
+            <tr><td>PUT</td><td><code>/users/me</code></td><td>zalogowany</td><td>Zapis ustawień: <code>displayName</code>, <code>country</code> (2 wielkie litery albo puste), <code>theme</code> (<code>light</code>/<code>dark</code>), <code>dailyGoal</code>, <code>notificationsEnabled</code>.</td></tr>
+            <tr><td>POST</td><td><code>/users</code></td><td>admin</td><td>Tworzy profil użytkownika (bez danych logowania).</td></tr>
+            <tr><td>GET</td><td><code>/users</code></td><td>admin</td><td>Lista użytkowników.</td></tr>
+            <tr><td>GET</td><td><code>/users/{user_id}</code></td><td>właściciel</td><td>Użytkownik po id.</td></tr>
+            <tr><td>GET</td><td><code>/users/email/{email}</code>, <code>/users/username/{username}</code></td><td>admin</td><td>Wyszukiwanie po e-mailu lub nazwie.</td></tr>
+            <tr><td>PUT</td><td><code>/users/{user_id}/profile</code>, <code>/users/{user_id}/preferences</code></td><td>właściciel</td><td>Starsze trasy do osobnej zmiany profilu i preferencji.</td></tr>
+            <tr><td>DELETE</td><td><code>/users/{user_id}</code></td><td>admin</td><td>Usuwa użytkownika.</td></tr>
+          </tbody>
+        </table>
+        <h3>learning</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/units</code></td><td>zalogowany</td><td>Działy z listą lekcji (także szkiców).</td></tr>
+            <tr><td>POST</td><td><code>/units</code></td><td>admin</td><td>Nowy dział (<code>title</code>, <code>order</code>).</td></tr>
+            <tr><td>GET</td><td><code>/units/{unit_id}</code></td><td>zalogowany</td><td>Dział z lekcjami.</td></tr>
+            <tr><td>PUT, DELETE</td><td><code>/units/{unit_id}</code></td><td>admin</td><td>Edycja, usunięcie działu z lekcjami.</td></tr>
+            <tr><td>GET</td><td><code>/lessons/by-unit/{unit_id}</code></td><td>zalogowany</td><td>Lekcje działu.</td></tr>
+            <tr><td>POST</td><td><code>/lessons/for-unit/{unit_id}</code></td><td>admin</td><td>Nowa lekcja (<code>title</code>, <code>description</code>, <code>order</code>), status <code>draft</code>.</td></tr>
+            <tr><td>GET</td><td><code>/lessons/{lesson_id}</code></td><td>zalogowany</td><td>Lekcja z ćwiczeniami bez poprawnych odpowiedzi.</td></tr>
+            <tr><td>PUT, DELETE</td><td><code>/lessons/{lesson_id}</code></td><td>admin</td><td>Edycja, usunięcie lekcji z ćwiczeniami.</td></tr>
+            <tr><td>POST</td><td><code>/lessons/{lesson_id}/publish</code></td><td>admin</td><td>Zmienia status na <code>published</code>.</td></tr>
+            <tr><td>GET</td><td><code>/exercises/by-lesson/{lesson_id}</code></td><td>zalogowany</td><td>Ćwiczenia lekcji bez odpowiedzi.</td></tr>
+            <tr><td>GET</td><td><code>/exercises/by-lesson/{lesson_id}/full</code></td><td>admin</td><td>Ćwiczenia z odpowiedziami.</td></tr>
+            <tr><td>POST</td><td><code>/exercises/for-lesson/{lesson_id}</code></td><td>admin</td><td>Nowe ćwiczenie: <code>type</code> (<code>single</code>/<code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code>, <code>media</code> (lista <code>{type: image|video, url}</code>).</td></tr>
+            <tr><td>GET</td><td><code>/exercises/{exercise_id}</code></td><td>zalogowany</td><td>Ćwiczenie bez odpowiedzi.</td></tr>
+            <tr><td>GET</td><td><code>/exercises/{exercise_id}/full</code></td><td>admin</td><td>Ćwiczenie z odpowiedzią.</td></tr>
+            <tr><td>PUT, DELETE</td><td><code>/exercises/{exercise_id}</code></td><td>admin</td><td>Edycja, usunięcie ćwiczenia.</td></tr>
+            <tr><td>POST</td><td><code>/exercises/{exercise_id}/validate</code></td><td>zalogowany</td><td>Porównuje <code>submittedAnswer</code> z odpowiedzią (bez wielkości liter i nadmiarowych spacji); zwraca <code>isCorrect</code>, <code>earnedPoints</code>, <code>expectedAnswer</code>, <code>feedback</code>.</td></tr>
+          </tbody>
+        </table>
+        <h3>progress</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/progress</code></td><td>zalogowany</td><td>Rekord XP użytkownika (tworzony, jeśli brak).</td></tr>
+            <tr><td>GET</td><td><code>/progress/summary</code></td><td>zalogowany</td><td>Suma XP, liczba i id ukończonych lekcji.</td></tr>
+            <tr><td>GET</td><td><code>/progress/lessons/{lesson_id}</code></td><td>zalogowany</td><td>Postęp lekcji (ukończona, liczba prób, daty).</td></tr>
+            <tr><td>POST</td><td><code>/progress/lessons/{lesson_id}/start</code></td><td>zalogowany</td><td>Liczy nową próbę lekcji.</td></tr>
+            <tr><td>POST</td><td><code>/progress/lessons/{lesson_id}/complete</code></td><td>zalogowany</td><td>Oznacza lekcję jako ukończoną. Przy pierwszym ukończeniu dodaje <code>xpReward</code> (1–1000, domyślnie 10) do XP i do aktywności dnia.</td></tr>
+            <tr><td>POST</td><td><code>/progress/lessons/{lesson_id}/reset</code></td><td>zalogowany</td><td>Zeruje postęp lekcji.</td></tr>
+          </tbody>
+        </table>
+        <h3>statistics</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/statistics</code></td><td>zalogowany</td><td>XP, ukończone lekcje i działy, trafność, liczba aktywnych dni.</td></tr>
+            <tr><td>GET</td><td><code>/statistics/weekly?date=RRRR-MM-DD</code></td><td>zalogowany</td><td>Tydzień (poniedziałek–niedziela) zawierający datę (domyślnie dziś): XP i lekcje na każdy dzień, sumy, średnie XP dziennie.</td></tr>
+            <tr><td>GET</td><td><code>/statistics/accuracy</code></td><td>zalogowany</td><td>Trafność w %: ukończone lekcje / suma prób.</td></tr>
+            <tr><td>POST</td><td><code>/statistics/record</code></td><td>zalogowany</td><td>Dopisuje XP i lekcje do aktywności dnia (<code>xp</code>, <code>lessonsCompleted</code>, opcjonalnie <code>activityDate</code>); przy zerach nic nie zapisuje.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="lekcje">
+        <h2>Kurs i przebieg lekcji<a class="anchor" href="#lekcje" aria-label="Odnośnik do sekcji Kurs i przebieg lekcji">#</a></h2>
+        <h3>Model kursu</h3>
+        <ul>
+          <li><strong>Dział (unit)</strong>: tytuł i kolejność; zawiera lekcje.</li>
+          <li><strong>Lekcja</strong>: tytuł, opis, kolejność i status <code>draft</code> / <code>published</code> (enum ma też <code>archived</code>, ale żaden endpoint go nie ustawia). Status jest tylko etykietą: lista dla uczącego się pokazuje też szkice.</li>
+          <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo).</li>
+          <li><strong>Postęp</strong>: jeden rekord XP na użytkownika, rekord na parę użytkownik–lekcja (ukończona, próby) i aktywność dzienna (XP, ukończone lekcje).</li>
+        </ul>
+        <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia.</p>
+
+        <h3>Lekcja krok po kroku</h3>
+        <ol>
+          <li><code>LessonPage</code> szuka lekcji wbudowanej o tym id, a jeśli jej nie ma, pobiera <code>GET /lessons/{id}</code>. Dla lekcji z bazy woła <code>POST /progress/lessons/{id}/start</code>.</li>
+          <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream</code> (<code>wss:</code> na HTTPS).</li>
+          <li>Po komunikacie <code>ready</code> frontend wysyła klatki: obraz z wideo przeskalowany do 640×360, JPEG o jakości 0,7, jako binarna wiadomość. Kolejną klatkę wysyła 100&nbsp;ms po potwierdzeniu <code>frame_received</code> poprzedniej (najwyżej ok. 10 klatek/s).</li>
+          <li>Potwierdzenie zawiera <code>hand_detected</code> i opcjonalnie <code>prediction</code> (<code>label</code>, <code>score</code>, <code>margin</code>). Każda nowa predykcja jest sprawdzana: dla ćwiczeń z bazy przez <code>POST /exercises/{id}/validate</code> z etykietą jako odpowiedzią, dla lekcji wbudowanych lokalnie (porównanie bez wielkości liter). Ocena pewności nie jest brana pod uwagę.</li>
+          <li>Poprawny znak: strumień się zamyka, punkty ćwiczenia są doliczane, po 2&nbsp;s następne ćwiczenie. Brak poprawnego znaku w ciągu 30&nbsp;s: komunikat o błędzie i powrót do stanu gotowości. Zerwane połączenie: <code>toast.error</code>.</li>
+          <li>Po ostatnim ćwiczeniu: lekcja z bazy woła <code>POST /progress/lessons/{id}/complete</code> z <code>xpReward</code> = suma punktów (co najmniej 10), lekcja wbudowana woła <code>POST /statistics/record</code>. Ekran końcowy pokazuje punkty sesji i XP (bonus tylko przy pierwszym ukończeniu).</li>
+        </ol>
+        <p>Szczegóły protokołu po stronie modelu i rozpoznawania: <a href="model-service.html">model-service</a>.</p>
+
+        <h3>Playground</h3>
+        <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code>) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
+        <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
+      </section>
+
+      <section id="admin">
+        <h2>Panel administratora<a class="anchor" href="#admin" aria-label="Odnośnik do sekcji Panel administratora">#</a></h2>
+        <p>Strona <code>/admin</code> jest dostępna tylko dla roli <code>admin</code> (inni są przekierowywani na <code>/lessons</code>, a link w panelu bocznym jest ukryty). Backend i tak sprawdza rolę w każdym endpoincie zapisu.</p>
+        <ul>
+          <li>Tworzenie, edycja i usuwanie działów, lekcji i ćwiczeń (usunięcie wymaga potwierdzenia i kasuje elementy podrzędne).</li>
+          <li>Publikacja lekcji.</li>
+          <li>Ćwiczenie: wybór znaku z listy klas modelu (<code>GET /model-service/api/v1/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, lista znaków z <code>lessons.ts</code>), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
+          <li>Import danych startowych: jeden dział z sześcioma opublikowanymi lekcjami z <code>lessons.ts</code>, po jednym ćwiczeniu (10 pkt) na znak.</li>
+        </ul>
+        <p class="muted">Panel nie zarządza użytkownikami ani rolami.</p>
+      </section>
+
+      <section id="frontend">
+        <h2>Frontend<a class="anchor" href="#frontend" aria-label="Odnośnik do sekcji Frontend">#</a></h2>
+        <p>React 19, TypeScript, Vite, React Router, Tailwind CSS, <code>sonner</code> do komunikatów. Kompilator React jest włączony przez Babel.</p>
+        <h3>Trasy (<code>src/router/routes.ts</code>, <code>AppRoutes.tsx</code>)</h3>
+        <table>
+          <thead><tr><th>Ścieżka</th><th>Strona</th><th>Plik</th></tr></thead>
+          <tbody>
+            <tr><td><code>/login</code>, <code>/register</code></td><td>Logowanie / rejestracja (ten sam komponent, dostępny tylko bez sesji)</td><td><code>pages/auth/LoginPage.tsx</code></td></tr>
+            <tr><td><code>/lessons</code></td><td>Lista działów i lekcji, postęp kursu</td><td><code>pages/lessons/LessonsPage.tsx</code></td></tr>
+            <tr><td><code>/lessons/:lessonId</code></td><td>Lekcja</td><td><code>pages/lessons/LessonPage.tsx</code></td></tr>
+            <tr><td><code>/playground</code></td><td>Playground</td><td><code>pages/lessons/PlaygroundPage.tsx</code></td></tr>
+            <tr><td><code>/statistics</code></td><td>Statystyki i raport tygodniowy</td><td><code>pages/statistics/StatisticsPage.tsx</code></td></tr>
+            <tr><td><code>/settings</code></td><td>Ustawienia konta</td><td><code>pages/settings/SettingsPage.tsx</code></td></tr>
+            <tr><td><code>/admin</code></td><td>Panel administratora</td><td><code>pages/admin/AdminPage.tsx</code></td></tr>
+          </tbody>
+        </table>
+        <p>Bez sesji każda inna ścieżka prowadzi do <code>/login</code>, z sesją nieznane ścieżki prowadzą do <code>/lessons</code>.</p>
+        <h3>Struktura <code>src/</code></h3>
+        <ul>
+          <li><code>api/</code>: funkcje wywołań backendu (<code>auth</code>, <code>users</code>, <code>learning</code>, <code>progress</code>, <code>statistics</code>) i model-service (<code>prediction</code>, lista klas w <code>learning</code>); wspólny <code>client.ts</code>.</li>
+          <li><code>auth/</code>: <code>AuthProvider</code>, <code>useAuth</code> i zapis sesji.</li>
+          <li><code>components/layout/</code>: <code>AppLayout</code> (topbar + panel boczny + treść), <code>Topbar</code> (użytkownik, wylogowanie), <code>Sidebar</code> (Lessons, Playground, Statistics, Settings, Admin Panel), <code>AppSwitcher</code> (przełącznik aplikacji). Wygląd opisuje <a href="style-guide.html">Styl interfejsu</a>.</li>
+          <li><code>components/ui/classes.ts</code>: wspólne klasy Tailwind.</li>
+          <li><code>pages/</code>, <code>router/</code>, <code>types/</code>, <code>data/lessons.ts</code> (lekcje wbudowane), <code>utils/media.ts</code> (rozpoznawanie linków YouTube/Vimeo/wideo).</li>
+          <li><code>theme.css</code>: tokeny kolorów dla <code>data-theme="dark"</code> i <code>"light"</code>; motyw zmienia się w Settings i jest zapisywany na koncie.</li>
+        </ul>
+        <p>Komendy: <code>npm.cmd run lint</code>, <code>npm.cmd run build</code> (<code>tsc -b</code> + <code>vite build</code>), <code>npm.cmd run dev</code>.</p>
+      </section>
+
+      <section id="testy">
+        <h2>Testy<a class="anchor" href="#testy" aria-label="Odnośnik do sekcji Testy">#</a></h2>
+        <pre><code>cd src/language-learning-backend
+uv run pytest</code></pre>
+        <p>Testy nie potrzebują bazy: podmieniają repozytoria na wersje w pamięci (<code>app.dependency_overrides</code>) i wołają API przez <code>TestClient</code>.</p>
+        <table>
+          <thead><tr><th>Plik</th><th>Co sprawdza</th></tr></thead>
+          <tbody>
+            <tr><td><code>tests/test_auth.py</code></td><td>bcrypt, JWT, tokeny <code>mock_</code> Google, rejestracja i logowanie, logowanie Google, endpointy auth.</td></tr>
+            <tr><td><code>tests/test_learning.py</code></td><td>Sprawdzanie odpowiedzi i kolejności w domenie, serwisy kursu, endpointy oraz uprawnienia user/admin.</td></tr>
+            <tr><td><code>tests/test_progress.py</code></td><td>XP i postęp lekcji (ukończenie, reset), serwis i endpointy.</td></tr>
+            <tr><td><code>tests/test_statistics.py</code></td><td>Aktywność dzienna, trafność, raport tygodniowy, zapis aktywności przy ukończeniu lekcji, endpointy.</td></tr>
+            <tr><td><code>tests/test_user_settings.py</code></td><td>Zakładanie profilu przy pierwszym odczycie, zapis ustawień, walidacja, brak dostępu do cudzych kont, wymóg logowania.</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Frontend nie ma testów automatycznych; sprawdza go <code>npm.cmd run lint</code> i <code>npm.cmd run build</code>.</p>
+      </section>
+
+      <section id="otwarte">
+        <h2>Otwarte kwestie<a class="anchor" href="#otwarte" aria-label="Odnośnik do sekcji Otwarte kwestie">#</a></h2>
+        <ul>
+          <li>Ukończenie lekcji i XP zgłasza przeglądarka, a <code>/exercises/{id}/validate</code> przyjmuje dowolną etykietę, więc postęp da się zgłosić bez pokazywania znaków. Reset lekcji pozwala ponownie zdobyć XP.</li>
+          <li>Lekcja, której suma punktów przekracza 1000, nie zapisze ukończenia (limit <code>xpReward</code>), a frontend ignoruje ten błąd.</li>
+          <li>CORS dopuszcza wszystkie źródła razem z poświadczeniami.</li>
+          <li>Plik <code>docker-compose.language-learning.yml</code> wystawia frontend tylko na porcie 3001 (HTTP), który przekierowuje na niewystawiony 3443.</li>
+        </ul>
+        <p class="note"><strong>Plan (osobny PR)</strong>Zostaje tylko <code>src/language-learning-backend/docker-compose.yml</code>, a <code>docker-compose.language-learning.yml</code> zostanie usunięty. Dane language-learning przejdą do osobnej bazy <code>language_learning</code>, a backend na migracje Alembic.</p>
+                <p class="todo">Do ustalenia: czy szkice lekcji mają być ukryte przed uczącymi się i do czego służy status <code>archived</code>.</p>
+        <p class="todo">Do ustalenia: jak nadawać rolę administratora innym kontom niż seedowane.</p>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/language-learning.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SLEP w skrócie: film z demem, aplikacje do zbierania danych i do nauki języka migowego oraz pierwsze kroki.">
+<title>Intro · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="index" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Projekt</p>
+      <h1>SLEP: polski język migowy</h1>
+      <p class="lead">Zbieramy i opisujemy nagrania języka migowego, trenujemy na nich modele rozpoznawania gestów i uczymy języka migowego z kamerą.</p>
+    </header>
+
+    <!-- Film z demem: zamień ten blok na <video controls src="assets/demo.mp4" poster="..."></video>
+         albo osadzony odtwarzacz (iframe) w tym samym kontenerze .video. -->
+    <div class="video" role="img" aria-label="Miejsce na film z demem projektu">
+      <span class="video-play" aria-hidden="true">▶</span>
+      <p>Film z demem pojawi się wkrótce.</p>
+    </div>
+
+    <div class="panel">
+      <section id="aplikacje">
+        <h2>Aplikacje<a class="anchor" href="#aplikacje" aria-label="Odnośnik do sekcji Aplikacje">#</a></h2>
+        <div class="app-cards">
+          <a class="app-card" data-app="data-collection" href="https://localhost:3444/">
+            <span class="app-tile" aria-hidden="true">D</span>
+            <span>
+              <strong>Data collector</strong>
+              <span>Nagrywanie i import wideo, oznaczanie gestów w edytorze i eksport zbiorów do treningu.</span>
+              <span class="app-card-url" data-app-url="data-collection">https://localhost:3444</span>
+            </span>
+          </a>
+          <a class="app-card" data-app="language-learning" href="https://localhost:3443/">
+            <span class="app-tile" aria-hidden="true">S</span>
+            <span>
+              <strong>Sign language learning</strong>
+              <span>Lekcje i Playground: pokazujesz znaki do kamery, a model rozpoznaje je na żywo.</span>
+              <span class="app-card-url" data-app-url="language-learning">https://localhost:3443</span>
+            </span>
+          </a>
+        </div>
+      </section>
+
+      <section id="pierwsze-kroki">
+        <h2>Pierwsze kroki<a class="anchor" href="#pierwsze-kroki" aria-label="Odnośnik do sekcji Pierwsze kroki">#</a></h2>
+        <ol class="steps">
+          <li><strong>Otwórz aplikację.</strong> Przy pierwszej wizycie przeglądarka ostrzeże o certyfikacie (jest wystawiony lokalnie, bo kamera działa tylko przez HTTPS). Zaakceptuj go, by przejść dalej.</li>
+          <li><strong>Załóż konto albo się zaloguj.</strong> Konta w Data collector i w Sign language learning są osobne.</li>
+          <li><strong>Data collector:</strong> utwórz zbiór, nagraj albo zaimportuj wideo i oznacz gesty w edytorze.</li>
+          <li><strong>Sign language learning:</strong> wybierz lekcję albo Playground i pokazuj znaki do kamery.</li>
+        </ol>
+        <p class="muted">Między aplikacjami i tą dokumentacją przełączasz się kafelkiem w lewym górnym rogu. Więcej: <a href="dc-user-guide.html">instrukcja użytkownika Data collector</a>, a dla deweloperów <a href="overview.html">wprowadzenie techniczne</a> i <a href="install.html">instalacja</a>.</p>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/index.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>

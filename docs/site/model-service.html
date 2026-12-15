@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Usługa rozpoznawania gestów: model, artefakty, API i strumień klatek.">
+<title>Model-service · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="model-service" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Nauka języka</p>
+      <h1>Model-service</h1>
+      <p class="lead">Usługa rozpoznawania gestów: model, artefakty, API i strumień klatek.</p>
+    </header>
+    <div class="panel">
+      <section id="cel">
+        <h2>Do czego służy<a class="anchor" href="#cel" aria-label="Odnośnik do sekcji Do czego służy">#</a></h2>
+        <p>Model-service (<code>src/model-service</code>) rozpoznaje pojedynczy, izolowany znak z nagrania albo ze strumienia klatek z kamery. Korzysta z niego <a href="language-learning.html">Sign language learning</a> (lekcje i Playground). To osobna aplikacja FastAPI bez bazy danych i bez stanu między restartami.</p>
+        <p>Przebieg rozpoznania:</p>
+        <ol>
+          <li><strong>Punkty charakterystyczne.</strong> MediaPipe Hand Landmarker (do 2 dłoni) i Pose Landmarker (1 osoba) w trybie wideo. Z każdej klatki powstaje wektor 144 liczb: 6 punktów pozy (barki, łokcie, nadgarstki) × xyz oraz 21 punktów lewej i prawej dłoni × xyz. Dłonie są przypisywane do strony ciała po odległości od nadgarstków z pozy; bez pozy decyduje etykieta „handedness” z MediaPipe, odwrócona („Right” trafia do lewej dłoni). Brakujące punkty to <code>NaN</code>.</li>
+          <li><strong>Przetwarzanie sekwencji.</strong> Dłoń widoczna w mniej niż 15% klatek jest zastępowana pozycją barku, luki są interpolowane, klatki bez ruchu usuwane (jeśli zostaje co najmniej 10 ruchomych), sekwencja wygładzana filtrem Savitzky’ego–Golaya, centrowana między barkami i skalowana szerokością barków, a na końcu przepróbkowana do <code>target_len</code> klatek (domyślnie 60).</li>
+          <li><strong>Enkoder.</strong> Transformer (<code>app/model.py</code>) zamienia sekwencję w 64-wymiarowy embedding. Nie ma głowicy klasyfikującej: to model uczony metrycznie.</li>
+          <li><strong>Najbliżsi sąsiedzi.</strong> Embedding jest porównywany (iloczyn skalarny po normalizacji L2, czyli podobieństwo kosinusowe) z embeddingami nagrań treningowych w indeksie FAISS <code>IndexFlatIP</code> budowanym w pamięci przy starcie.</li>
+          <li><strong>Wynik.</strong> <code>label</code> to etykieta najbliższego sąsiada, <code>score</code> to jego podobieństwo, a <code>margin</code> to różnica między <code>score</code> a podobieństwem najbliższego sąsiada z <em>inną</em> etykietą. Przeszukiwanych jest <code>min(liczba wektorów, max(20, faiss_search_k, 3 × liczba klas))</code> sąsiadów.</li>
+        </ol>
+        <p class="muted">Kod: <code>app/main.py</code> (API), <code>app/inference.py</code> (ładowanie modelu, FAISS, pula), <code>app/landmarks.py</code> (MediaPipe i przetwarzanie), <code>app/streaming.py</code> (okno przesuwne strumienia), <code>app/config.py</code> (ustawienia).</p>
+      </section>
+
+      <section id="uruchomienie">
+        <h2>Uruchomienie<a class="anchor" href="#uruchomienie" aria-label="Odnośnik do sekcji Uruchomienie">#</a></h2>
+        <h3 id="uruchomienie-docker">Docker</h3>
+        <p>Usługa <code>model-service</code> w <code>docker-compose.yml</code> wystawia port <code>5001:5001</code> i montuje wolumen <code>model-service-storage</code> w <code>/app/storage</code>. Ogólne przygotowanie Dockera, plików <code>.env</code> i GPU opisuje <a href="install.html">Instalacja i Docker</a>.</p>
+        <pre><code>docker compose up model-service -d
+docker compose up --build --force-recreate model-service -d   # po zmianie kodu</code></pre>
+        <p>Obraz bazuje na <code>ghcr.io/astral-sh/uv:python3.12-bookworm-slim</code> z bibliotekami systemowymi dla OpenCV i MediaPipe (<code>libgl1</code>, <code>libglib2.0-0</code>, <code>libgles2</code>, <code>libegl1</code>). Katalog <code>storage/</code> nie trafia do obrazu (<code>.dockerignore</code>), więc artefakty leżą wyłącznie w wolumenie.</p>
+        <h3 id="uruchomienie-lokalnie">Lokalnie (uv)</h3>
+        <pre><code>cd src/model-service
+uv sync
+uv run scripts/fetch_artifacts.py
+uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload</code></pre>
+        <p>Wymagany Python 3.12. PyTorch instaluje się z indeksu <code>pytorch-cu126</code> (wersja z CUDA 12.6) także na maszynach bez GPU. Na Windowsie pliki <code>.task</code> MediaPipe są przed załadowaniem kopiowane do <code>%TEMP%\slep-mediapipe-models</code>, bo natywna biblioteka MediaPipe nie otwiera ścieżek ze znakami spoza ASCII.</p>
+        <h3 id="start">Co się dzieje przy starcie</h3>
+        <ol>
+          <li>Kontener uruchamia <code>python scripts/fetch_artifacts.py</code>, a potem <code>uvicorn app.main:app --host 0.0.0.0 --port 5001</code> (bez <code>--reload</code>). Skrypt pomija pliki, które już istnieją w <code>storage/</code>; <code>--force</code> pobiera je ponownie.</li>
+          <li>Aplikacja sprawdza, czy istnieją wszystkie cztery artefakty. Jeśli któregoś brakuje, start kończy się błędem <code>Required model artifacts are missing</code> z listą ścieżek.</li>
+          <li>Ładuje enkoder na wybrane urządzenie, wczytuje embeddingi, buduje indeks FAISS i tworzy pulę landmarkerów MediaPipe.</li>
+        </ol>
+        <div class="warn"><strong>Gdy pobieranie z Google Drive nie działa:</strong> pobierz pliki ręcznie do <code>src/model-service/storage/</code> (układ jak w tabeli artefaktów), a w <code>docker-compose.yml</code> zamień wolumen na zakomentowany bind mount <code>./src/model-service/storage:/app/storage</code>.</div>
+        <p class="note">Na razie artefakty wgrywa na Google Drive ręcznie zespół projektu. Gdy link przestanie działać, wgraj pliki do wolumenu ręcznie (zakomentowana ścieżka w <code>docker-compose.yml</code>).</p>
+      </section>
+
+      <section id="artefakty">
+        <h2>Artefakty modelu<a class="anchor" href="#artefakty" aria-label="Odnośnik do sekcji Artefakty modelu">#</a></h2>
+        <p>Artefakty nie są w repozytorium (<code>.gitignore</code> zostawia tylko <code>.gitkeep</code>). Pobiera je <code>scripts/fetch_artifacts.py</code>.</p>
+        <table>
+          <thead><tr><th>Plik w <code>storage/</code></th><th>Źródło</th><th>Zawartość</th></tr></thead>
+          <tbody>
+            <tr><td><code>encoder/best_encoder.pt</code></td><td>Google Drive, id <code>1o_1z-VICTZBdU_lUBpBlcKrnwUPbRIB8</code> (przez <code>gdown</code>)</td><td>Checkpoint PyTorch: <code>config</code> (<code>input_dim</code>, <code>hidden_dim</code>, <code>num_layers</code>, <code>dropout</code>, opcjonalnie <code>normalize_embeddings</code>), <code>model_state</code> i <code>label_map</code>.</td></tr>
+            <tr><td><code>embeddings/train_embeddings.npz</code></td><td>Google Drive, id <code>1BZPpKk0O0dHxZU6Sj7CkI1nyFqdip6sJ</code></td><td>Embeddingi nagrań treningowych. Usługa czyta tablice <code>embeddings</code>, <code>labels</code> (id klasy dla każdego wektora) i <code>id_to_label</code> (nazwy klas).</td></tr>
+            <tr><td><code>mediapipe/hand_landmarker.task</code></td><td><code>storage.googleapis.com/mediapipe-models/…/hand_landmarker/float16/latest/</code></td><td>Model MediaPipe do punktów dłoni.</td></tr>
+            <tr><td><code>mediapipe/pose_landmarker_full.task</code></td><td><code>storage.googleapis.com/mediapipe-models/…/pose_landmarker_full/float16/latest/</code></td><td>Model MediaPipe do punktów pozy (wariant „full”).</td></tr>
+          </tbody>
+        </table>
+        <p>Lista klas, które usługa rozpoznaje, pochodzi z <code>id_to_label</code> w pliku embeddingów (zwraca ją <code>GET /api/v1/classes</code>). Etykiety w lekcjach frontendu muszą się z nią zgadzać.</p>
+        <h3 id="research">Związek z <code>research/</code></h3>
+        <p>Architektura enkodera i przetwarzanie punktów są przeniesione z <code>research/test_version/</code> (<code>Models/Transformer_encoder.py</code>, <code>DataProcessing/collector.py</code>, <code>DataProcessing/preprocessing.py</code>), żeby usługa nie zależała od projektu badawczego. Format artefaktów odpowiada temu, co zapisuje <code>research/test_version/TrainModel/train.py</code> w <code>Models/&lt;Model&gt;_Checkpoints/</code> (<code>best_encoder.pt</code>, <code>train_embeddings.npz</code>).</p>
+        <div class="warn"><strong>Uwaga:</strong> przetwarzanie musi być identyczne jak przy treningu. Zmiana długości sekwencji, kolejności cech albo kroku przetwarzania w <code>research/</code> bez zmiany w <code>app/landmarks.py</code> (i odwrotnie) psuje wyniki bez żadnego błędu.</div>
+        <p class="todo">Do ustalenia: z którego treningu (data, zbiór danych, wersja kodu) pochodzą obecne pliki na Google Drive i jak publikować nowy model. Usługa obsługuje tylko enkoder Transformer, mimo że <code>research/</code> trenuje też LSTM/GRU.</p>
+      </section>
+
+      <section id="konfiguracja">
+        <h2>Konfiguracja<a class="anchor" href="#konfiguracja" aria-label="Odnośnik do sekcji Konfiguracja">#</a></h2>
+        <p>Ustawienia czyta <code>Settings</code> z <code>app/config.py</code>: zmienne środowiskowe z przedrostkiem <code>MODEL_SERVICE_</code> albo plik <code>.env</code> w bieżącym katalogu roboczym. <code>docker-compose.yml</code> nie ustawia żadnej z nich.</p>
+        <table>
+          <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
+          <tbody>
+            <tr><td><code>MODEL_SERVICE_HAND_MODEL_PATH</code></td><td><code>storage/mediapipe/hand_landmarker.task</code></td><td>Model MediaPipe dłoni.</td></tr>
+            <tr><td><code>MODEL_SERVICE_POSE_MODEL_PATH</code></td><td><code>storage/mediapipe/pose_landmarker_full.task</code></td><td>Model MediaPipe pozy.</td></tr>
+            <tr><td><code>MODEL_SERVICE_ENCODER_CHECKPOINT_PATH</code></td><td><code>storage/encoder/best_encoder.pt</code></td><td>Checkpoint enkodera.</td></tr>
+            <tr><td><code>MODEL_SERVICE_TRAIN_EMBEDDINGS_PATH</code></td><td><code>storage/embeddings/train_embeddings.npz</code></td><td>Embeddingi treningowe do FAISS.</td></tr>
+            <tr><td><code>MODEL_SERVICE_DEVICE</code></td><td><code>cuda</code>, jeśli PyTorch widzi GPU, inaczej <code>cpu</code></td><td>Urządzenie enkodera.</td></tr>
+            <tr><td><code>MODEL_SERVICE_LANDMARKER_POOL_SIZE</code></td><td><code>2</code></td><td>Liczba par landmarkerów (dłoń + poza) dla <code>POST /api/v1/predict</code>, czyli ile nagrań jest przetwarzanych równolegle.</td></tr>
+            <tr><td><code>MODEL_SERVICE_LANDMARKER_CHECKOUT_TIMEOUT_SECONDS</code></td><td><code>30.0</code></td><td>Jak długo żądanie czeka na wolną parę z puli, zanim dostanie 503.</td></tr>
+            <tr><td><code>MODEL_SERVICE_TARGET_LEN</code></td><td><code>60</code></td><td>Liczba klatek po przepróbkowaniu, przed enkoderem. Musi zgadzać się z treningiem.</td></tr>
+            <tr><td><code>MODEL_SERVICE_MIN_GESTURE_FRAMES</code></td><td><code>8</code></td><td>Minimalna liczba klatek nagrania w <code>/predict</code>; krótsze dają 422. Strumień tego nie używa.</td></tr>
+            <tr><td><code>MODEL_SERVICE_FAISS_SEARCH_K</code></td><td><code>10</code></td><td>Liczba sąsiadów do przeszukania; ma znaczenie tylko powyżej 20 i powyżej 3 × liczba klas (patrz wzór wyżej).</td></tr>
+            <tr><td><code>MODEL_SERVICE_MAX_UPLOAD_MB</code></td><td><code>200</code></td><td>Limit rozmiaru nagrania w <code>/predict</code>.</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Domyślne ścieżki są absolutne, liczone od katalogu <code>src/model-service</code> (w kontenerze <code>/app</code>).</p>
+      </section>
+
+      <section id="gpu">
+        <h2>GPU i CPU<a class="anchor" href="#gpu" aria-label="Odnośnik do sekcji GPU i CPU">#</a></h2>
+        <ul>
+          <li><strong>Enkoder (PyTorch)</strong> działa na <code>cuda</code>, jeśli GPU jest widoczne, inaczej na <code>cpu</code>. Wybrane urządzenie zwraca <code>GET /api/v1/health</code> w polu <code>device</code>.</li>
+          <li><strong>FAISS</strong> zawsze liczy na CPU (pakiet <code>faiss-cpu</code>).</li>
+          <li><strong>MediaPipe</strong> korzysta z domyślnych opcji (bez ustawionego delegata GPU), więc według kodu liczy na CPU. Obraz instaluje <code>libegl1</code> i <code>libgles2</code>, ale kod ich jawnie nie wykorzystuje.</li>
+        </ul>
+        <p>Bez dodatkowych kroków kontener działa na CPU. GPU (NVIDIA, z <code>nvidia-container-toolkit</code> na hoście) włącza nakładka <code>docker-compose.gpu.yml</code>, która rezerwuje jedną kartę dla <code>model-service</code>:</p>
+        <pre><code>docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d model-service
+# albo na stałe w lokalnym .env:
+COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
+        <p class="note"><strong>Plan</strong>MediaPipe ma docelowo działać z delegatem GPU, jeśli to możliwe (biblioteki EGL są już w obrazie).</p>
+      </section>
+
+      <section id="api">
+        <h2>API HTTP<a class="anchor" href="#api" aria-label="Odnośnik do sekcji API HTTP">#</a></h2>
+        <p>Bezpośrednio: <code>http://localhost:5001</code>. Przez nginx frontendu Sign language learning: <code>https://localhost:3443/model-service/…</code> (patrz <a href="#proxy">proxy</a>). Interfejs Swagger FastAPI jest pod <code>/docs</code>. Usługa nie ma uwierzytelniania.</p>
+        <table>
+          <thead><tr><th>Metoda i ścieżka</th><th>Wejście</th><th>Odpowiedź</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST /api/v1/predict</code></td><td>Multipart, pole <code>video</code>. Typ: <code>video/mp4</code>, <code>video/quicktime</code>, <code>video/x-msvideo</code> albo <code>video/webm</code>.</td><td><code>{label, score, margin}</code></td></tr>
+            <tr><td><code>GET /api/v1/health</code></td><td>—</td><td><code>{status: "ok", device, num_classes, faiss_size}</code>; <code>faiss_size</code> to liczba wektorów w indeksie.</td></tr>
+            <tr><td><code>GET /api/v1/classes</code></td><td>—</td><td>Lista nazw klas (<code>id_to_label</code>).</td></tr>
+            <tr><td><code>GET /api/v1/poses</code></td><td>—</td><td>To samo co <code>/classes</code> (alias).</td></tr>
+            <tr><td><code>WS /api/v1/frames/stream</code></td><td>Klatki JPEG</td><td>Patrz <a href="#strumien">strumień klatek</a>.</td></tr>
+          </tbody>
+        </table>
+        <h3 id="predict">POST /api/v1/predict</h3>
+        <pre><code>curl -F "video=@sample.mp4;type=video/mp4" http://localhost:5001/api/v1/predict</code></pre>
+        <p>Nagranie jest zapisywane do pliku tymczasowego, przetwarzane klatka po klatce w osobnym wątku i usuwane. Błędy:</p>
+        <table>
+          <thead><tr><th>Kod</th><th>Kiedy</th></tr></thead>
+          <tbody>
+            <tr><td><code>415</code></td><td>Nieobsługiwany <code>Content-Type</code> pola <code>video</code>.</td></tr>
+            <tr><td><code>413</code></td><td>Plik większy niż <code>max_upload_mb</code> (domyślnie 200 MB). Sprawdzane po wczytaniu całego pliku do pamięci.</td></tr>
+            <tr><td><code>422</code></td><td>Nagrania nie da się otworzyć albo ma mniej niż <code>min_gesture_frames</code> klatek. Także brak pola <code>video</code> (walidacja FastAPI).</td></tr>
+            <tr><td><code>503</code></td><td>Wszystkie pary landmarkerów z puli są zajęte dłużej niż <code>landmarker_checkout_timeout_seconds</code> (domyślnie 30 s).</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Frontend ma funkcję wysyłającą nagranie WebM na <code>/predict</code> (<code>src/api/prediction.ts</code>), ale lekcje korzystają ze strumienia klatek. Panel admina czyta listę klas z <code>/api/v1/classes</code>.</p>
+        <h3 id="pula">Pula landmarkerów</h3>
+        <p>Landmarkery MediaPipe w trybie wideo wymagają rosnących znaczników czasu i nie mogą być używane równolegle. Dlatego <code>/predict</code> wypożycza z puli jedną parę (dłoń + poza) na całe nagranie i ją oddaje; każda para pamięta swój przesunięty znacznik czasu, żeby kolejne nagrania miały czasy rosnące. Rozmiar puli: <code>landmarker_pool_size</code>. Przebieg enkodera jest chroniony jedną blokadą, więc obliczenia enkodera z różnych żądań idą po kolei.</p>
+      </section>
+
+      <section id="strumien">
+        <h2>Strumień klatek (WebSocket)<a class="anchor" href="#strumien" aria-label="Odnośnik do sekcji Strumień klatek (WebSocket)">#</a></h2>
+        <p><code>/api/v1/frames/stream</code> rozpoznaje znaki na żywo z klatek JPEG wysyłanych przez przeglądarkę. Każde połączenie ma własną parę landmarkerów MediaPipe (tworzoną przy pierwszej klatce, poza pulą) i własne okno przesuwne; enkoder i indeks FAISS są wspólne.</p>
+        <h3 id="protokol">Protokół</h3>
+        <ol>
+          <li>Serwer sprawdza nagłówek <code>Origin</code> (patrz niżej). Niedozwolony: zamknięcie z kodem <code>1008</code> przed akceptacją.</li>
+          <li>Po akceptacji serwer wysyła <code>{"type": "ready"}</code>.</li>
+          <li><em>Opcjonalny test połączenia:</em> wiadomość tekstowa <code>{"type": "connection_test", "payload": …}</code>. Serwer odpowiada <code>{"type": "connection_test_ok", "received": …}</code> i kończy połączenie. Każda inna wiadomość tekstowa zamyka połączenie kodem <code>1003</code> (<code>Expected JSON test packet</code> albo <code>Unsupported text packet</code>).</li>
+          <li>Klatki to wiadomości binarne: jeden kompletny JPEG (zaczyna się od <code>FF D8</code>, kończy na <code>FF D9</code>), najwyżej 512 KB.</li>
+          <li>Po każdej klatce serwer odsyła:
+            <pre><code>{"type": "frame_received", "sequence": 17, "hand_detected": true,
+ "prediction": null | {"label": "...", "score": 0.83, "margin": 0.07}}</code></pre>
+            <code>sequence</code> to numer klatki w tym połączeniu, liczony od 1. <code>prediction</code> jest różne od <code>null</code> tylko wtedy, gdy okno ustabilizuje nowy znak.</li>
+        </ol>
+        <table>
+          <thead><tr><th>Kod zamknięcia</th><th>Powód</th></tr></thead>
+          <tbody>
+            <tr><td><code>1008</code></td><td>Niedozwolony <code>Origin</code>.</td></tr>
+            <tr><td><code>1009</code></td><td>Klatka większa niż 512 KB (<code>Frame exceeds 512 KB</code>).</td></tr>
+            <tr><td><code>1003</code></td><td>Dane nie są JPEG-iem, JPEG nie daje się zdekodować albo przyszła nieobsługiwana wiadomość tekstowa.</td></tr>
+          </tbody>
+        </table>
+        <p>MediaPipe dostaje znacznik czasu <code>numer klatki × 100 ms</code>, niezależnie od tego, jak szybko klient faktycznie wysyła klatki.</p>
+        <h3 id="okno">Okno przesuwne i stabilizacja</h3>
+        <p>Parametry są wpisane w kod (<code>app/streaming.py</code>), nie w ustawienia:</p>
+        <ul>
+          <li><strong>Okno:</strong> ostatnie 5 klatek, w których wykryto dłoń. Klatki bez dłoni nie trafiają do okna; 3 takie klatki z rzędu czyszczą całą sesję (okno, głosy, zablokowaną etykietę).</li>
+          <li><strong>Krok:</strong> rozpoznanie co 2 klatki z dłonią, gdy okno jest pełne. Okno 5 klatek przechodzi to samo przetwarzanie co nagranie, łącznie z przepróbkowaniem do <code>target_len</code> (60) klatek. <code>min_gesture_frames</code> nie jest tu używane.</li>
+          <li><strong>Próg pewności:</strong> wynik z <code>score &lt; 0.75</code> albo <code>margin &lt; 0.03</code> jest odrzucany i kasuje zebrane głosy.</li>
+          <li><strong>Głosowanie:</strong> pierwsza etykieta jest zgłaszana, gdy 2 kolejne pewne wyniki dają tę samą etykietę. Potem etykieta jest „zablokowana”: jej powtórzenia nie są wysyłane ponownie, a zmiana na inną wymaga 3 pewnych wyników, z których co najmniej 2 wskazują nową etykietę.</li>
+        </ul>
+        <h3 id="origin">Sprawdzanie Origin</h3>
+        <p>Przeglądarki nie stosują CORS do WebSocketów, więc usługa sama sprawdza <code>Origin</code>. Połączenie jest przyjmowane, gdy:</p>
+        <ul>
+          <li><code>Origin</code> jest na liście deweloperskiej (ta sama co w CORS, niżej), albo</li>
+          <li>host i port z <code>Origin</code> są równe nagłówkowi <code>Host</code> (strona i strumień pod tym samym adresem, np. przez nginx frontendu).</li>
+        </ul>
+        <h3 id="proxy">Proxy nginx w Sign language learning</h3>
+        <p>Nginx frontendu (<code>src/language-learning-frontend/nginx.conf</code>, HTTPS na <code>:3443</code>) przekazuje ruch do usługi przez port wystawiony na hoście (<code>host.docker.internal:5001</code>), a nie przez sieć Dockera:</p>
+        <ul>
+          <li><code>/model-service/api/v1/frames/stream</code> → <code>:5001/api/v1/frames/stream</code> z nagłówkami <code>Upgrade</code>/<code>Connection</code> i <code>Host $http_host</code> (z portem, żeby porównanie z <code>Origin</code> się zgadzało);</li>
+          <li><code>/model-service/…</code> → <code>:5001/…</code> dla zwykłych żądań HTTP, bez limitu rozmiaru ciała.</li>
+        </ul>
+        <p>Frontend domyślnie używa ścieżki <code>/model-service</code>; w trybie deweloperskim to samo robi proxy Vite (z <code>ws: true</code>). Inny adres ustawia <code>VITE_MODEL_SERVICE_URL</code>. Szczegóły po stronie frontendu: <a href="language-learning.html">Language-learning</a>.</p>
+      </section>
+
+      <section id="cors">
+        <h2>CORS<a class="anchor" href="#cors" aria-label="Odnośnik do sekcji CORS">#</a></h2>
+        <p>Lista dozwolonych originów jest wpisana w <code>app/main.py</code> (<code>ALLOWED_ORIGINS</code>), z <code>allow_credentials=True</code> i wszystkimi metodami i nagłówkami:</p>
+        <pre><code>https://localhost:3443   https://127.0.0.1:3443
+http://localhost:5173    http://127.0.0.1:5173
+http://localhost:5174    http://127.0.0.1:5174</code></pre>
+        <p>Żądania przez proxy <code>/model-service/</code> są same-origin, więc CORS dotyczy tylko bezpośrednich wywołań <code>:5001</code> (np. z <code>VITE_MODEL_SERVICE_URL=http://localhost:5001</code>). Nowy adres frontendu trzeba dopisać do tej listy.</p>
+      </section>
+
+      <section id="ograniczenia">
+        <h2>Ograniczenia<a class="anchor" href="#ograniczenia" aria-label="Odnośnik do sekcji Ograniczenia">#</a></h2>
+        <ul>
+          <li>Rozpoznawane są tylko klasy z <code>train_embeddings.npz</code>; nie ma klasy „brak znaku” ani progu w <code>/predict</code> (zawsze zwraca najbliższą etykietę). Próg pewności istnieje tylko w strumieniu.</li>
+          <li>Brak uwierzytelniania i limitu połączeń WebSocket. Każde połączenie tworzy własne landmarkery, więc pula ich nie ogranicza.</li>
+          <li>Enkoder liczy jedno żądanie naraz (wspólna blokada).</li>
+          <li>Gdy wśród przeszukanych sąsiadów nie ma innej etykiety, <code>margin</code> jest nieskończony.</li>
+          <li>Zmiana artefaktów wymaga restartu usługi (indeks jest budowany przy starcie).</li>
+          <li>Kontener przy każdym starcie uruchamia skrypt pobierania; bez dostępu do Google Drive i braku plików w wolumenie usługa nie wstanie.</li>
+        </ul>
+        <p class="todo">Do ustalenia: jak <code>/predict</code> zwraca nieskończony <code>margin</code> w JSON (<code>null</code> czy błąd 500) i czy frontend odczyta wiadomość strumienia z wartością <code>Infinity</code>, która nie jest poprawnym JSON-em.</p>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/model-service.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>

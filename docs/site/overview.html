@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Techniczne wprowadzenie do projektu SLEP: części systemu, adresy usług, komunikacja i struktura repozytorium.">
+<title>Wprowadzenie · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="overview" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Projekt</p>
+      <h1>SLEP: tłumaczenie polskiego języka migowego</h1>
+      <p class="lead">Techniczne wprowadzenie dla deweloperów: z czego składa się system, jak części się komunikują i gdzie co leży w repozytorium.</p>
+    </header>
+    <div class="panel">
+      <section id="czesci">
+        <h2>Części projektu<a class="anchor" href="#czesci" aria-label="Odnośnik do sekcji Części projektu">#</a></h2>
+        <div class="cards">
+          <a class="card" href="data-collection.html"><strong>Data-collection</strong><span>Nagrywanie i import wideo, analiza ruchu w tle (Celery + MediaPipe), oznaczanie gestów i eksport zbiorów do treningu. React + FastAPI, Postgres, Redis, MinIO.</span></a>
+          <a class="card" href="language-learning.html"><strong>Language-learning</strong><span>Aplikacja do nauki z lekcjami, postępami i rozpoznawaniem gestów z kamery. React + FastAPI, Postgres.</span></a>
+          <a class="card" href="model-service.html"><strong>Model-service</strong><span>Rozpoznawanie gestów: nagranie (HTTP) albo strumień klatek (WebSocket), MediaPipe, encoder PyTorch i FAISS. Opcjonalnie na GPU.</span></a>
+          <a class="card" href="database.html"><strong>Baza danych</strong><span>Wspólny Postgres obu aplikacji, tabele i migracje.</span></a>
+          <a class="card" href="architecture/index.html"><strong>Architektura</strong><span>Interaktywne diagramy komponentów i przepływów end-to-end.</span></a>
+          <a class="card" href="install.html"><strong>Instalacja i Docker</strong><span>Wymagania, usługi Compose, porty, zmienne środowiskowe, GPU.</span></a>
+        </div>
+        <p>Folder <code>research/</code> zawiera eksperymenty i pipeline treningowy modelu; model-service korzysta z jego wyników (encoder i embeddingi), ale nie importuje kodu z <code>research/</code>.</p>
+      </section>
+
+      <section id="szybki-start">
+        <h2>Szybki start<a class="anchor" href="#szybki-start" aria-label="Odnośnik do sekcji Szybki start">#</a></h2>
+        <p>Potrzebny jest Docker z Compose v2. W głównym katalogu repozytorium:</p>
+        <pre><code># cała aplikacja: data-collection, language-learning, model-service i ta dokumentacja
+make up            # albo make up-gpu; na Windowsie: .\start.ps1 [-Gpu]
+
+# tylko data-collection z lokalnym MinIO (bez przebudowy obrazów)
+make run-dev
+
+# zatrzymanie wszystkiego
+make down          # albo .\start.ps1 -Down</code></pre>
+        <p>Przy pierwszym wejściu na frontend zaakceptuj certyfikat self-signed.</p>
+        <p>Wymagania, wariant <code>make run</code>, GPU i zmienne środowiskowe opisuje <a href="install.html">instalacja i Docker</a>.</p>
+      </section>
+
+      <section id="adresy">
+        <h2>Adresy usług<a class="anchor" href="#adresy" aria-label="Odnośnik do sekcji Adresy usług">#</a></h2>
+        <p>Domyślne adresy na maszynie, na której działa Docker Compose. Z innego komputera zamień <code>localhost</code> na adres hosta.</p>
+        <table>
+          <thead><tr><th>Usługa</th><th>Adres</th><th>Uwagi</th></tr></thead>
+          <tbody>
+            <tr><td>Data collector (frontend)</td><td><a data-app="data-collection" href="https://localhost:3444/">https://localhost:3444</a></td><td>HTTP na 3000 przekierowuje na HTTPS</td></tr>
+            <tr><td>Sign language learning (frontend)</td><td><a data-app="language-learning" href="https://localhost:3443/">https://localhost:3443</a></td><td>HTTP na 3001 przekierowuje na HTTPS</td></tr>
+            <tr><td>Dokumentacja</td><td><a data-app="docs" href="http://localhost:8088/">http://localhost:8088</a></td><td>usługa <code>docs</code></td></tr>
+            <tr><td>Data-collection API</td><td><code>http://localhost:5000</code></td><td>Swagger: <code>/docs</code></td></tr>
+            <tr><td>Language-learning API</td><td><code>http://localhost:8000</code></td><td>Swagger: <code>/docs</code></td></tr>
+            <tr><td>Model-service</td><td><code>http://localhost:5001</code></td><td>Swagger: <code>/docs</code>, stan: <code>/api/v1/health</code></td></tr>
+            <tr><td>Flower (zadania Celery)</td><td><code>http://localhost:5555</code></td><td></td></tr>
+            <tr><td>MinIO konsola / API S3</td><td><code>http://localhost:9001</code> / <code>http://localhost:9000</code></td><td>login <code>minioadmin</code> / <code>minioadmin</code></td></tr>
+            <tr><td>PostgreSQL</td><td><code>localhost:5435</code></td><td>baza <code>slep</code>, użytkownik i hasło <code>postgres</code></td></tr>
+            <tr><td>Redis</td><td><code>localhost:6379</code></td><td></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="komunikacja">
+        <h2>Jak części się komunikują<a class="anchor" href="#komunikacja" aria-label="Odnośnik do sekcji Jak części się komunikują">#</a></h2>
+        <ul>
+          <li><strong>Przeglądarka → nginx frontendu.</strong> Każdy frontend to zbudowana aplikacja React serwowana przez nginx z HTTPS. Przeglądarka rozmawia tylko z tym jednym originem; nginx przekazuje dalej zapytania pod ścieżkami <code>/api/</code> i innymi.</li>
+          <li><strong>Data-collection.</strong> Nginx przekazuje <code>/api/</code> do <code>data-collection-api:5000</code> i <code>/slep-bucket/</code> do MinIO (<code>s3:9000</code>). API zwraca presigned URL-e wskazujące na origin strony, więc przeglądarka wysyła i pobiera wideo z MinIO przez nginx, bez osobnego portu.</li>
+          <li><strong>Praca w tle.</strong> API zleca zadania przez Redis (broker Celery) workerowi <code>data-collection-worker</code>. Worker pobiera wideo z MinIO, przetwarza je w katalogu tymczasowym i zapisuje wyniki do MinIO i Postgresa. Flower podgląda kolejkę przez ten sam Redis.</li>
+          <li><strong>Language-learning.</strong> Nginx przekazuje <code>/api/</code> do <code>language-learning-api</code>, a <code>/model-service/</code> (HTTP i WebSocket strumienia klatek) do model-service. Oba połączenia idą przez porty opublikowane na hoście (<code>host.docker.internal</code>), nie po nazwach usług.</li>
+          <li><strong>Model-service</strong> nie ma bazy: artefakty modelu trzyma w wolumenie <code>model-service-storage</code>, a wynik rozpoznania zwraca w odpowiedzi.</li>
+          <li><strong>Wspólny Postgres.</strong> Obie aplikacje używają tej samej bazy <code>slep</code> w kontenerze <code>postgres</code>. Data-collection zarządza schematem migracjami Alembica (przy starcie API), language-learning tworzy swoje tabele przy starcie. Konta użytkowników są osobne.</li>
+        </ul>
+        <p>Szczegółowe przepływy (od akcji użytkownika do zapisanego wyniku) pokazują <a href="architecture/index.html">diagramy architektury</a>.</p>
+      </section>
+
+      <section id="repozytorium">
+        <h2>Struktura repozytorium<a class="anchor" href="#repozytorium" aria-label="Odnośnik do sekcji Struktura repozytorium">#</a></h2>
+        <table>
+          <thead><tr><th>Ścieżka</th><th>Zawartość</th></tr></thead>
+          <tbody>
+            <tr><td><code>src/data-collection-backend</code></td><td>FastAPI, Celery, SQLAlchemy, migracje Alembic (<code>alembic/</code>), testy pytest</td></tr>
+            <tr><td><code>src/data-collection-frontend</code></td><td>React 19 + TypeScript + Vite + Tailwind, <code>nginx.conf</code> obrazu</td></tr>
+            <tr><td><code>src/language-learning-backend</code></td><td>FastAPI w modułach (<code>modules/auth</code>, <code>users</code>, <code>learning</code>, <code>progress</code>, <code>statistics</code>) i <code>shared/</code></td></tr>
+            <tr><td><code>src/language-learning-frontend</code></td><td>React + TypeScript + Vite + Tailwind, <code>nginx.conf</code> obrazu</td></tr>
+            <tr><td><code>src/model-service</code></td><td>usługa rozpoznawania gestów; <code>scripts/fetch_artifacts.py</code> pobiera artefakty do <code>storage/</code></td></tr>
+            <tr><td><code>research/</code></td><td>eksperymenty: <code>test_version</code> (pipeline rozpoznawania i treningu, z którego pochodzi model-service), <code>dtw-faiss-lstm</code>, <code>loader</code> (Dataset PyTorch dla landmarków)</td></tr>
+            <tr><td><code>docs/site</code></td><td>ta dokumentacja (statyczny HTML) z diagramami w <code>architecture/</code></td></tr>
+            <tr><td><code>docs/engineering-project-latex</code></td><td>praca inżynierska w LaTeX-u (poza stroną)</td></tr>
+            <tr><td><code>scripts/</code></td><td><code>check-docs.py</code> (sprawdzanie dokumentacji) i <code>migrate-postgres-volume.sh</code> (jednorazowa migracja wolumenu)</td></tr>
+            <tr><td><code>docker-compose.yml</code></td><td>wszystkie usługi; <code>docker-compose.gpu.yml</code> to nakładka GPU, <code>docker-compose.language-learning.yml</code> starszy wariant samodzielny</td></tr>
+            <tr><td><code>Makefile</code></td><td>cele <code>run</code>, <code>run-dev</code>, <code>build</code></td></tr>
+            <tr><td><code>AGENTS.md</code></td><td>zasady pracy w repozytorium; dodatkowe pliki <code>AGENTS.md</code> leżą obok kodu (<code>docs/</code>, <code>src/data-collection-*</code>)</td></tr>
+            <tr><td><code>tmp/</code></td><td>lokalne dane, ignorowane przez git (m.in. <code>tmp/s3-data</code> dla <code>s3-dev</code>)</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="dalej">
+        <h2>Gdzie dalej<a class="anchor" href="#dalej" aria-label="Odnośnik do sekcji Gdzie dalej">#</a></h2>
+        <ul>
+          <li><a href="install.html">Instalacja i Docker</a>: wymagania, porty, konfiguracja, rozwiązywanie problemów.</li>
+          <li><a href="data-collection.html">Data-collection</a> i <a href="dc-user-guide.html">instrukcja użytkownika</a>.</li>
+          <li><a href="language-learning.html">Language-learning</a> i <a href="model-service.html">model-service</a>.</li>
+          <li><a href="database.html">Baza danych</a>: schemat i migracje.</li>
+          <li><a href="style-guide.html">Styl interfejsu</a>: wspólny wygląd aplikacji.</li>
+          <li><a href="architecture/index.html">Architektura</a>: diagramy komponentów i przepływów.</li>
+        </ul>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/overview.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>

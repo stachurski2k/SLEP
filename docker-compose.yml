@@ -175,15 +175,16 @@ services:
     networks:
       - slep-network
 
-  # Dokumentacja architektury (docs/architecture) jako statyczne strony; zmiany widać po odświeżeniu.
-  architecture-docs:
+  # Dokumentacja projektu (docs/site, z architekturą w docs/site/architecture) jako statyczne
+  # strony; zmiany widać po odświeżeniu.
+  docs:
     image: nginx:alpine
-    container_name: architecture-docs
+    container_name: docs
     restart: unless-stopped
     ports:
       - 8088:80
     volumes:
-      - ./docs/architecture:/usr/share/nginx/html:ro
+      - ./docs/site:/usr/share/nginx/html:ro
     networks:
       - slep-network
 

@@ -8,15 +8,15 @@ build:
 	docker compose build
 
 run: 
-	docker compose up s3 data-collection-api data-collection-worker data-collection-flower postgres redis data-collection-frontend architecture-docs -d
+	docker compose up s3 data-collection-api data-collection-worker data-collection-flower postgres redis data-collection-frontend docs -d
 
 run-dev: 
-	docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis data-collection-frontend architecture-docs -d
+	docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis data-collection-frontend docs -d
 
 # Cała aplikacja: data-collector + language-learning (frontendy, backendy, worker, model-service, bazy, S3)
 APP_SERVICES = s3-dev redis postgres \
 	data-collection-api data-collection-worker data-collection-flower data-collection-frontend \
-	language-learning-api language-learning-frontend model-service architecture-docs
+	language-learning-api language-learning-frontend model-service docs
 
 up: ## Start data-collector + language-learning (model-service on CPU)
 	docker compose up -d --build --wait $(APP_SERVICES)

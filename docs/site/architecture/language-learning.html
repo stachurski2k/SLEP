@@ -3,38 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../assets/shell.css">
+<script type="module" src="../assets/shell.js"></script>
 <title>Architektura language-learning</title>
 <style>
 :root {
-  --bg: #f5f6f8; --fg: #1b1f24; --muted: #5b6472; --panel: #ffffff; --border: #d5dae1;
-  --tile: #ffffff; --tile-border: #8a94a3; --edge: #8f99a8; --accent: #d9480f; --accent-bg: #fff1e6;
-  --group: #eceff4; --group-border: #c3cad4; --focus: #1c7ed6;
-  --kod: #2b8a3e; --wniosek: #a85d00; --domysl: #c92a2a; --code-bg: #eef1f5;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
-    --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
-    --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
-    --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f141b; --fg: #e6e9ee; --muted: #9aa4b2; --panel: #161c25; --border: #2a3340;
-  --tile: #1b2330; --tile-border: #5b6676; --edge: #5f6a7a; --accent: #ff922b; --accent-bg: #3a2412;
-  --group: #131921; --group-border: #2c3644; --focus: #4dabf7;
-  --kod: #69db7c; --wniosek: #ffc078; --domysl: #ff8787; --code-bg: #1f2733;
+  /* Kolory diagramu na tokenach z ../assets/shell.css (motyw language-learning, ciemny). */
+  --bg: transparent; --fg: #f5f7fb; --muted: #a8b0c3; --panel: rgb(13 20 32 / 88%);
+  --border: rgb(144 161 185 / 15%); --tile: #111a28; --tile-border: rgb(144 161 185 / 38%);
+  --edge: #5f6f86; --accent: #64d7bd; --accent-bg: rgb(61 217 179 / 14%);
+  --group: rgb(7 11 18 / 55%); --group-border: rgb(144 161 185 / 22%); --focus: #5ee9b5;
+  --kod: #6ee7b7; --wniosek: #fcd34d; --domysl: #fda4af; --code-bg: rgb(7 11 18 / 90%);
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 14px 16px 6px; }
+.diagram-page { min-width: 0; }
+body { font-size: 14px; line-height: 1.5; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 18px 16px 6px; }
 header h1 { font-size: 18px; margin: 0; }
 header .meta { color: var(--muted); font-size: 12px; }
 header .spacer { flex: 1; }
-button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-button:hover { border-color: var(--tile-border); }
+button { font: inherit; color: var(--muted); background: rgb(144 161 185 / 5%); border: 1px solid var(--border); border-radius: 10px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: rgb(94 233 181 / 35%); color: var(--fg); }
 button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-button[aria-selected="true"], button.on { background: var(--accent-bg); border-color: var(--accent); }
+button[aria-selected="true"], button.on { background: linear-gradient(180deg, rgb(61 217 179 / 18%), rgb(75 123 255 / 12%)); border-color: rgb(94 233 181 / 30%); color: var(--fg); }
 button:disabled { opacity: .45; cursor: default; }
 nav[role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 16px; }
@@ -42,7 +33,7 @@ nav[role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16p
 .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; color: var(--muted); font-size: 12px; align-items: center; }
 .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 12px; margin: 6px 16px 24px; align-items: start; }
 .layout.full { grid-template-columns: minmax(0, 1fr); }
-#stage { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: auto; max-height: calc(100vh - 150px); }
+#stage { border: 1px solid var(--border); border-radius: 18px; background: var(--panel); overflow: auto; max-height: calc(100vh - 150px); }
 #diagram { display: block; }
 .grp rect { fill: var(--group); stroke: var(--group-border); stroke-dasharray: 5 4; }
 .grp text { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
@@ -60,7 +51,7 @@ nav[role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16p
 @keyframes dash { to { stroke-dashoffset: -13; } }
 @media (prefers-reduced-motion: reduce) { .flowline { animation: none; stroke-dasharray: none; } }
 .mk-n { fill: var(--edge); } .mk-h { fill: var(--accent); }
-#panel { padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); position: sticky; top: 8px; max-height: calc(100vh - 150px); overflow: auto; min-width: 0; }
+#panel { padding: 14px 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); position: sticky; top: 8px; max-height: calc(100vh - 150px); overflow: auto; min-width: 0; }
 .layout.full #panel { position: static; max-height: none; }
 @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } #panel { position: static; max-height: none; } }
 #panel h2 { font-size: 16px; margin: 0 0 6px; }
@@ -88,12 +79,12 @@ table.risk th, table.risk td { border-top: 1px solid var(--border); padding: 6px
 @media (max-width: 640px) { header, nav[role="tablist"], .toolbar { padding-left: 16px; padding-right: 16px; } .legend { margin-left: 0; } }
 </style>
 </head>
-<body>
+<body data-page="architecture/language-learning" data-root="../">
+<div id="content" class="diagram-page">
 <header>
   <h1 id="title"></h1>
   <span class="meta" id="meta"></span>
   <span class="spacer"></span>
-  <button id="themeBtn" type="button" aria-label="Przełącz motyw">Motyw: auto</button>
 </header>
 <nav role="tablist" id="tabs" aria-label="Widoki"></nav>
 <div class="toolbar" id="toolbar">
@@ -111,6 +102,7 @@ table.risk th, table.risk td { border-top: 1px solid var(--border); padding: 6px
   <div id="stage"><svg id="diagram" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram komponentów aplikacji language-learning"></svg></div>
   <section id="panel" aria-live="polite"></section>
 </main>
+</div>
 
 <script>
 /* ==================== DANE (jedyne źródło treści) ==================== */
@@ -266,7 +258,7 @@ const DATA = {
       "group": "granica",
       "conf": "kod",
       "desc": "Poza zakresem tego diagramu (osobny dokument data-collection.html). Korzysta z tej samej bazy, ale z innych tabel. Aplikacja do nauki nie czyta jego danych, a model-service nie korzysta z jego eksportów.",
-      "src": "docs/architecture/data-collection.html"
+      "src": "docs/site/architecture/data-collection.html"
     },
     {
       "id": "model",
@@ -1458,16 +1450,6 @@ const DATA = {
   document.getElementById('zoomIn').onclick = () => { state.autoFit = false; setZoom(state.zoom + 0.1); };
   document.getElementById('zoomOut').onclick = () => { state.autoFit = false; setZoom(state.zoom - 0.1); };
   document.getElementById('zoomFit').onclick = fit;
-  const themes = ['auto', 'light', 'dark'];
-  function applyTheme(t) {
-    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
-    document.getElementById('themeBtn').textContent = 'Motyw: ' + t;
-    try { localStorage.setItem('arch-theme', t); } catch (e) { /* brak storage */ }
-  }
-  document.getElementById('themeBtn').onclick = () => {
-    const cur = document.documentElement.dataset.theme || 'auto';
-    applyTheme(themes[(themes.indexOf(cur) + 1) % themes.length]);
-  };
   document.addEventListener('keydown', ev => {
     if (!currentFlow() || ev.target.closest && ev.target.closest('[role="tab"]')) return;
     if (ev.key === 'ArrowRight') { stopPlay(); go(1); }
@@ -1512,7 +1494,6 @@ const DATA = {
   /* ---------- start ---------- */
   document.getElementById('title').textContent = DATA.meta.title;
   document.getElementById('meta').textContent = `${DATA.meta.repo} · ${DATA.meta.commit}`;
-  try { applyTheme(localStorage.getItem('arch-theme') || 'auto'); } catch (e) { applyTheme('auto'); }
   draw();
   buildTabs();
   showTab('overview');

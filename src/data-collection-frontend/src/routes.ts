@@ -50,9 +50,6 @@ export const navRoutes: Array<{
   { page: 'users', label: 'Users', path: routes.users, adminOnly: true },
 ]
 
-// Language learning runs next to this app (docker-compose.yml, HTTPS port 3443).
-export const languageLearningLoginUrl = `https://${window.location.hostname}:3443/login`
-
 export function getDatasetVideosPath(datasetId: number) {
   return `/datasets/${datasetId}/videos`
 }

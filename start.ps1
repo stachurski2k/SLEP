@@ -24,7 +24,7 @@ if ($Down) {
 $services = @(
     's3-dev', 'redis', 'postgres',
     'data-collection-api', 'data-collection-worker', 'data-collection-flower', 'data-collection-frontend',
-    'language-learning-api', 'language-learning-frontend', 'model-service', 'architecture-docs'
+    'language-learning-api', 'language-learning-frontend', 'model-service', 'docs'
 )
 
 $composeFiles = @('-f', 'docker-compose.yml')
@@ -43,6 +43,6 @@ Write-Host ''
 Write-Host 'SLEP is running:' -ForegroundColor Green
 Write-Host '  Data collector:     https://localhost:3444'
 Write-Host '  Language learning:  https://localhost:3443/login'
-Write-Host '  Architecture docs:  http://localhost:8088'
+Write-Host '  Documentation:      http://localhost:8088'
 Write-Host '  Celery Flower:      http://localhost:5555'
 Write-Host 'Stop with: .\start.ps1 -Down'

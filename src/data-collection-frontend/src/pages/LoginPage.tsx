@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { toast } from 'sonner'
 import { loginRequest, registerRequest } from '../auth'
 import type { AuthUser } from '../auth'
+import Topbar from '../ui/Topbar'
 import {
   fieldControlClass,
   fieldLabelClass,
@@ -72,104 +73,107 @@ export default function LoginPage({ onLoggedIn }: LoginPageProps) {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(circle_at_top_left,rgba(52,211,153,0.12),transparent_28%),radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_30%),linear-gradient(180deg,rgba(12,18,28,0.96),rgba(8,12,18,1))] p-5">
-      <form
-        className={`${panelClass} w-full max-w-[440px] p-8`}
-        onSubmit={(event) => void handleSubmit(event)}
-      >
-        <div className="mb-7 flex items-center gap-3.5">
-          <span
-            className="h-3.5 w-3.5 rounded bg-linear-135 from-[#3dd9b3] to-[#4b7bff] shadow-[0_0_24px_rgba(75,123,255,0.45)]"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#738099] uppercase">SLEP</p>
-            <h1 className="m-0 text-2xl font-semibold text-[#f5f7fb]">Data collector</h1>
+    <div className="grid min-h-screen grid-rows-[auto_1fr] bg-[radial-gradient(circle_at_top_left,rgba(52,211,153,0.12),transparent_28%),radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_30%),linear-gradient(180deg,rgba(12,18,28,0.96),rgba(8,12,18,1))]">
+      <Topbar />
+      <div className="grid place-items-center p-5">
+        <form
+          className={`${panelClass} w-full max-w-[440px] p-8`}
+          onSubmit={(event) => void handleSubmit(event)}
+        >
+          <div className="mb-7 flex items-center gap-3.5">
+            <span
+              className="h-3.5 w-3.5 rounded bg-linear-135 from-[#3dd9b3] to-[#4b7bff] shadow-[0_0_24px_rgba(75,123,255,0.45)]"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="m-0 text-[0.72rem] tracking-[0.14em] text-[#738099] uppercase">SLEP</p>
+              <h1 className="m-0 text-2xl font-semibold text-[#f5f7fb]">Data collector</h1>
+            </div>
           </div>
-        </div>
 
-        <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-[14px] border border-slate-400/15 bg-[#070b12]/60 p-1">
-          <button type="button" className={tabClass(mode === 'login')} onClick={() => setMode('login')}>
-            Log in
-          </button>
-          <button
-            type="button"
-            className={tabClass(mode === 'register')}
-            onClick={() => setMode('register')}
-          >
-            Create account
-          </button>
-        </div>
+          <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-[14px] border border-slate-400/15 bg-[#070b12]/60 p-1">
+            <button type="button" className={tabClass(mode === 'login')} onClick={() => setMode('login')}>
+              Log in
+            </button>
+            <button
+              type="button"
+              className={tabClass(mode === 'register')}
+              onClick={() => setMode('register')}
+            >
+              Create account
+            </button>
+          </div>
 
-        <div className="grid gap-4">
-          <label className="grid gap-2">
-            <span className={fieldLabelClass}>Email</span>
-            <input
-              className={fieldControlClass}
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="email"
-              required
-              autoFocus
-            />
-          </label>
-          <label className="grid gap-2">
-            <span className={fieldLabelClass}>Password</span>
-            <input
-              className={fieldControlClass}
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              minLength={mode === 'register' ? MIN_PASSWORD_LENGTH : undefined}
-              required
-            />
-          </label>
-          {mode === 'register' ? (
+          <div className="grid gap-4">
             <label className="grid gap-2">
-              <span className={fieldLabelClass}>Confirm password</span>
+              <span className={fieldLabelClass}>Email</span>
+              <input
+                className={fieldControlClass}
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="email"
+                required
+                autoFocus
+              />
+            </label>
+            <label className="grid gap-2">
+              <span className={fieldLabelClass}>Password</span>
               <input
                 className={fieldControlClass}
                 type="password"
-                value={passwordConfirmation}
-                onChange={(event) => setPasswordConfirmation(event.target.value)}
-                autoComplete="new-password"
-                minLength={MIN_PASSWORD_LENGTH}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                minLength={mode === 'register' ? MIN_PASSWORD_LENGTH : undefined}
                 required
               />
             </label>
-          ) : null}
-        </div>
+            {mode === 'register' ? (
+              <label className="grid gap-2">
+                <span className={fieldLabelClass}>Confirm password</span>
+                <input
+                  className={fieldControlClass}
+                  type="password"
+                  value={passwordConfirmation}
+                  onChange={(event) => setPasswordConfirmation(event.target.value)}
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  required
+                />
+              </label>
+            ) : null}
+          </div>
 
-        <button
-          className={`${primaryButtonClass} mt-7 w-full`}
-          type="submit"
-          disabled={isSubmitting}
-        >
-          {mode === 'login'
-            ? isSubmitting
-              ? 'Logging in…'
-              : 'Log in'
-            : isSubmitting
-              ? 'Creating account…'
-              : 'Create account'}
-        </button>
-
-        <div className="mt-5 flex items-center justify-between gap-3 rounded-[14px] border border-slate-400/10 bg-[#070b12]/60 px-3.5 py-2.5 text-xs text-[#738099]">
-          <span>
-            Default admin: <strong className="text-[#a8b0c3]">{DEFAULT_ADMIN_EMAIL}</strong> /{' '}
-            <strong className="text-[#a8b0c3]">{DEFAULT_ADMIN_PASSWORD}</strong>
-          </span>
           <button
-            type="button"
-            onClick={fillAdminCredentials}
-            className="cursor-pointer font-medium text-emerald-300 hover:underline"
+            className={`${primaryButtonClass} mt-7 w-full`}
+            type="submit"
+            disabled={isSubmitting}
           >
-            Fill
+            {mode === 'login'
+              ? isSubmitting
+                ? 'Logging in…'
+                : 'Log in'
+              : isSubmitting
+                ? 'Creating account…'
+                : 'Create account'}
           </button>
-        </div>
-      </form>
+
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-[14px] border border-slate-400/10 bg-[#070b12]/60 px-3.5 py-2.5 text-xs text-[#738099]">
+            <span>
+              Default admin: <strong className="text-[#a8b0c3]">{DEFAULT_ADMIN_EMAIL}</strong> /{' '}
+              <strong className="text-[#a8b0c3]">{DEFAULT_ADMIN_PASSWORD}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={fillAdminCredentials}
+              className="cursor-pointer font-medium text-emerald-300 hover:underline"
+            >
+              Fill
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

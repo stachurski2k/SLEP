@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PostgreSQL współdzielony przez data-collection i language-learning: schemat, migracje i kopie.">
+<title>Baza danych · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="database" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Projekt</p>
+      <h1>Baza danych</h1>
+      <p class="lead">PostgreSQL współdzielony przez data-collection i language-learning: schemat, migracje i kopie.</p>
+    </header>
+    <div class="panel">
+      <section id="postgres">
+        <h2>PostgreSQL i wolumen<a class="anchor" href="#postgres" aria-label="Odnośnik do sekcji PostgreSQL i wolumen">#</a></h2>
+        <p>Obie aplikacje korzystają z jednego serwera PostgreSQL 17 (usługa i kontener <code>postgres</code> w <code>docker-compose.yml</code>) i z jednej bazy <code>slep</code>, w schemacie <code>public</code>. Tabele obu aplikacji leżą obok siebie; data-collection odróżnia swoje konta prefiksem <code>dc_</code>.</p>
+        <table>
+          <thead><tr><th>Parametr</th><th>Wartość</th></tr></thead>
+          <tbody>
+            <tr><td>Obraz</td><td><code>postgres:17</code></td></tr>
+            <tr><td>Baza</td><td><code>slep</code></td></tr>
+            <tr><td>Użytkownik i hasło</td><td><code>postgres</code> / <code>postgres</code> (tylko dev)</td></tr>
+            <tr><td>Port</td><td>w sieci Dockera <code>postgres:5432</code>, z hosta <code>localhost:5435</code></td></tr>
+            <tr><td>Wolumen</td><td><code>postgres-data</code> (na dysku <code>slep_postgres-data</code>) pod <code>/var/lib/postgresql/data</code></td></tr>
+            <tr><td>Healthcheck</td><td><code>pg_isready -U postgres -d slep</code> co 2&nbsp;s</td></tr>
+          </tbody>
+        </table>
+        <h3>Połączenie z aplikacji</h3>
+        <ul>
+          <li><strong>Data-collection</strong> (API i worker): zmienne <code>DB_USER</code>, <code>DB_PASSWORD</code>, <code>DB_NAME</code>, <code>DB_HOST</code>, <code>DB_PORT</code> w <code>app/core/config.py</code>; domyślnie <code>postgres:postgres@postgres:5432/slep</code>. Aplikacja używa sterownika asyncpg, a Alembic psycopg2. API startuje dopiero, gdy healthcheck bazy przejdzie.</li>
+          <li><strong>Language-learning</strong>: jedna zmienna <code>DATABASE_URL</code> (<code>shared/database.py</code>); w Dockerze <code>postgresql+asyncpg://postgres:postgres@postgres:5432/slep</code>, a bez niej domyślnie <code>localhost:5435/slep</code>.</li>
+        </ul>
+        <p>Konsola SQL: <code>docker exec -it postgres psql -U postgres -d slep</code>. Uruchamianie usług opisuje <a href="install.html#docker">Instalacja</a>.</p>
+        <h3>Baza <code>language_learning</code></h3>
+        <p>Na serwerze deweloperskim istnieje też baza <code>language_learning</code> z kopią tabel LL, ale żaden plik w repozytorium jej nie używa: wszystkie konfiguracje wskazują <code>slep</code>.</p>
+        <p class="note"><strong>Plan (osobny PR)</strong>Dane language-learning zostaną przeniesione do bazy <code>language_learning</code>, a backend LL przejdzie na migracje Alembic. Wtedy każda aplikacja będzie miała własną bazę.</p>
+        <h3>Osobne pliki Compose dla LL</h3>
+        <p><code>docker-compose.language-learning.yml</code> i <code>src/language-learning-backend/docker-compose.yml</code> mają własny kontener Postgresa (<code>language-learning-db</code>) z osobnym wolumenem, też na porcie 5435. Nie da się ich uruchomić razem z głównym <code>docker-compose.yml</code>, a dane w nich są niezależne od wspólnej bazy.</p>
+        <h3>Migracja wolumenu</h3>
+        <p>Wcześniej wolumen był montowany pod błędną ścieżką (<code>/var/lib/postgressql/data</code>) i dane trafiały do wolumenu anonimowego. Skrypt <code>scripts/migrate-postgres-volume.sh</code>, uruchamiany raz na maszynie, robi kopię <code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>, kopiuje pliki do pustego <code>slep_postgres-data</code>, uruchamia <code>postgres</code> na nowej ścieżce i porównuje listę baz. Starego wolumenu nie usuwa. Szczegóły: <a href="install.html#migracje">Instalacja, jednorazowe migracje</a>.</p>
+      </section>
+      <section id="tabele-dc">
+        <h2>Tabele data-collection<a class="anchor" href="#tabele-dc" aria-label="Odnośnik do sekcji Tabele data-collection">#</a></h2>
+        <p>Modele SQLAlchemy są w <code>src/data-collection-backend/app/models/</code>, klucze główne to liczby całkowite. Nazwy ograniczeń tworzy konwencja z <code>app/db/database.py</code> (np. <code>fk_clips_owner_id_dc_users</code>). Kontekst funkcjonalny opisuje <a href="data-collection.html">Data collection</a>.</p>
+        <table>
+          <thead><tr><th>Tabela</th><th>Zawartość</th><th>Ważne kolumny</th></tr></thead>
+          <tbody>
+            <tr><td><code>dc_users</code></td><td>konta data-collection</td><td><code>email</code> (unikalny), <code>password_hash</code>, <code>role</code> (<code>user</code> / <code>admin</code>), <code>created_at</code></td></tr>
+            <tr><td><code>dc_refresh_tokens</code></td><td>sesje logowania</td><td><code>token_hash</code> (SHA-256 tokenu, unikalny), <code>user_id</code>, <code>expires_at</code>, <code>revoked_at</code></td></tr>
+            <tr><td><code>datasets</code></td><td>zbiory nagrań</td><td><code>name</code>, <code>description</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>videos</code></td><td>nagrania</td><td><code>name</code>, <code>filepath</code> (klucz w S3), <code>description</code>, <code>fps</code> (rzeczywisty, niezaokrąglony), <code>total_length_seconds</code>, <code>size_bytes</code>, <code>dataset_id</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>landmarks</code></td><td>pliki punktów MediaPipe dla nagrania</td><td><code>filepath</code>, <code>size_bytes</code>, <code>landmark_on_video_preview_path</code>, <code>video_id</code></td></tr>
+            <tr><td><code>gesture_classes</code></td><td>klasy gestów (słowa)</td><td><code>name</code></td></tr>
+            <tr><td><code>gesture_types</code></td><td>typy gestów</td><td><code>name</code></td></tr>
+            <tr><td><code>clips</code></td><td>fragmenty nagrania opisane gestem</td><td><code>start_frame_index</code>, <code>end_frame_index</code>, <code>video_id</code>, <code>gesture_class_id</code>, <code>gesture_type_id</code>, <code>owner_id</code> (autor lub ostatni edytujący)</td></tr>
+            <tr><td><code>import_video_jobs</code></td><td>zadania importu nagrania</td><td><code>status</code>, <code>video_name</code>, <code>video_filepath</code>, <code>video_description</code>, <code>dataset_id</code>, opcjonalny klip (<code>gesture_class_id</code>, <code>gesture_type_id</code>, <code>clip_start_seconds</code>, <code>clip_end_seconds</code>), <code>duration_seconds</code>, <code>error_message</code>, <code>video_id</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>landmark_jobs</code></td><td>ponowne liczenie punktów istniejącego nagrania; ostatnie zadanie to status nagrania</td><td><code>video_id</code>, <code>status</code>, <code>error_message</code></td></tr>
+            <tr><td><code>export_dataset_jobs</code></td><td>zadania eksportu zbioru</td><td><code>original_dataset_id</code>, <code>status</code>, <code>format</code> (<code>raw</code> / <code>training</code>), <code>error_message</code>, <code>exported_dataset_id</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>exported_datasets</code></td><td>gotowe eksporty (zip w S3)</td><td><code>filepath</code>, <code>size_bytes</code>, <code>videos_count</code>, kopia <code>original_dataset_id</code>, <code>original_dataset_name</code>, <code>original_dataset_description</code>, <code>created_by_id</code></td></tr>
+            <tr><td><code>alembic_version</code></td><td>bieżąca wersja migracji</td><td><code>version_num</code></td></tr>
+          </tbody>
+        </table>
+        <p>Tabele zadań mają <code>created_at</code> i <code>updated_at</code> ze strefą czasową.</p>
+        <h3>Relacje i usuwanie</h3>
+        <table>
+          <thead><tr><th>Klucz obcy</th><th>Przy usunięciu rodzica</th></tr></thead>
+          <tbody>
+            <tr><td><code>landmarks.video_id</code>, <code>clips.video_id</code>, <code>landmark_jobs.video_id</code> → <code>videos</code></td><td><code>CASCADE</code>: znikają razem z nagraniem</td></tr>
+            <tr><td><code>clips.gesture_class_id</code> → <code>gesture_classes</code>, <code>clips.gesture_type_id</code> → <code>gesture_types</code></td><td><code>CASCADE</code>: usunięcie klasy lub typu usuwa jego klipy</td></tr>
+            <tr><td><code>videos.dataset_id</code> → <code>datasets</code></td><td><code>SET NULL</code>: nagranie zostaje bez zbioru</td></tr>
+            <tr><td><code>export_dataset_jobs.original_dataset_id</code> → <code>datasets</code></td><td><code>SET NULL</code>: zakończone eksporty przeżywają zbiór</td></tr>
+            <tr><td><code>dc_refresh_tokens.user_id</code> → <code>dc_users</code></td><td><code>CASCADE</code></td></tr>
+            <tr><td><code>created_by_id</code> w <code>datasets</code>, <code>videos</code>, <code>import_video_jobs</code>, <code>export_dataset_jobs</code>, <code>exported_datasets</code> oraz <code>clips.owner_id</code> → <code>dc_users</code></td><td><code>SET NULL</code>: autor nieznany po usunięciu konta</td></tr>
+          </tbody>
+        </table>
+        <p>Bez klucza obcego (zwykłe liczby): <code>import_video_jobs.dataset_id</code>, <code>gesture_class_id</code>, <code>gesture_type_id</code>, <code>video_id</code>; <code>export_dataset_jobs.exported_dataset_id</code>; <code>exported_datasets.original_dataset_id</code>.</p>
+        <h3>Statusy zadań</h3>
+        <p><code>import_video_jobs</code>, <code>landmark_jobs</code> i <code>export_dataset_jobs</code> mają ten sam zestaw statusów (osobne typy enum w Postgresie): <code>in_queue</code> → <code>processing</code> → <code>done</code> albo <code>error</code> (wtedy opis w <code>error_message</code>). Częściowy indeks unikalny <code>uq_landmark_jobs_active_video</code> pozwala na najwyżej jedno niezakończone (<code>in_queue</code> lub <code>processing</code>) przeliczenie na nagranie, także przy równoległych żądaniach.</p>
+        <h3>Rozmiary plików</h3>
+        <p><code>videos.size_bytes</code>, <code>landmarks.size_bytes</code> i <code>exported_datasets.size_bytes</code> (<code>BIGINT</code>) to rozmiar pliku w S3 w bajtach. <code>NULL</code> oznacza rozmiar nieznany: rekord sprzed migracji <code>file_sizes</code>, nagranie jeszcze nie zmierzone przy imporcie albo przeliczeniu punktów, plik punktów dodany przez API.</p>
+      </section>
+      <section id="tabele-ll">
+        <h2>Tabele language-learning<a class="anchor" href="#tabele-ll" aria-label="Odnośnik do sekcji Tabele language-learning">#</a></h2>
+        <p>Modele są w <code>src/language-learning-backend/modules/*/infrastructure/models.py</code>, klucze główne to UUID. Opis aplikacji: <a href="language-learning.html">Language learning</a>.</p>
+        <table>
+          <thead><tr><th>Moduł</th><th>Tabela</th><th>Ważne kolumny</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="3">users</td><td><code>users</code></td><td><code>email</code>, <code>username</code> (oba unikalne), <code>role</code>, <code>created_at</code></td></tr>
+            <tr><td><code>user_profiles</code></td><td><code>user_id</code> (1:1), <code>display_name</code>, <code>country</code></td></tr>
+            <tr><td><code>user_preferences</code></td><td><code>user_id</code> (1:1), <code>notifications_enabled</code>, <code>theme</code>, <code>daily_goal</code></td></tr>
+            <tr><td rowspan="3">auth</td><td><code>user_credentials</code></td><td><code>email</code> (unikalny), <code>password_hash</code> (puste dla kont Google), <code>role</code>, <code>created_at</code></td></tr>
+            <tr><td><code>refresh_tokens</code></td><td><code>user_id</code>, <code>token</code> (unikalny), <code>expires_at</code>, <code>is_revoked</code></td></tr>
+            <tr><td><code>external_identities</code></td><td><code>user_id</code>, <code>provider</code>, <code>provider_user_id</code> (logowanie OAuth, np. Google)</td></tr>
+            <tr><td rowspan="4">learning</td><td><code>units</code></td><td><code>title</code>, <code>order_no</code></td></tr>
+            <tr><td><code>lessons</code></td><td><code>unit_id</code>, <code>title</code>, <code>description</code>, <code>order_no</code>, <code>status</code> (domyślnie <code>draft</code>)</td></tr>
+            <tr><td><code>exercises</code></td><td><code>lesson_id</code>, <code>type</code> (<code>single</code> / <code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code></td></tr>
+            <tr><td><code>exercise_media</code></td><td><code>exercise_id</code>, <code>type</code> (<code>video</code> / <code>image</code>), <code>url</code></td></tr>
+            <tr><td rowspan="2">progress</td><td><code>user_progress</code></td><td><code>user_id</code> (unikalny), <code>xp</code></td></tr>
+            <tr><td><code>lesson_progress</code></td><td><code>user_id</code>, <code>lesson_id</code> (para unikalna), <code>completed</code>, <code>attempts</code>, <code>completed_at</code>, <code>last_attempt_at</code></td></tr>
+            <tr><td>statistics</td><td><code>daily_activities</code></td><td><code>user_id</code>, <code>activity_date</code> (para unikalna), <code>xp_earned</code>, <code>lessons_completed</code></td></tr>
+          </tbody>
+        </table>
+        <h3>Relacje</h3>
+        <ul>
+          <li>Klucze obce z <code>ON DELETE CASCADE</code>: <code>user_profiles</code> i <code>user_preferences</code> → <code>users</code>; <code>lessons</code> → <code>units</code>; <code>exercises</code> → <code>lessons</code>; <code>exercise_media</code> → <code>exercises</code>; <code>lesson_progress.lesson_id</code> → <code>lessons</code>.</li>
+          <li><code>user_id</code> w <code>refresh_tokens</code>, <code>external_identities</code>, <code>user_progress</code>, <code>lesson_progress</code> i <code>daily_activities</code> nie ma klucza obcego; spójność pilnuje kod aplikacji.</li>
+          <li>Konta LL (<code>users</code>, <code>user_credentials</code>) są niezależne od kont data-collection (<code>dc_users</code>).</li>
+        </ul>
+        <h3>Tworzenie schematu</h3>
+        <p>LL nie używa migracji. Przy starcie API (<code>main.py</code>) wywołuje <code>Base.metadata.create_all</code>, które tworzy tylko brakujące tabele i nie zmienia istniejących. Potem <code>modules/auth/infrastructure/seed.py</code> dodaje kolumnę <code>user_credentials.role</code> (<code>ALTER TABLE ... ADD COLUMN IF NOT EXISTS</code>) i zakłada albo naprawia konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code>. Błąd tej inicjalizacji trafia tylko do logu jako ostrzeżenie, a API startuje dalej.</p>
+        <p class="warn">Nowa kolumna w istniejącej tabeli LL nie pojawi się sama: <code>create_all</code> jej nie doda. Trzeba ją dodać ręcznie (jak w <code>seed.py</code>) albo wprowadzić migracje dla LL.</p>
+      </section>
+      <section id="migracje">
+        <h2>Migracje Alembic (data-collection)<a class="anchor" href="#migracje" aria-label="Odnośnik do sekcji Migracje Alembic (data-collection)">#</a></h2>
+        <p>Migracje są w <code>src/data-collection-backend/alembic/versions/</code>, konfiguracja w <code>alembic.ini</code> i <code>alembic/env.py</code> (adres bazy bierze z <code>app/core/config.py</code>). Wersja w bazie jest w tabeli <code>alembic_version</code>.</p>
+        <h3>Automatycznie przy starcie API</h3>
+        <p><code>app/db/migrations.py</code> wykonuje <code>alembic upgrade head</code> w <code>lifespan</code> z <code>app/main.py</code>, przy każdym starcie <code>data-collection-api</code>, także lokalnego <code>uvicorn</code>. Nieudana migracja zatrzymuje start, więc API nie obsługuje żądań na starym schemacie. Worker i Flower migracji nie uruchamiają.</p>
+        <h3>Ręczne uruchomienie</h3>
+        <pre><code>cd src/data-collection-backend
+# z hosta: baza jest na localhost:5435
+DB_HOST=localhost DB_PORT=5435 uv run alembic upgrade head
+uv run alembic current      # bieżąca wersja
+uv run alembic history      # lista migracji
+uv run alembic downgrade -1 # cofnięcie ostatniej</code></pre>
+        <p>W PowerShellu ustaw zmienne przez <code>$env:DB_HOST="localhost"; $env:DB_PORT="5435"</code>. Konfiguracja czyta też plik <code>.env</code> w katalogu backendu.</p>
+        <h3>Nowa migracja</h3>
+        <ol>
+          <li>Zmień model w <code>app/models/</code>. Nowy model zaimportuj w <code>alembic/env.py</code>, inaczej autogenerate go nie zobaczy.</li>
+          <li>Uruchom bazę z aktualnym schematem i wygeneruj plik: <code>uv run alembic revision --autogenerate -m "opis zmiany"</code>.</li>
+          <li>Przejrzyj wygenerowany plik (zobacz ostrzeżenie niżej), popraw <code>upgrade</code> i <code>downgrade</code>.</li>
+          <li>Zastosuj <code>uv run alembic upgrade head</code> albo zrestartuj API; zaktualizuj schematy Pydantic i tę stronę w tym samym commicie.</li>
+        </ol>
+        <p class="warn"><strong>Autogenerate proponuje usunięcie tabel language-learning.</strong> <code>alembic/env.py</code> porównuje cały schemat <code>public</code> bazy <code>slep</code> z modelami data-collection i nie ma filtra <code>include_object</code>. Tabele LL (<code>users</code>, <code>lessons</code>, <code>user_credentials</code> itd.) nie są w modelach, więc w <code>upgrade</code> pojawią się <code>op.drop_table(...)</code> dla nich. Zawsze usuń te linie przed zapisaniem migracji.</p>
+        <p class="note">Problem zniknie, gdy language-learning przejdzie do osobnej bazy <code>language_learning</code> (planowane w osobnym PR). Do tego czasu przeglądaj każdą wygenerowaną migrację.</p>
+      </section>
+      <section id="kopie">
+        <h2>Kopie zapasowe<a class="anchor" href="#kopie" aria-label="Odnośnik do sekcji Kopie zapasowe">#</a></h2>
+        <p>Repozytorium nie ma automatycznych kopii bazy. Jedyną kopię robi jednorazowo <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code> w katalogu repozytorium). Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie, i wymagają osobnej kopii.</p>
+        <h3>Ręczna kopia i odtworzenie</h3>
+        <pre><code># kopia jednej bazy (format custom)
+docker exec postgres pg_dump -U postgres -d slep -Fc &gt; slep-$(date +%Y%m%d).dump
+
+# odtworzenie do istniejącej bazy (usuwa i tworzy obiekty z kopii)
+docker exec -i postgres pg_restore -U postgres -d slep --clean --if-exists &lt; slep-20260101.dump
+
+# kopia całego serwera (wszystkie bazy i role) i jej odtworzenie
+docker exec postgres pg_dumpall -U postgres &gt; postgres-backup.sql
+docker exec -i postgres psql -U postgres -d postgres &lt; postgres-backup.sql</code></pre>
+        <p>Zatrzymaj <code>data-collection-api</code>, <code>data-collection-worker</code> i <code>language-learning-api</code> przed odtwarzaniem, żeby nie pisały do bazy w trakcie.</p>
+        <p class="todo">Do ustalenia: kopie bazy na produkcji (harmonogram, miejsce przechowywania, retencja) i kopia bucketu S3.</p>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/database.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>
