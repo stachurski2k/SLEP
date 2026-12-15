@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Wspólny wygląd aplikacji SLEP: tokeny, szkielet aplikacji, przełącznik i komponenty. Wzorem jest aplikacja language-learning.">
+<title>Styl interfejsu · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/shell.js"></script>
+</head>
+<body data-page="style-guide" data-root="">
+<main id="content">
+  <div class="page">
+    <header class="page-header">
+      <p class="section-label">Projekt</p>
+      <h1>Styl interfejsu</h1>
+      <p class="lead">Wspólny wygląd aplikacji SLEP: tokeny, szkielet aplikacji, przełącznik i komponenty. Wzorem jest aplikacja language-learning.</p>
+    </header>
+    <div class="panel">
+      <section id="zasady">
+        <h2>Zasady<a class="anchor" href="#zasady" aria-label="Odnośnik do sekcji Zasady">#</a></h2>
+        <ul>
+          <li>Wzorem jest aplikacja language-learning (<code>src/language-learning-frontend</code>): jej tokeny w <code>src/theme.css</code> i klasy w <code>src/components/ui/classes.ts</code>. Data-collection i ta dokumentacja używają tych samych kolorów, kafelka, topbaru i panelu bocznego.</li>
+          <li>Nowa aplikacja albo nowy widok buduje się z elementów z tej strony. Nie wprowadzaj nowych kolorów, zaokrągleń ani cieni bez dopisania ich tutaj.</li>
+          <li>Style piszemy w Tailwind CSS (klasy obok przykładów). Powtarzające się zestawy klas trzymamy w pliku <code>classes.ts</code> danej aplikacji.</li>
+          <li>Proste błędy pokazujemy przez <code>toast.error</code> z biblioteki sonner, bez własnych paneli błędów.</li>
+          <li>Ciemny motyw jest domyślny. LL ma też wariant jasny (<code>[data-theme="light"]</code> w <code>theme.css</code>); nowy kolor dodaj w obu wariantach.</li>
+          <li>Zmiana wspólnego stylu aktualizuje tę stronę w tym samym commicie.</li>
+        </ul>
+      </section>
+      <section id="kolory">
+        <h2>Kolory<a class="anchor" href="#kolory" aria-label="Odnośnik do sekcji Kolory">#</a></h2>
+        <h3>Tekst i akcenty</h3>
+        <div class="swatches">
+          <div class="swatch"><i style="background:#f5f7fb"></i><div><b>foreground</b><span>#f5f7fb</span></div></div><div class="swatch"><i style="background:#a8b0c3"></i><div><b>muted</b><span>#a8b0c3</span></div></div><div class="swatch"><i style="background:#738099"></i><div><b>subtle</b><span>#738099</span></div></div><div class="swatch"><i style="background:#dce2ee"></i><div><b>soft</b><span>#dce2ee</span></div></div><div class="swatch"><i style="background:#64d7bd"></i><div><b>accent</b><span>#64d7bd</span></div></div><div class="swatch"><i style="background:#6ee7b7"></i><div><b>positive</b><span>#6ee7b7</span></div></div><div class="swatch"><i style="background:#7dd3fc"></i><div><b>info</b><span>#7dd3fc</span></div></div><div class="swatch"><i style="background:#fcd34d"></i><div><b>warning</b><span>#fcd34d</span></div></div><div class="swatch"><i style="background:#fda4af"></i><div><b>danger</b><span>#fda4af</span></div></div>
+        </div>
+        <h3>Tła i ramki</h3>
+        <div class="swatches">
+          <div class="swatch"><i style="background:#070b12"></i><div><b>surface</b><span>#070b12</span></div></div><div class="swatch"><i style="background:#0a0f18"></i><div><b>surface-alt</b><span>#0a0f18</span></div></div><div class="swatch"><i style="background:#0d1420"></i><div><b>surface-raised</b><span>#0d1420</span></div></div><div class="swatch"><i style="background:linear-gradient(180deg,#0c121c,#080c12)"></i><div><b>canvas</b><span>#0c121c → #080c12</span></div></div><div class="swatch"><i style="background:linear-gradient(180deg,rgb(17 24 35),rgb(10 15 23))"></i><div><b>panel</b><span>rgb(17 24 35) → rgb(10 15 23)</span></div></div><div class="swatch"><i style="background:rgb(144 161 185 / 15%)"></i><div><b>ramka</b><span>slate-400 / 15%</span></div></div><div class="swatch"><i style="background:linear-gradient(135deg,#39d5ab,#4778ff)"></i><div><b>kafelek</b><span>#39d5ab → #4778ff</span></div></div><div class="swatch"><i style="background:linear-gradient(180deg,rgb(61 217 179 / 18%),rgb(75 123 255 / 12%))"></i><div><b>aktywny element</b><span>teal 18% → niebieski 12%</span></div></div>
+        </div>
+        <p>W Tailwind używaj nazw z <code>theme.css</code> (<code>text-foreground</code>, <code>text-muted</code>, <code>text-subtle</code>, <code>bg-surface</code>, <code>text-positive</code> itd.), a ramek przez <code>border-slate-400/15</code>.</p>
+      </section>
+      <section id="typografia">
+        <h2>Typografia<a class="anchor" href="#typografia" aria-label="Odnośnik do sekcji Typografia">#</a></h2>
+        <table>
+          <thead><tr><th>Element</th><th>Wygląd</th><th>Tailwind</th></tr></thead>
+          <tbody>
+            <tr><td>Font</td><td>„Space Grotesk”, „Segoe UI”, Arial, sans-serif</td><td>ustawiony na <code>body</code> w <code>index.css</code></td></tr>
+            <tr><td>Etykieta „SLEP” nad tytułem</td><td><span class="eyebrow">SLEP</span></td><td><code>text-[0.72rem] tracking-[0.14em] text-subtle uppercase</code></td></tr>
+            <tr><td>Tytuł aplikacji w topbarze</td><td><span style="font-size:20px;font-weight:600">Sign language learning</span></td><td><code>text-xl font-semibold text-foreground</code></td></tr>
+            <tr><td>Nagłówek strony</td><td><span style="font-size:30px;font-weight:600;letter-spacing:-0.025em">Lekcje</span></td><td><code>text-3xl font-semibold tracking-tight text-foreground</code></td></tr>
+            <tr><td>Etykieta sekcji</td><td><span class="section-label">Postęp</span></td><td><code>text-xs font-semibold uppercase tracking-wider text-positive</code></td></tr>
+            <tr><td>Tekst pomocniczy</td><td><span class="muted">Opis albo podpowiedź</span></td><td><code>text-sm text-muted</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section id="szkielet">
+        <h2>Szkielet aplikacji<a class="anchor" href="#szkielet" aria-label="Odnośnik do sekcji Szkielet aplikacji">#</a></h2>
+        <p>Każda aplikacja ma ten sam układ: topbar na całą szerokość, pod nim panel boczny (236&nbsp;px) i treść. Poniżej 800&nbsp;px panel boczny przechodzi nad treść.</p>
+        <ul>
+          <li><strong>Tło</strong>: dwie poświaty (zielona w lewym górnym rogu, niebieska w prawym) na gradiencie canvas. <code>bg-[radial-gradient(circle_at_top_left,rgba(52,211,153,0.12),transparent_28%),radial-gradient(circle_at_top_right,rgba(59,130,246,0.13),transparent_30%),linear-gradient(180deg,var(--app-canvas-top),var(--app-canvas-bottom))]</code></li>
+          <li><strong>Topbar</strong>: wysokość 76&nbsp;px, półprzezroczysty z rozmyciem, cienka linia u dołu. Po lewej przełącznik aplikacji (kafelek), etykieta „SLEP” i nazwa aplikacji; po prawej użytkownik i „Log out”. <code>flex min-h-[76px] items-center justify-between gap-3 border-b border-slate-400/15 bg-surface/70 px-7 backdrop-blur-[18px]</code></li>
+          <li><strong>Panel boczny</strong>: <code>border-r border-slate-400/15 bg-surface/85 px-[18px] py-6</code>, zakładki w kolumnie co 8&nbsp;px.</li>
+          <li><strong>Treść</strong>: <code>p-6</code>, strona w <code>mx-auto w-full max-w-6xl py-2</code>.</li>
+        </ul>
+        <h3>Zakładki panelu bocznego</h3>
+        <div class="demo">
+          <nav class="demo-nav" aria-label="Przykład zakładek">
+            <a class="nav-item" aria-current="page" href="#szkielet"><span class="nav-icon" aria-hidden="true">▣</span>Aktywna</a>
+            <a class="nav-item" href="#szkielet"><span class="nav-icon" aria-hidden="true" style="color:var(--info)">◉</span>Nieaktywna (najedź)</a>
+          </nav>
+        </div>
+        <pre><code>flex items-center gap-3 rounded-[14px] border px-4 py-3.5 text-sm font-medium no-underline transition-colors
+aktywna:    border-emerald-300/30 bg-[linear-gradient(180deg,rgba(61,217,179,0.18),rgba(75,123,255,0.12))] text-foreground
+nieaktywna: border-transparent text-subtle hover:border-slate-400/20 hover:bg-slate-400/5 hover:text-foreground
+ikonka:     grid size-6 place-items-center rounded-lg bg-foreground/8 text-xs</code></pre>
+        <p>Ikonki to pojedyncze znaki Unicode (▣ ◉ ▤ ⚙) albo małe SVG 16&nbsp;px w <code>currentColor</code>; bez bibliotek ikon.</p>
+      </section>
+      <section id="przelacznik">
+        <h2>Przełącznik aplikacji<a class="anchor" href="#przelacznik" aria-label="Odnośnik do sekcji Przełącznik aplikacji">#</a></h2>
+        <p>Kafelek w lewym górnym rogu otwiera listę aplikacji SLEP. Jest w data-collection, language-learning i w tej dokumentacji; spróbuj na górze strony.</p>
+        <div class="demo">
+          <span class="app-tile" aria-hidden="true">D</span><span class="app-tile" aria-hidden="true">S</span><span class="app-tile" aria-hidden="true">?</span>
+          <span class="muted">Data collector · Sign language learning · Dokumentacja</span>
+        </div>
+        <ul>
+          <li>Kafelek: <code>grid size-10 place-items-center rounded-xl bg-[linear-gradient(135deg,#39d5ab,#4778ff)] text-lg font-bold text-white shadow-[0_0_24px_rgba(75,123,255,0.4)]</code> z literą aplikacji.</li>
+          <li>Adres aplikacji powstaje z nazwy hosta otwartej strony i stałego portu: data-collection <code>https://&lt;host&gt;:3444</code>, language-learning <code>https://&lt;host&gt;:3443</code>, dokumentacja <code>http://&lt;host&gt;:8088</code>.</li>
+          <li>Lista jest w trzech plikach: <code>src/data-collection-frontend/src/ui/AppSwitcher.tsx</code>, <code>src/language-learning-frontend/src/components/layout/AppSwitcher.tsx</code> i <code>docs/site/assets/apps.js</code>. Nowa aplikacja trafia do wszystkich trzech.</li>
+          <li>Menu zamyka Escape, kliknięcie obok albo wybór; bieżąca aplikacja jest zaznaczona jak aktywna zakładka.</li>
+        </ul>
+      </section>
+      <section id="komponenty">
+        <h2>Komponenty<a class="anchor" href="#komponenty" aria-label="Odnośnik do sekcji Komponenty">#</a></h2>
+        <h3>Panel</h3>
+        <div class="demo"><div class="panel demo-panel"><p class="section-label">Etykieta</p><p style="margin:0">Treść panelu.</p></div></div>
+        <pre><code>rounded-[24px] border border-slate-400/15 bg-linear-to-b from-panel-top to-panel-bottom shadow-(--app-panel-shadow) p-5</code></pre>
+        <h3>Przyciski</h3>
+        <div class="demo">
+          <button class="demo-primary" type="button">Przycisk główny</button>
+          <button class="ghost-button" type="button">Przycisk drugorzędny</button>
+        </div>
+        <pre><code>główny:       inline-flex min-h-12 items-center justify-center rounded-[14px] border border-emerald-300/25 bg-[linear-gradient(135deg,#27b892,#376df2)] px-5 font-semibold text-white shadow-[0_10px_30px_rgba(46,127,218,0.25)] transition hover:-translate-y-px hover:brightness-110 disabled:opacity-60
+drugorzędny:  rounded-xl border border-slate-400/15 bg-slate-400/5 px-3.5 py-2 text-sm text-muted transition hover:border-emerald-300/35 hover:text-foreground</code></pre>
+        <h3>Pole formularza</h3>
+        <div class="demo"><input class="demo-input" placeholder="np. adres e-mail" aria-label="Przykładowe pole"></div>
+        <pre><code>rounded-xl border border-slate-400/15 bg-surface/90 px-3.5 py-3 text-foreground outline-none transition focus:border-emerald-300/50</code></pre>
+        <h3>Rola użytkownika</h3>
+        <div class="demo"><span class="demo-role admin">admin</span><span class="demo-role user">user</span></div>
+        <pre><code>rounded-md border px-2 py-0.5 text-[0.68rem] font-semibold tracking-wider uppercase
+admin: border-emerald-300/40 bg-emerald-400/15 text-positive
+user:  border-slate-400/20 bg-slate-400/10 text-muted</code></pre>
+      </section>
+      <section id="roznice">
+        <h2>Różnice w data-collection<a class="anchor" href="#roznice" aria-label="Odnośnik do sekcji Różnice w data-collection">#</a></h2>
+        <p>Data-collection powstało wcześniej i w kilku miejscach odbiega od wzoru. Przy zmianach w tych miejscach przechodź na wariant LL.</p>
+        <table>
+          <thead><tr><th>Element</th><th>Data-collection</th><th>Wzór (LL)</th></tr></thead>
+          <tbody>
+            <tr><td>Panel boczny</td><td>240&nbsp;px, zakładki bez ikonek, tekst 16&nbsp;px</td><td>236&nbsp;px, ikonki 24&nbsp;px, tekst 14&nbsp;px</td></tr>
+            <tr><td>Przycisk główny</td><td>półprzezroczysty gradient, 42&nbsp;px</td><td>pełny gradient #27b892 → #376df2, 48&nbsp;px</td></tr>
+            <tr><td>Panel</td><td>zaokrąglenie 22&nbsp;px</td><td>24&nbsp;px</td></tr>
+            <tr><td>Kolory</td><td>wartości wpisane wprost (<code>text-[#738099]</code>)</td><td>tokeny z <code>theme.css</code> (<code>text-subtle</code>)</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <p class="page-footer">Źródło: <code>docs/site/style-guide.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>
+  </div>
+</main>
+</body>
+</html>

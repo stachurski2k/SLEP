@@ -6,7 +6,7 @@
 - strona ma jedno <h1>, <body data-page> zgodne z nazwą pliku i unikalne id;
 - każdy względny link prowadzi do istniejącego pliku, a kotwica do istniejącego id.
 
-Strony architektury rysuje JavaScript, więc dla nich sprawdzane jest tylko istnienie pliku.
+Diagramy architektury rysuje JavaScript, więc dla nich nie są sprawdzane nagłówki ani kotwice.
 """
 
 import re
@@ -16,7 +16,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 SITE = Path(__file__).resolve().parents[1] / "docs" / "site"
-GENERATED = "architecture/"
+# Diagramy rysuje JavaScript z obiektu DATA; dla nich sprawdzane są tylko pliki i linki.
+GENERATED = {"architecture/data-collection.html", "architecture/language-learning.html"}
 
 
 class Page(HTMLParser):
@@ -59,7 +60,7 @@ def main() -> int:
 
     pages = {href: parse(SITE / href) for href in on_disk}
     for href, page in sorted(pages.items()):
-        if not href.startswith(GENERATED):
+        if href not in GENERATED:
             if page.h1 != 1:
                 errors.append(f"{href}: {page.h1} nagłówków h1 zamiast jednego")
             if page.data_page != href.removesuffix(".html"):
@@ -76,7 +77,7 @@ def main() -> int:
             if target_rel is None or not target.resolve().exists():
                 errors.append(f"{href}: link do nieistniejącego pliku {link}")
                 continue
-            if parts.fragment and target_rel in pages and not target_rel.startswith(GENERATED):
+            if parts.fragment and target_rel in pages and target_rel not in GENERATED:
                 if parts.fragment not in pages[target_rel].ids:
                     errors.append(f"{href}: kotwica {link} nie istnieje")
 

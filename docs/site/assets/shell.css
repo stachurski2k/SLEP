@@ -1,0 +1,142 @@
+/* Szkielet wspólny dla wszystkich stron dokumentacji, także diagramów architektury:
+   tokeny motywu (jak aplikacja language-learning, wariant ciemny), tło, topbar z przełącznikiem
+   aplikacji i panel boczny. Buduje je assets/shell.js; zasady opisuje style-guide.html. */
+:root {
+  color-scheme: dark;
+  --fg: #f5f7fb;
+  --muted: #a8b0c3;
+  --subtle: #738099;
+  --soft: #dce2ee;
+  --accent: #64d7bd;
+  --positive: #6ee7b7;
+  --warning: #fcd34d;
+  --danger: #fda4af;
+  --info: #7dd3fc;
+  --surface: #070b12;
+  --surface-alt: #0a0f18;
+  --surface-raised: #0d1420;
+  --panel-top: rgb(17 24 35 / 96%);
+  --panel-bottom: rgb(10 15 23 / 96%);
+  --canvas-top: #0c121c;
+  --canvas-bottom: #080c12;
+  --border: rgb(144 161 185 / 15%);
+  --border-strong: rgb(144 161 185 / 20%);
+  --hover-bg: rgb(144 161 185 / 5%);
+  --active-border: rgb(94 233 181 / 30%);
+  --active-bg: linear-gradient(180deg, rgb(61 217 179 / 18%), rgb(75 123 255 / 12%));
+  --brand: linear-gradient(135deg, #39d5ab, #4778ff);
+  --panel-shadow: 0 24px 60px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 3%);
+  --font: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body {
+  min-width: 320px;
+  margin: 0;
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(circle at top left, rgb(52 211 153 / 12%), transparent 28%),
+    radial-gradient(circle at top right, rgb(59 130 246 / 13%), transparent 30%),
+    linear-gradient(180deg, var(--canvas-top), var(--canvas-bottom)) fixed;
+  background-color: var(--canvas-bottom);
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { color: var(--positive); }
+:focus-visible { outline: 2px solid #5ee9b5; outline-offset: 2px; }
+button { font: inherit; }
+
+.skip { position: absolute; left: -999px; top: 8px; z-index: 30; padding: 8px 12px; border-radius: 10px; background: var(--surface-raised); color: var(--fg); }
+.skip:focus { left: 12px; }
+
+/* ---------- Topbar (jak Topbar.tsx w LL) ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 76px; padding: 0 28px; min-width: 0;
+  border-bottom: 1px solid var(--border);
+  background: rgb(7 11 18 / 70%);
+  backdrop-filter: blur(18px);
+  position: relative; z-index: 20;
+}
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.eyebrow { margin: 0; font-size: 0.72rem; letter-spacing: 0.14em; color: var(--subtle); text-transform: uppercase; }
+.brand-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--fg); }
+.topbar-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.ghost-button {
+  display: inline-flex; align-items: center; cursor: pointer; text-decoration: none;
+  border-radius: 12px; border: 1px solid var(--border); background: var(--hover-bg);
+  padding: 8px 14px; font-size: 14px; color: var(--muted); transition: border-color .15s, color .15s;
+}
+.ghost-button:hover { border-color: rgb(94 233 181 / 35%); color: var(--fg); }
+
+/* ---------- Kafelek aplikacji i przełącznik ---------- */
+.app-tile {
+  display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px;
+  border-radius: 12px; background: var(--brand); color: #fff;
+  font-size: 18px; line-height: 28px; font-weight: 700;
+  box-shadow: 0 0 24px rgb(75 123 255 / 40%);
+}
+.app-tile.small { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; box-shadow: none; }
+.switcher { position: relative; }
+.switcher-button {
+  display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+  cursor: pointer; color: var(--subtle); border-radius: 14px;
+}
+.switcher-button .chevron { font-size: 11px; transition: transform .15s; }
+.switcher-button[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.switcher-button:hover .app-tile { filter: brightness(1.1); }
+.switcher-menu {
+  position: absolute; top: calc(100% + 10px); left: 0; width: 280px; padding: 8px;
+  border-radius: 18px; border: 1px solid var(--border);
+  background: linear-gradient(to bottom, var(--panel-top), var(--panel-bottom));
+  box-shadow: var(--panel-shadow);
+}
+.switcher-menu[hidden] { display: none; }
+.switcher-menu .eyebrow { padding: 6px 10px 8px; }
+.switcher-menu a {
+  display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px;
+  border: 1px solid transparent; color: var(--fg); text-decoration: none;
+}
+.switcher-menu a:hover { border-color: var(--border-strong); background: var(--hover-bg); }
+.switcher-menu a[aria-current="true"] { border-color: var(--active-border); background: var(--active-bg); }
+.switcher-menu .app-name { display: block; font-size: 14px; font-weight: 500; }
+.switcher-menu .app-url { display: block; font-size: 12px; color: var(--subtle); }
+
+/* ---------- Układ i panel boczny (jak AppLayout.tsx / Sidebar.tsx w LL) ---------- */
+.docs-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: calc(100vh - 77px); }
+.sidebar {
+  border-right: 1px solid var(--border); background: rgb(7 11 18 / 85%);
+  padding: 24px 18px;
+}
+.sidebar nav { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 24px; }
+.nav-group { margin: 14px 4px 2px; font-size: 0.72rem; letter-spacing: 0.14em; color: var(--subtle); text-transform: uppercase; }
+.nav-group:first-child { margin-top: 0; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid transparent; color: var(--subtle); font-size: 14px; line-height: 20px;
+  font-weight: 500; text-decoration: none; transition: border-color .15s, background-color .15s, color .15s;
+}
+.nav-item:hover { border-color: var(--border-strong); background: var(--hover-bg); color: var(--fg); }
+.nav-item[aria-current="page"] { border-color: var(--active-border); background: var(--active-bg); color: var(--fg); }
+.nav-icon {
+  display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0;
+  border-radius: 8px; background: rgb(245 247 251 / 8%); font-size: 12px;
+}
+
+@media (max-width: 800px) {
+  .docs-layout { grid-template-columns: 1fr; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); padding: 12px 20px; }
+  .sidebar nav { position: static; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 0 20px; }
+  .brand-title { font-size: 16px; }
+  .topbar-actions .ghost-button { display: none; }
+}

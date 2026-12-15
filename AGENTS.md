@@ -58,14 +58,15 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
   - `src/data-collection-backend`, `src/data-collection-frontend` → `data-collection.html`; zmiany widoczne dla anotatora także `dc-user-guide.html`;
   - `src/language-learning-*` → `language-learning.html`;
   - `src/model-service` → `model-service.html`;
+  - wspólny wygląd (`theme.css`, `classes.ts`, topbar, panel boczny, przełącznik aplikacji) → `style-guide.html`;
   - zmiany uruchamiania lub struktury repozytorium także → `index.html` i `README.md`.
 - Opisuj aktualny stan: sposób użycia, konfigurację, przykłady, ograniczenia i kroki migracji. Nieaktualne instrukcje usuwaj; nie dopisuj samej wzmianki „zmieniono X”. Sekcja z `class="todo"` oznacza treść do uzupełnienia.
-- Strona to samodzielny HTML bez bibliotek i bez sieci, ze wspólnym `assets/style.css` i `assets/app.js`. Nawigacja powstaje z `assets/pages.js`: nową stronę dopisz tam i nadaj jej `<body data-page="nazwa-pliku">`. Sekcje to `<section id="...">` z `<h2>` i kotwicą `#`.
+- Strona to samodzielny HTML bez bibliotek i bez sieci. Zawiera tylko treść w `<main id="content">`; topbar, przełącznik aplikacji i panel boczny dokłada `assets/shell.js`, a style są w `assets/shell.css` (szkielet) i `assets/style.css` (treść). Panel boczny powstaje z `assets/pages.js`: nową stronę dopisz tam i nadaj jej `<body data-page="ścieżka-bez-.html" data-root="">` (`data-root="../"` w podkatalogu). Sekcje to `<section id="...">` z `<h2>` i kotwicą `#` wewnątrz `<div class="panel">`.
 - Po zmianie dokumentacji uruchom `python3 scripts/check-docs.py` (linki, kotwice, lista stron, jeden `h1`).
 
 ## Dokumentacja architektury (`docs/site/architecture/*.html`)
 - Nowy plik dopisz jako kartę w `docs/site/architecture/index.html` i do `docs/site/assets/pages.js`. Serwis `docs` montuje cały katalog `docs/site`, więc nie trzeba nic przebudowywać.
-- Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
+- Diagramy (`data-collection.html`, `language-learning.html`) ładują wspólny szkielet (`../assets/shell.css`, `../assets/shell.js`, `data-layout="full"`) i kolory z tokenów motywu. Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
 - Struktura `DATA`:
   - `nodes`: kafelki komponentów.
   - `groups`: ramki grup.
@@ -77,12 +78,14 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
   - `text` pisz prostym językiem, bez nazw klas i funkcji. Adresy URL mogą zostać.
   - Szczegóły techniczne idą do `src` jako `plik:linia`. Ścieżki są skrócone, a konwencję skrótów każdego pliku opisuje jego `meta.intro`.
 - Pewność oznaczaj w `conf`: `kod` (wynika wprost z kodu), `wniosek` (interpretacja) albo `domysl` (brak dowodu).
-- Po edycji sprawdź w konsoli przeglądarki `__verify()`. Ma zwrócić `ok: true`, co oznacza:
+- Po edycji sprawdź `__verify()` (w konsoli przeglądarki albo w Node z jsdom). Ma zwrócić `ok: true`, co oznacza:
   - żadna linia nie przecina kafelka;
   - każdy krok ma źródło;
   - krawędzie kroków istnieją na diagramie.
 
 ## Konwencje
+- Wygląd wszystkich aplikacji i dokumentacji opisuje `docs/site/style-guide.html`; wzorem jest language-learning (`src/theme.css`, `src/components/ui/classes.ts`). Nowy komponent, widok albo aplikacja buduje się z tych elementów. Zmiana wspólnego stylu aktualizuje przewodnik w tym samym commicie.
+- Przełącznik aplikacji (kafelek w lewym górnym rogu) ma tę samą listę w trzech plikach: `src/data-collection-frontend/src/ui/AppSwitcher.tsx`, `src/language-learning-frontend/src/components/layout/AppSwitcher.tsx` i `docs/site/assets/apps.js`. Nowa aplikacja albo zmiana portu aktualizuje wszystkie trzy.
 - Frontend ma spójny ciemny motyw i użytkowy, profesjonalny charakter.
 - Style frontendu pisz w Tailwind CSS. `src/index.css` zostaw jako globalne wejście Tailwinda i bazowe style dokumentu.
 - Wspólne klasy UI trzymaj w `src/data-collection-frontend/src/ui/classes.ts`, jeśli powtarzają się w kilku komponentach.
