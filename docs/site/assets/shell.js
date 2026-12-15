@@ -1,7 +1,7 @@
 // Szkielet stron dokumentacji: topbar z przełącznikiem aplikacji, panel boczny z listy stron
-// (pages.js) i przyciski kopiowania kodu. Strona zawiera tylko swoją treść w <main id="content">.
-// Atrybuty <body>: data-page (ścieżka strony bez .html), data-root ("" albo "../"),
-// data-layout="full" dla stron bez panelu bocznego (diagramy architektury).
+// (pages.js) i przyciski kopiowania kodu. Strona zawiera tylko swoją treść w elemencie
+// id="content" (<main> na zwykłych stronach, <div> na diagramach architektury).
+// Atrybuty <body>: data-page (ścieżka strony bez .html) i data-root ("" albo "../").
 import { apps, appUrl } from "./apps.js";
 import { sections } from "./pages.js";
 
@@ -119,12 +119,14 @@ function copyButtons() {
   }
 }
 
-const main = document.querySelector("main");
+const content = document.getElementById("content");
 body.prepend(element("a", { class: "skip", href: "#content", text: "Przejdź do treści" }), topbar());
-if (body.dataset.layout !== "full" && main) {
+if (content) {
   const layout = element("div", { class: "docs-layout" });
-  main.replaceWith(layout);
-  layout.append(sidebar(), main);
+  content.replaceWith(layout);
+  layout.append(sidebar(), content);
+  // Diagramy dopasowują się do szerokości przy zmianie rozmiaru; panel boczny ją właśnie zmienił.
+  window.dispatchEvent(new Event("resize"));
 }
 copyButtons();
 

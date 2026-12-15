@@ -67,7 +67,7 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 
 ## Dokumentacja architektury (`docs/site/architecture/*.html`)
 - Nowy plik dopisz jako kartę w `docs/site/architecture/index.html` i do `docs/site/assets/pages.js`. Serwis `docs` montuje cały katalog `docs/site`, więc nie trzeba nic przebudowywać.
-- Diagramy (`data-collection.html`, `language-learning.html`) ładują wspólny szkielet (`../assets/shell.css`, `../assets/shell.js`, `data-layout="full"`) i kolory z tokenów motywu. Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
+- Diagramy (`data-collection.html`, `language-learning.html`) ładują wspólny szkielet (`../assets/shell.css`, `../assets/shell.js`; treść w `<div id="content">`, obok panel boczny) i kolory z tokenów motywu. Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
 - Struktura `DATA`:
   - `nodes`: kafelki komponentów.
   - `groups`: ramki grup.
