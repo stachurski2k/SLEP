@@ -18,7 +18,6 @@ import {
 } from '../../api/learning'
 import { inputClass, panelClass, primaryButtonClass } from '../../components/ui/classes'
 import { lessons as staticLessons } from '../../data/lessons'
-import { dataCollectorUrl } from '../../router/routes'
 import { parseMediaUrl } from '../../utils/media'
 import type {
   AvailablePosesResponse,
@@ -512,13 +511,6 @@ export default function AdminPage() {
               ⚡ Import data from lessons.ts
             </button>
           )}
-
-          <a
-            href={dataCollectorUrl}
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/25 bg-[linear-gradient(135deg,#27b892,#376df2)] px-3.5 py-2 text-xs font-semibold text-white no-underline transition hover:brightness-110"
-          >
-            Open Data Collector ↗
-          </a>
 
         </div>
       </div>
