@@ -65,7 +65,7 @@ export default function AppSwitcher() {
         >
           {currentApp.letter}
         </span>
-        <span className={`text-[11px] transition ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true">
+        <span className={`text-[28px] leading-none transition ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true">
           ▾
         </span>
       </button>

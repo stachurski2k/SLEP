@@ -89,7 +89,7 @@ button { font: inherit; }
   display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
   cursor: pointer; color: var(--subtle); border-radius: 14px;
 }
-.switcher-button .chevron { font-size: 11px; transition: transform .15s; }
+.switcher-button .chevron { font-size: 28px; line-height: 1; transition: transform .15s; }
 .switcher-button[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .switcher-button:hover .app-tile { filter: brightness(1.1); }
 .switcher-menu {
