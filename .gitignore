@@ -48,3 +48,4 @@ dist-ssr/
 /docs/engineering-project-latex/*.run.xml
 /docs/engineering-project-latex/*.lof
 /docs/engineering-project-latex/*.lot
+postgres-backup-*.sql

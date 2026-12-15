@@ -1,3 +1,5 @@
+import tempfile
+
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
 
@@ -19,7 +21,8 @@ class Config(BaseSettings):
     s3_user: str = "minioadmin"
     s3_password: str = "minioadmin"
     s3_bucket: str = "slep-bucket"
-    tmp_dir: str = "/tmp-dir"
+    # Scratch space for worker tasks; the Docker image sets TMP_DIR=/tmp-dir.
+    tmp_dir: str = tempfile.gettempdir()
     # Signs the access tokens; the default is for development only, set JWT_SECRET elsewhere.
     jwt_secret: str = "slep-data-collection-dev-secret-change-me-32+chars"
     access_token_minutes: int = 60

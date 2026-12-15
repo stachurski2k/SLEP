@@ -22,6 +22,7 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 ## Komendy
 - Uruchomienie środowiska dev: `docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis -d`
 - Zatrzymanie środowiska: `docker compose down`
+- Jednorazowo na maszynach sprzed poprawki ścieżki danych Postgresa: `./scripts/migrate-postgres-volume.sh` (przenosi dane z wolumenu anonimowego do `slep_postgres-data`, robi kopię `pg_dumpall`, starego wolumenu nie usuwa).
 - Uruchomienie z GPU (karta NVIDIA + `nvidia-container-toolkit`): `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`. Na stałe: `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` w lokalnym `.env`. Bez nakładki `model-service` liczy na CPU.
 - Frontend lint: `cd src/data-collection-frontend; npm.cmd run lint`
 - Frontend build: `cd src/data-collection-frontend; npm.cmd run build`

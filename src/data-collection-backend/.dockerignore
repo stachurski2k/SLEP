@@ -44,3 +44,5 @@ coverage.xml
 *.swp
 *.swo
 .env
+# Old host scratch directory of the worker
+tmp/

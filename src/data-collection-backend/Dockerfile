@@ -17,6 +17,9 @@ RUN apt-get update && apt-get install -y \
 RUN groupadd --system --gid 999 nonroot \
     && useradd --system --gid 999 --uid 999 --create-home nonroot
 RUN mkdir -p /app/models && chown -R nonroot:nonroot /app/models
+# Worker scratch space for videos, landmark files and export zips. It lives in the container
+# (no volume), so leftovers of failed tasks disappear when the container is recreated.
+RUN mkdir -p /tmp-dir && chown nonroot:nonroot /tmp-dir
 
 # 3. Download the models as ROOT (so curl works) but save to the owned folder. The same hand and
 #    pose models as research/test_version/MediapipeModels and the model service.
@@ -32,6 +35,7 @@ WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy
 ENV UV_NO_DEV=1
+ENV TMP_DIR=/tmp-dir
 
 # 4. Install dependencies
 RUN --mount=type=cache,target=/root/.cache/uv \

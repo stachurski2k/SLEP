@@ -60,7 +60,9 @@ services:
     networks:
       - slep-network
     volumes:
-      - postgres-data:/var/lib/postgressql/data
+      # Przed poprawką ścieżki (postgressql) dane trafiały do wolumenu anonimowego;
+      # przenosi je scripts/migrate-postgres-volume.sh
+      - postgres-data:/var/lib/postgresql/data
     # data-collection-api czeka na gotową bazę, bo przy starcie aplikuje migracje Alembica
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U postgres -d slep" ]
@@ -144,8 +146,6 @@ services:
       - slep-network
     depends_on:
       - redis
-    volumes:
-      - ./src/data-collection-backend/tmp:/tmp-dir
     command: celery -A app.workers.celery_app worker --loglevel=info
 
   data-collection-flower:
