@@ -77,15 +77,20 @@ make run</code></pre>
         <p>Bucket <code>slep-bucket</code> backend tworzy sam przy pierwszym zapisie.</p>
 
         <h3 id="language-learning">Language-learning i model-service</h3>
-        <p>Nie są w celach <code>make</code>. Uruchom je osobno (z bazą):</p>
+        <p>Uruchamia je <code>make up</code> (razem z data-collection, patrz niżej). Same, z bazą:</p>
         <pre><code>docker compose up -d --build postgres language-learning-api model-service language-learning-frontend</code></pre>
         <p>Pierwszy start model-service pobiera encoder i embeddingi z Google Drive oraz modele MediaPipe; kolejne starty pomijają pliki, które już są w wolumenie. Jeśli pobieranie z Google Drive nie działa, w <code>docker-compose.yml</code> odkomentuj montowanie <code>./src/model-service/storage:/app/storage</code> i umieść pliki ręcznie (układ katalogów opisuje <a href="model-service.html">model-service</a>).</p>
 
         <h3 id="wszystko">Wszystkie usługi naraz</h3>
-        <div class="warn"><strong>Nie używaj gołego <code>docker compose up --build</code> z README.</strong>Uruchamia wszystkie usługi, także <code>s3</code> i <code>s3-dev</code> naraz, a drugi z nich nie wystartuje przez zajęty port 9000. Podaj listę usług jawnie, np.:</div>
-        <pre><code>docker compose up -d --build postgres redis s3-dev data-collection-api data-collection-worker \
-  data-collection-flower data-collection-frontend language-learning-api model-service \
-  language-learning-frontend docs</code></pre>
+        <p>Cała aplikacja (data-collection, language-learning, model-service, bazy, <code>s3-dev</code> i ta dokumentacja) jednym poleceniem. Obrazy są przebudowywane, a komenda czeka, aż kontenery będą gotowe (<code>--wait</code>):</p>
+        <pre><code>make up        # model-service na CPU
+make up-gpu    # model-service na GPU (nakładka docker-compose.gpu.yml)
+make down      # zatrzymanie wszystkiego</code></pre>
+        <p>Na Windowsie bez <code>make</code> to samo robi skrypt PowerShell:</p>
+        <pre><code>.\start.ps1          # na CPU
+.\start.ps1 -Gpu     # na GPU
+.\start.ps1 -Down    # zatrzymanie</code></pre>
+        <div class="warn"><strong>Nie używaj gołego <code>docker compose up --build</code>.</strong>Uruchamia wszystkie usługi, także <code>s3</code> i <code>s3-dev</code> naraz, a drugi z nich nie wystartuje przez zajęty port 9000. Listę usług trzymają <code>Makefile</code> (<code>APP_SERVICES</code>) i <code>start.ps1</code>; zmieniaj ją w obu miejscach.</div>
         <p>Zatrzymanie: <code>docker compose down</code> (wolumeny zostają; <code>down -v</code> usuwa też dane Postgresa, Redisa i artefakty model-service).</p>
 
         <h3 id="porty">Porty na hoście</h3>

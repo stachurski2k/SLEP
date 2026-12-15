@@ -17,7 +17,7 @@ Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy prac
 - Wspólne: `docker-compose.yml` (PostgreSQL współdzielony przez obie aplikacje, Redis, MinIO), nakładka GPU `docker-compose.gpu.yml`, `scripts/`, `Makefile`.
 
 ## Komendy
-- Data-collection z lokalnym MinIO i dokumentacją: `make run-dev`. Pojedyncza usługa: `docker compose up -d --build <usługa>`. `s3` i `s3-dev` zajmują ten sam port, uruchamiaj tylko jedną.
+- Cała aplikacja: `make up` / `make up-gpu` / `make down` (Windows: `.\start.ps1 [-Gpu|-Down]`); lista usług jest w `Makefile` i `start.ps1`, zmieniaj obie. Sam data-collection: `make run-dev`. Pojedyncza usługa: `docker compose up -d --build <usługa>`. `s3` i `s3-dev` zajmują ten sam port, uruchamiaj tylko jedną.
 - Z GPU dla `model-service`: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d` albo `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` w lokalnym `.env`.
 - Jednorazowo na maszynach sprzed poprawki ścieżki danych Postgresa: `./scripts/migrate-postgres-volume.sh`.
 - Frontend (w katalogu aplikacji): `npm run lint` i `npm run build`.

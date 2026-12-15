@@ -83,8 +83,10 @@ services:
       - ENVIRONMENT=development
     networks:
       - slep-network
+    # Backend tworzy tabele przy starcie, więc czeka na gotową bazę
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   language-learning-frontend:
     build:

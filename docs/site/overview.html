@@ -33,15 +33,15 @@
       <section id="szybki-start">
         <h2>Szybki start<a class="anchor" href="#szybki-start" aria-label="Odnośnik do sekcji Szybki start">#</a></h2>
         <p>Potrzebny jest Docker z Compose v2. W głównym katalogu repozytorium:</p>
-        <pre><code># data-collection z lokalnym MinIO (./tmp/s3-data) i ta dokumentacja
+        <pre><code># cała aplikacja: data-collection, language-learning, model-service i ta dokumentacja
+make up            # albo make up-gpu; na Windowsie: .\start.ps1 [-Gpu]
+
+# tylko data-collection z lokalnym MinIO (bez przebudowy obrazów)
 make run-dev
 
-# language-learning z model-service
-docker compose up -d --build postgres language-learning-api model-service language-learning-frontend
-
 # zatrzymanie wszystkiego
-docker compose down</code></pre>
-        <p><code>make run-dev</code> nie przebudowuje obrazów; po zmianie kodu użyj <code>docker compose up -d --build &lt;usługa&gt;</code>. Bez <code>make</code> (np. w PowerShellu) uruchom komendę z <code>Makefile</code> bezpośrednio. Przy pierwszym wejściu na frontend zaakceptuj certyfikat self-signed.</p>
+make down          # albo .\start.ps1 -Down</code></pre>
+        <p>Przy pierwszym wejściu na frontend zaakceptuj certyfikat self-signed.</p>
         <p>Wymagania, wariant <code>make run</code>, GPU i zmienne środowiskowe opisuje <a href="install.html">instalacja i Docker</a>.</p>
       </section>
 

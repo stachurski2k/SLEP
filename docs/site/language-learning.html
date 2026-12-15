@@ -232,6 +232,7 @@ npm.cmd run dev</code></pre>
         <p>Strona <code>/admin</code> jest dostępna tylko dla roli <code>admin</code> (inni są przekierowywani na <code>/lessons</code>, a link w panelu bocznym jest ukryty). Backend i tak sprawdza rolę w każdym endpoincie zapisu.</p>
         <ul>
           <li>Tworzenie, edycja i usuwanie działów, lekcji i ćwiczeń (usunięcie wymaga potwierdzenia i kasuje elementy podrzędne).</li>
+          <li>Przycisk „Open Data Collector ↗” otwiera aplikację do zbierania danych (<code>https://&lt;host&gt;:3444/</code>).</li>
           <li>Publikacja lekcji.</li>
           <li>Ćwiczenie: wybór znaku z listy klas modelu (<code>GET /model-service/api/v1/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, lista znaków z <code>lessons.ts</code>), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
           <li>Import danych startowych: jeden dział z sześcioma opublikowanymi lekcjami z <code>lessons.ts</code>, po jednym ćwiczeniu (10 pkt) na znak.</li>
