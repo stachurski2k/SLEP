@@ -235,29 +235,29 @@ const DATA = {
       "y": 60,
       "group": "aplikacja",
       "conf": "kod",
-      "desc": "Jedna aplikacja FastAPI z pięcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty). Tabele tworzy przy starcie, bez migracji, i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
-      "src": "main.py:25-83; shared/database.py:41-52"
+      "desc": "Jedna aplikacja FastAPI z pięcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
+      "src": "main.py:20-35; shared/migrations.py; alembic/; shared/database.py:41-52"
     },
     {
       "id": "postgres",
       "label": "PostgreSQL 17",
-      "sub": "baza slep (współdzielona)",
+      "sub": "baza language_learning",
       "x": 1000,
       "y": 60,
       "group": "dane",
       "conf": "kod",
-      "desc": "Tabele aplikacji: user_credentials, refresh_tokens, external_identities, users, user_profiles, user_preferences, units, lessons, exercises, exercise_media, user_progress, lesson_progress, daily_activities. Ta sama baza slep co data-collection.",
-      "src": "modules/*/infrastructure/models.py; docker-compose.yml:50-63,74"
+      "desc": "Tabele aplikacji: user_credentials, refresh_tokens, external_identities, users, user_profiles, user_preferences, units, lessons, exercises, exercise_media, user_progress, lesson_progress, daily_activities, alembic_version. Własna baza language_learning w tym samym kontenerze postgres co baza slep data-collection; schemat z migracji Alembic.",
+      "src": "modules/*/infrastructure/models.py; alembic/versions/; docker-compose.yml:50-67,82"
     },
     {
       "id": "dc",
       "label": "data-collection",
-      "sub": "granica: ta sama baza",
+      "sub": "granica: ten sam serwer bazy",
       "x": 1000,
       "y": 220,
       "group": "granica",
       "conf": "kod",
-      "desc": "Poza zakresem tego diagramu (osobny dokument data-collection.html). Korzysta z tej samej bazy, ale z innych tabel. Aplikacja do nauki nie czyta jego danych, a model-service nie korzysta z jego eksportów.",
+      "desc": "Poza zakresem tego diagramu (osobny dokument data-collection.html). Ma własną bazę slep w tym samym kontenerze postgres. Aplikacja do nauki nie czyta jego danych, a model-service nie korzysta z jego eksportów.",
       "src": "docs/site/architecture/data-collection.html"
     },
     {
@@ -403,7 +403,7 @@ const DATA = {
     },
     {
       "id": "dc>postgres",
-      "label": "własne tabele w tej samej bazie",
+      "label": "własna baza slep w tym samym kontenerze",
       "proto": "SQL",
       "conf": "kod",
       "src": "docker-compose.yml:118-131"
@@ -1136,12 +1136,6 @@ const DATA = {
     },
     {
       "sev": "średnia",
-      "text": "Brak migracji: tabele są tworzone przy starcie, a nowe kolumny dodawane ręcznym ALTER. Baza jest wspólna z data-collection, którego migracje generowane automatycznie proponują usunięcie tych tabel.",
-      "conf": "kod",
-      "src": "main.py:28-34; modules/auth/infrastructure/seed.py:26-32"
-    },
-    {
-      "sev": "średnia",
       "text": "Reset lekcji i ponowne ukończenie przyznaje XP jeszcze raz, a aktywność dnia przyjmuje dowolną datę i ilość XP.",
       "conf": "wniosek",
       "src": "modules/progress/domain/entities.py:40-61; modules/statistics/presentation/schemas.py:65-70"
@@ -1185,10 +1179,6 @@ const DATA = {
     {
       "text": "Jak aktualizować model: pliki są pobierane tylko, gdy ich brak, więc nowa wersja wymaga ręcznego usunięcia plików z wolumenu lub flagi --force.",
       "conf": "wniosek"
-    },
-    {
-      "text": "Który plik compose jest używany produkcyjnie: główny docker-compose.yml czy docker-compose.language-learning.yml (osobna baza na tym samym porcie 5435).",
-      "conf": "domysl"
     },
     {
       "text": "Czy w produkcji ustawiono JWT_SECRET_KEY, DEFAULT_ADMIN_PASSWORD i GOOGLE_CLIENT_ID. Plik .env backendu nie istnieje w repozytorium.",

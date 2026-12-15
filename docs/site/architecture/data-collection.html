@@ -148,17 +148,17 @@ const DATA = {
     { "id": "mediapipe", "label": "MediaPipe Hands + Pose", "sub": "w procesie workera", "x": 1000, "y": 60, "group": "ml", "conf": "kod",
       "desc": "LandmarkExtractionService: imageio/ffmpeg czyta klatki, osobne modele HandLandmarker i PoseLandmarker w trybie VIDEO (śledzenie między klatkami), z tymi samymi progami i przypisaniem dłoni do nadgarstków co trening (research/test_version) i model-service. 225 float32 na klatkę (pose 99, ręce 2×63); brak detekcji = NaN. Pliki z dawnej analizy Holistic mają zera, a jeszcze starsze 1659 kolumn z twarzą. Modele hand_landmarker.task i pose_landmarker_full.task pobierane w czasie budowania obrazu.",
       "src": "src/data-collection-backend/app/services/landmark_extraction.py:13-30,88-203; Dockerfile:22-28" },
-    { "id": "postgres", "label": "PostgreSQL 17", "sub": "baza slep (współdzielona)", "x": 640, "y": 440, "group": "dane", "conf": "kod",
+    { "id": "postgres", "label": "PostgreSQL 17", "sub": "baza slep", "x": 640, "y": 440, "group": "dane", "conf": "kod",
       "desc": "Tabele DC: datasets, videos, clips, landmarks, landmark_jobs, gesture_classes, gesture_types, import_video_jobs, export_dataset_jobs, exported_datasets. landmark_jobs ma częściowy indeks unikalny: najwyżej jedno trwające przeliczenie na wideo. W tej samej bazie są tabele language-learning. Dane w wolumenie postgres-data (/var/lib/postgresql/data); starsze instalacje przenoszą je z wolumenu anonimowego skryptem scripts/migrate-postgres-volume.sh.",
       "src": "docker-compose.yml:50-65; app/models/*.py; scripts/migrate-postgres-volume.sh" },
     { "id": "minio", "label": "MinIO (S3)", "sub": "bucket slep-bucket", "x": 900, "y": 440, "group": "dane", "conf": "kod",
       "desc": "Obiekty: videos/dataset-<id>/<hex>_<nazwa> (wideo), <stem>_<token>_landmarks.npy (w korzeniu bucketu, nowy klucz przy każdym liczeniu; starsze pliki bez tokenu), exports/dataset_<id>_export_<job>.zip. Bucket tworzony leniwie. Dwa warianty: s3 (/mnt/data) i s3-dev (./tmp/s3-data). Kod usuwa pliki tylko razem z wideo, landmarkiem albo eksportem.",
       "src": "app/services/s3.py:13-182; app/workers/tasks.py:88-99,272-284; docker-compose.yml:16-48" },
     { "id": "alembic", "label": "Alembic", "sub": "migracje (przy starcie API)", "x": 380, "y": 600, "group": "narzedzia", "conf": "kod",
-      "desc": "7 migracji, head 2c85a05f6630. API przy każdym starcie aplikuje brakujące migracje, zanim zacznie przyjmować żądania; nieudana migracja zatrzymuje start API. Compose uruchamia API dopiero, gdy baza odpowiada (healthcheck). Worker i Flower nie migrują. Połączenie synchroniczne psycopg2. Brak filtra include_object, więc autogenerate proponuje DROP tabel language-learning.",
+      "desc": "10 migracji, head 9bcaa3bdc8bd. API przy każdym starcie aplikuje brakujące migracje, zanim zacznie przyjmować żądania; nieudana migracja zatrzymuje start API. Compose uruchamia API dopiero, gdy baza odpowiada (healthcheck). Worker i Flower nie migrują. Połączenie synchroniczne psycopg2.",
       "src": "src/data-collection-backend/app/db/migrations.py; app/main.py:20-24; alembic/env.py:14-19; docker-compose.yml:64-69,135-139" },
-    { "id": "learning", "label": "language-learning", "sub": "granica: ta sama baza", "x": 640, "y": 600, "group": "granica", "conf": "kod",
-      "desc": "Poza zakresem analizy. Korzysta z tej samej bazy slep (inne tabele: users, lessons, …). Nie wywołuje DC i nie czyta MinIO (grep boto3/slep-bucket/exports bez trafień).",
+    { "id": "learning", "label": "language-learning", "sub": "granica: ten sam serwer bazy", "x": 640, "y": 600, "group": "granica", "conf": "kod",
+      "desc": "Poza zakresem analizy. Ma własną bazę language_learning w tym samym kontenerze postgres. Nie wywołuje DC i nie czyta MinIO (grep boto3/slep-bucket/exports bez trafień).",
       "src": "docker-compose.yml:65-79" }
   ],
   "edges": [
@@ -175,7 +175,7 @@ const DATA = {
     { "id": "worker>mediapipe", "label": "extract_from_video, read_timing", "proto": "w procesie", "conf": "kod", "src": "app/workers/tasks.py:137,147" },
     { "id": "flower>redis", "label": "podgląd kolejki i workerów", "proto": "Celery", "conf": "kod", "src": "docker-compose.yml:148-157" },
     { "id": "alembic>postgres", "label": "migracje schematu", "proto": "SQL psycopg2", "conf": "kod", "src": "alembic/env.py:14,59-78" },
-    { "id": "learning>postgres", "label": "własne tabele w tej samej bazie", "proto": "SQL", "conf": "kod", "src": "docker-compose.yml:74" }
+    { "id": "learning>postgres", "label": "własna baza w tym samym kontenerze", "proto": "SQL", "conf": "kod", "src": "docker-compose.yml:74" }
   ],
   "flows": [
     { "id": "import", "title": "1. Import wideo z pliku",
@@ -266,7 +266,6 @@ const DATA = {
     {"sev": "wysoka", "text": "API wymaga zalogowania, ale konto może założyć każdy, kto zna adres. Flower (5555) i MinIO (9000/9001, hasło minioadmin) są wystawione na hoście bez logowania, a podpisany adres daje godzinę dostępu do pliku. Domyślny sekret tokenów i hasło admin@admin.pl („admin”) trzeba zmienić poza środowiskiem deweloperskim (JWT_SECRET, zmiana hasła).", "conf": "kod", "src": "app/api/v1/auth/router.py:33-41; app/core/config.py:22-25; alembic/versions/e514db105536_users_and_ownership.py:22-23; docker-compose.yml:21-23,153"},
     { "sev": "średnia", "text": "Wideo policzone dawną analizą Holistic mają dane o ruchu z innego modelu niż trening i rozpoznawanie na żywo, z zerami w miejscu braków. Nakładka i eksport training radzą sobie z zerami, ale do treningu trzeba je przeliczyć (Recompute All Landmarks w zbiorze). Baza nie zapisuje, którym modelem policzono wideo.", "conf": "kod", "src": "app/services/landmark_extraction.py:56-73; src/landmarks.ts:106-116" },
     { "sev": "średnia", "text": "Paczka eksportu nie zawiera typu gestu ani fps, wideo z błędem jest pomijane po cichu, a liczba wideo w rejestrze jest zawyżona.", "conf": "kod", "src": "app/workers/tasks.py:280-325,354-360" },
-    { "sev": "średnia", "text": "Baza jest wspólna z aplikacją do nauki, a migracje generowane automatycznie proponują usunięcie jej tabel.", "conf": "kod", "src": "alembic/env.py:33,73-75" },
     { "sev": "niska", "text": "MinIO jest czyszczone przy usuwaniu wideo, landmarku, eksportu lub zbioru z wideo oraz po nieudanym imporcie. Zostają pliki, których skasowanie z S3 się nie udało (tylko log ostrzeżenia).", "conf": "kod", "src": "app/services/video.py:41-49; app/services/export_dataset.py:75" },
     { "sev": "niska", "text": "Wysyłka nagrania przez API mieści w pamięci do 200 MB na żądanie. Synchroniczny klient S3 w API blokuje obsługę innych żądań podczas przygotowania adresu do wysyłki.", "conf": "kod", "src": "app/api/v1/import_video_jobs/router.py:70-74; app/services/s3.py:133" },
     { "sev": "niska", "text": "Rozmiar wideo i danych o ruchu zna tylko baza: wideo zaimportowane przed jego zapisywaniem mają „—”, dopóki ktoś nie przeliczy ich danych o ruchu, a suma zbioru je pomija. Wideo zaimportowane z tego samego pliku źródłowego liczą ten plik w sumie kilka razy.", "conf": "kod", "src": "app/crud/dataset.py:32-56; app/workers/tasks.py:439" }

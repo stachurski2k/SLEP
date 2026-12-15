@@ -63,6 +63,8 @@ services:
       # Przed poprawką ścieżki (postgressql) dane trafiały do wolumenu anonimowego;
       # przenosi je scripts/migrate-postgres-volume.sh
       - postgres-data:/var/lib/postgresql/data
+      # Na nowym wolumenie zakłada też bazę language_learning (istniejące: scripts/migrate-ll-database.sh)
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
     # data-collection-api czeka na gotową bazę, bo przy starcie aplikuje migracje Alembica
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U postgres -d slep" ]
@@ -79,7 +81,7 @@ services:
     ports:
       - 8000:8000
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/slep
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/language_learning
       - ENVIRONMENT=development
     networks:
       - slep-network

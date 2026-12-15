@@ -37,7 +37,7 @@
           <tbody>
             <tr><td>Frontend (nginx)</td><td><code>src/language-learning-frontend</code></td><td>3443 (HTTPS), 3001 (HTTP → przekierowanie na 3443)</td><td>Serwuje zbudowaną aplikację React i przekazuje <code>/api/</code> do backendu oraz <code>/model-service/</code> do model-service.</td></tr>
             <tr><td>Backend <code>language-learning-api</code></td><td><code>src/language-learning-backend</code></td><td>8000</td><td>FastAPI: konta, kurs, postęp, statystyki.</td></tr>
-            <tr><td>PostgreSQL</td><td>usługa <code>postgres</code></td><td>5435 na hoście</td><td>Baza <code>slep</code> wspólna z data-collection. Tabele opisuje <a href="database.html">Baza danych</a>.</td></tr>
+            <tr><td>PostgreSQL</td><td>usługa <code>postgres</code></td><td>5435 na hoście</td><td>Własna baza <code>language_learning</code> (w tym samym kontenerze co baza data-collection). Tabele opisuje <a href="database.html">Baza danych</a>.</td></tr>
             <tr><td>model-service</td><td><code>src/model-service</code></td><td>5001</td><td>Rozpoznawanie gestów; frontend łączy się z nim bezpośrednio (przez proxy), backend go nie woła.</td></tr>
           </tbody>
         </table>
@@ -65,7 +65,7 @@ uv run uvicorn main:app --reload --port 8000
 cd src/language-learning-frontend
 npm.cmd install
 npm.cmd run dev</code></pre>
-        <p>Backend czyta <code>.env</code> ze swojego katalogu (wzór: <code>.env.example</code>); bez niego łączy się z <code>postgresql+asyncpg://postgres:postgres@localhost:5435/slep</code>, więc wystarczy uruchomiony kontener <code>postgres</code>. Serwer Vite przekazuje <code>/api</code> do <code>http://localhost:8000</code> i <code>/model-service</code> (także WebSocket) do <code>http://localhost:5001</code>, obcinając prefiks.</p>
+        <p>Backend czyta <code>.env</code> ze swojego katalogu (wzór: <code>.env.example</code>); bez niego łączy się z <code>postgresql+asyncpg://postgres:postgres@localhost:5435/language_learning</code>, więc wystarczy uruchomiony kontener <code>postgres</code>. Serwer Vite przekazuje <code>/api</code> do <code>http://localhost:8000</code> i <code>/model-service</code> (także WebSocket) do <code>http://localhost:5001</code>, obcinając prefiks.</p>
         <h3>Zmienne frontendu</h3>
         <table>
           <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
@@ -76,12 +76,12 @@ npm.cmd run dev</code></pre>
           </tbody>
         </table>
         <p class="muted">Zmienne <code>VITE_*</code> są wkompilowywane przy budowaniu (<code>npm run build</code>, także w <code>Dockerfile</code> jako argumenty budowania albo z pliku <code>.env</code>).</p>
-        <p class="note">Backend nie ma migracji Alembic. Przy starcie tworzy brakujące tabele (<code>create_all</code>), dodaje kolumnę <code>role</code> do <code>user_credentials</code>, jeśli jej brak, i zakłada konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code> (domyślnie <code>admin@admin.pl</code> / <code>admin</code>). Jeśli to konto istnieje, ale ma inną rolę albo inne hasło, start przywraca rolę i hasło z konfiguracji. Błąd bazy przy starcie jest tylko logowany jako ostrzeżenie.</p>
+        <p class="note">Przy starcie backend aplikuje brakujące migracje Alembic (<code>shared/migrations.py</code>; nieudana migracja zatrzymuje start) i zakłada konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code> (domyślnie <code>admin@admin.pl</code> / <code>admin</code>). Jeśli to konto istnieje, ale ma inną rolę albo inne hasło, start przywraca rolę i hasło z konfiguracji.</p>
       </section>
 
       <section id="backend">
         <h2>Backend<a class="anchor" href="#backend" aria-label="Odnośnik do sekcji Backend">#</a></h2>
-        <p>FastAPI + SQLAlchemy async (asyncpg). Wejście to <code>main.py</code>: rejestruje modele, uruchamia inicjalizację bazy, dodaje CORS i montuje routery. Połączenie i sesję daje <code>shared/database.py</code>; sesja z <code>get_db</code> działa jak jedna transakcja na request (commit po sukcesie, rollback po wyjątku).</p>
+        <p>FastAPI + SQLAlchemy async (asyncpg). Wejście to <code>main.py</code>: aplikuje migracje, zakłada konto admina, dodaje CORS i montuje routery. Połączenie i sesję daje <code>shared/database.py</code>; sesja z <code>get_db</code> działa jak jedna transakcja na request (commit po sukcesie, rollback po wyjątku).</p>
         <h3>Warstwy modułu</h3>
         <p>Każdy moduł w <code>modules/&lt;nazwa&gt;/</code> ma te same cztery katalogi:</p>
         <ul>
@@ -272,7 +272,7 @@ npm.cmd run dev</code></pre>
         <h2>Testy<a class="anchor" href="#testy" aria-label="Odnośnik do sekcji Testy">#</a></h2>
         <pre><code>cd src/language-learning-backend
 uv run pytest</code></pre>
-        <p>Testy nie potrzebują bazy: podmieniają repozytoria na wersje w pamięci (<code>app.dependency_overrides</code>) i wołają API przez <code>TestClient</code>.</p>
+        <p>Testy nie potrzebują bazy: podmieniają repozytoria na wersje w pamięci (<code>app.dependency_overrides</code>) i wołają API przez <code>TestClient</code>. <code>tests/conftest.py</code> wyłącza w testach start aplikacji (migracje i zakładanie admina), więc testy nie dotykają żadnej bazy.</p>
         <table>
           <thead><tr><th>Plik</th><th>Co sprawdza</th></tr></thead>
           <tbody>
@@ -292,9 +292,7 @@ uv run pytest</code></pre>
           <li>Ukończenie lekcji i XP zgłasza przeglądarka, a <code>/exercises/{id}/validate</code> przyjmuje dowolną etykietę, więc postęp da się zgłosić bez pokazywania znaków. Reset lekcji pozwala ponownie zdobyć XP.</li>
           <li>Lekcja, której suma punktów przekracza 1000, nie zapisze ukończenia (limit <code>xpReward</code>), a frontend ignoruje ten błąd.</li>
           <li>CORS dopuszcza wszystkie źródła razem z poświadczeniami.</li>
-          <li>Plik <code>docker-compose.language-learning.yml</code> wystawia frontend tylko na porcie 3001 (HTTP), który przekierowuje na niewystawiony 3443.</li>
         </ul>
-        <p class="note"><strong>Plan (osobny PR)</strong>Zostaje tylko <code>src/language-learning-backend/docker-compose.yml</code>, a <code>docker-compose.language-learning.yml</code> zostanie usunięty. Dane language-learning przejdą do osobnej bazy <code>language_learning</code>, a backend na migracje Alembic.</p>
                 <p class="todo">Do ustalenia: czy szkice lekcji mają być ukryte przed uczącymi się i do czego służy status <code>archived</code>.</p>
         <p class="todo">Do ustalenia: jak nadawać rolę administratora innym kontom niż seedowane.</p>
       </section>

@@ -40,14 +40,14 @@
         <table>
           <thead><tr><th>Usługa</th><th>Co robi</th></tr></thead>
           <tbody>
-            <tr><td><code>postgres</code></td><td>PostgreSQL 17, baza <code>slep</code> wspólna dla data-collection i language-learning. Dane w wolumenie <code>postgres-data</code>, healthcheck <code>pg_isready</code>. Szczegóły: <a href="database.html">baza danych</a>.</td></tr>
+            <tr><td><code>postgres</code></td><td>PostgreSQL 17 z bazami <code>slep</code> (data-collection) i <code>language_learning</code> (language-learning). Dane w wolumenie <code>postgres-data</code>, healthcheck <code>pg_isready</code>. Szczegóły: <a href="database.html">baza danych</a>.</td></tr>
             <tr><td><code>redis</code></td><td>Redis 7 z AOF (wolumen <code>redis-data</code>). Broker i backend wyników Celery dla data-collection.</td></tr>
             <tr><td><code>s3</code> / <code>s3-dev</code></td><td>MinIO (obraz Chainguard) na wideo i plikach data-collection. Dwa warianty, uruchamiaj tylko jeden (patrz niżej).</td></tr>
             <tr><td><code>data-collection-api</code></td><td>FastAPI na porcie 5000. Przy starcie aplikuje brakujące migracje Alembica, więc czeka na zdrowy <code>postgres</code>.</td></tr>
             <tr><td><code>data-collection-worker</code></td><td>Worker Celery z tego samego obrazu: analiza wideo, landmarki, eksport. Pliki tymczasowe trzyma w <code>/tmp-dir</code> wewnątrz kontenera (bez wolumenu).</td></tr>
             <tr><td><code>data-collection-flower</code></td><td>Flower, podgląd zadań Celery (port 5555). Opcjonalny.</td></tr>
             <tr><td><code>data-collection-frontend</code></td><td>Zbudowana aplikacja React w nginx z HTTPS. Proxy <code>/api/</code> do <code>data-collection-api:5000</code> i <code>/slep-bucket/</code> do <code>s3:9000</code>.</td></tr>
-            <tr><td><code>language-learning-api</code></td><td>Backend language-learning (FastAPI, port 8000). Tabele tworzy przy starcie i zakłada domyślnego admina.</td></tr>
+            <tr><td><code>language-learning-api</code></td><td>Backend language-learning (FastAPI, port 8000). Przy starcie aplikuje migracje Alembic i zakłada domyślnego admina.</td></tr>
             <tr><td><code>language-learning-frontend</code></td><td>Aplikacja do nauki w nginx z HTTPS. Proxy <code>/api/</code> do portu 8000 i <code>/model-service/</code> (także WebSocket strumienia klatek) do portu 5001, oba przez <code>host.docker.internal</code>.</td></tr>
             <tr><td><code>model-service</code></td><td>Rozpoznawanie gestów (port 5001). Przy starcie pobiera brakujące artefakty do wolumenu <code>model-service-storage</code>. Szczegóły: <a href="model-service.html">model-service</a>.</td></tr>
             <tr><td><code>docs</code></td><td>nginx serwujący <code>docs/site</code> (tę dokumentację) tylko do odczytu; zmiany widać po odświeżeniu.</td></tr>
@@ -120,9 +120,8 @@ make down      # zatrzymanie wszystkiego</code></pre>
         <h3 id="inne-compose">Inne pliki Compose</h3>
         <ul>
           <li><code>docker-compose.gpu.yml</code>: nakładka GPU dla model-service (sekcja <a href="#gpu">GPU</a>).</li>
-          <li><code>docker-compose.language-learning.yml</code> (projekt <code>language-learning</code>) i <code>src/language-learning-backend/docker-compose.yml</code>: starsze, samodzielne warianty language-learning z własną bazą. Używają tych samych portów (5435, 8000, 3001) i nazw kontenerów (<code>language-learning-api</code>, <code>language-learning-frontend</code>) co główny plik, więc nie uruchamiaj ich równolegle z nim. Pierwszy wymaga pliku <code>src/language-learning-backend/.env</code> i wystawia frontend tylko na porcie 3001.</li>
+          <li><code>src/language-learning-backend/docker-compose.yml</code>: samodzielny backend language-learning z własnym Postgresem (baza <code>language_learning</code>). Używa tych samych portów (5435, 8000) i nazwy kontenera <code>language-learning-api</code> co główny plik, więc nie uruchamiaj go równolegle z nim.</li>
         </ul>
-        <p class="note"><strong>Plan</strong>Zostaje tylko <code>src/language-learning-backend/docker-compose.yml</code>; <code>docker-compose.language-learning.yml</code> zostanie usunięty w osobnym PR.</p>
       </section>
 
       <section id="gpu">
@@ -166,7 +165,7 @@ make down      # zatrzymanie wszystkiego</code></pre>
         <table>
           <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
           <tbody>
-            <tr><td><code>DATABASE_URL</code></td><td><code>postgresql+asyncpg://postgres:postgres@localhost:5435/slep</code></td><td>w Compose: <code>…@postgres:5432/slep</code></td></tr>
+            <tr><td><code>DATABASE_URL</code></td><td><code>postgresql+asyncpg://postgres:postgres@localhost:5435/language_learning</code></td><td>w Compose: <code>…@postgres:5432/language_learning</code>; tej samej bazy używa Alembic</td></tr>
             <tr><td><code>JWT_SECRET_KEY</code></td><td>wartość deweloperska</td><td>podpis tokenów</td></tr>
             <tr><td><code>JWT_ALGORITHM</code></td><td><code>HS256</code></td><td></td></tr>
             <tr><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code></td><td><code>60</code></td><td></td></tr>
@@ -246,7 +245,13 @@ npm run dev</code></pre>
           <li>uruchamia <code>postgres</code> z nową konfiguracją, czeka na healthcheck i porównuje listę baz przed i po.</li>
         </ol>
         <p>Starego wolumenu nie usuwa; na końcu wypisuje komendę <code>docker volume rm …</code>. Gdy dane są już w <code>slep_postgres-data</code>, kończy bez zmian. Skrypt jest w bashu; na Windowsie uruchom go z Git Bash albo WSL.</p>
-        <p>Migracje schematu bazy (Alembic dla data-collection) opisuje <a href="database.html">baza danych</a>.</p>
+        <h3 id="migracja-ll">Dane language-learning do własnej bazy (<code>scripts/migrate-ll-database.sh</code>)</h3>
+        <p>Language-learning trzymało wcześniej tabele w bazie <code>slep</code> razem z data-collection, a teraz ma własną bazę <code>language_learning</code>. Raz na każdej maszynie, która ma dane LL w <code>slep</code>, po pullu i <strong>przed</strong> uruchomieniem nowego <code>language-learning-api</code>:</p>
+        <pre><code>./scripts/migrate-ll-database.sh               # kopie, schemat z migracji, dane, porównanie wierszy
+docker compose up -d --build language-learning-api
+./scripts/migrate-ll-database.sh --drop-source # po sprawdzeniu aplikacji: usunięcie tabel LL ze slep</code></pre>
+        <p>Jeśli nowy <code>language-learning-api</code> wystartował wcześniej, aplikacja pokaże pustą bazę z samym kontem admina; dane są dalej w <code>slep</code>, a skrypt je przeniesie (konto admina założone przy starcie nadpisze). Szczegóły i zabezpieczenia: <a href="database.html#przeniesienie-ll">baza danych</a>.</p>
+        <p>Migracje schematu (Alembic w obu aplikacjach, uruchamiane automatycznie przy starcie API) opisuje <a href="database.html">baza danych</a>.</p>
       </section>
 
       <section id="problemy">

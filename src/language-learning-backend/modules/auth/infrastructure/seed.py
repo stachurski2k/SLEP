@@ -3,8 +3,7 @@ import os
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.entities import UserCredentials
 from ..domain.value_objects import Email, RawPassword, UserRole
@@ -17,20 +16,10 @@ DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@admin.pl")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin")
 
 
-async def ensure_auth_schema_and_default_admin(
-    engine: AsyncEngine, session: AsyncSession
-) -> UserCredentials:
+async def ensure_default_admin(session: AsyncSession) -> UserCredentials:
     """
-    Ensures the role column exists in user_credentials and seeds the default administrator account.
+    Seeds the default administrator account (the schema comes from the Alembic migrations).
     """
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "ALTER TABLE user_credentials "
-                "ADD COLUMN IF NOT EXISTS role VARCHAR(50) NOT NULL DEFAULT 'user'"
-            )
-        )
-
     repo = PostgresUserCredentialsRepository(session=session)
     hasher = BcryptPasswordHasher()
 
