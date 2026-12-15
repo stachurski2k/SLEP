@@ -28,7 +28,7 @@
             <tr><td><code>data-collection-worker</code></td><td>brak</td><td>Worker Celery. Pobiera zadania z Redisa, liczy dane o ruchu, robi eksporty i zapisuje wyniki w MinIO i Postgresie. Nie migruje bazy.</td></tr>
             <tr><td><code>data-collection-flower</code></td><td>5555</td><td>Podgląd zadań Celery (Flower), opcjonalny.</td></tr>
             <tr><td><code>redis</code></td><td>6379</td><td>Broker i backend wyników Celery.</td></tr>
-            <tr><td><code>postgres</code></td><td>5435</td><td>Baza <code>slep</code>, wspólna z language-learning.</td></tr>
+            <tr><td><code>postgres</code></td><td>5435</td><td>Baza <code>slep</code> (language-learning ma w tym samym kontenerze własną bazę).</td></tr>
             <tr><td><code>s3-dev</code> albo <code>s3</code></td><td>9000 (API S3), 9001 (konsola)</td><td>MinIO z kubełkiem <code>slep-bucket</code>. Obie usługi mają nazwę hosta <code>s3</code> i te same porty, więc uruchamia się jedną z nich: <code>s3-dev</code> trzyma dane w <code>./tmp/s3-data</code>, a <code>s3</code> w <code>/mnt/data</code>.</td></tr>
           </tbody>
         </table>
@@ -72,7 +72,7 @@ npm run dev</code></pre>
             <tr><td><code>core/config.py</code></td><td>Ustawienia z <code>BaseSettings</code> (zmienne środowiska albo <code>.env</code>).</td></tr>
           </tbody>
         </table>
-        <p>API przy każdym starcie aplikuje brakujące migracje; nieudana migracja zatrzymuje start. Alembic łączy się synchronicznie (<code>psycopg2</code>). Baza jest wspólna z language-learning, więc <code>alembic revision --autogenerate</code> proponuje usunięcie tabel LL; takie operacje trzeba usunąć z wygenerowanej migracji. Szczegóły tabel i migracji: <a href="database.html">Baza danych</a>.</p>
+        <p>API przy każdym starcie aplikuje brakujące migracje; nieudana migracja zatrzymuje start. Alembic łączy się synchronicznie (<code>psycopg2</code>). Szczegóły tabel i migracji: <a href="database.html">Baza danych</a>.</p>
       </section>
       <section id="logowanie">
         <h2>Logowanie i role<a class="anchor" href="#logowanie" aria-label="Odnośnik do sekcji Logowanie i role">#</a></h2>

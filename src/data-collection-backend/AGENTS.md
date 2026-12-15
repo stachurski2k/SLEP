@@ -14,7 +14,7 @@ FastAPI do zbierania wideo języka migowego: import i nagrania trafiają do MinI
 ## Baza i migracje
 - Aplikacja używa SQLAlchemy 2.0 async (`asyncpg`), Alembic połączenia synchronicznego (`psycopg2`, `config.db_url_sync`). Sesja z `dependencies.py` robi commit po udanym żądaniu i rollback po błędzie.
 - API przy każdym starcie aplikuje brakujące migracje (`app/db/migrations.py`); nieudana migracja zatrzymuje start. Worker i Flower nie migrują.
-- Baza jest wspólna z language-learning: `alembic revision --autogenerate` proponuje usunięcie tabel LL. Przejrzyj wygenerowaną migrację i usuń te operacje.
+- Baza `slep` należy tylko do data-collection (language-learning ma własną bazę `language_learning` w tym samym kontenerze). Wygenerowaną migrację i tak przejrzyj przed zatwierdzeniem.
 - Model, schemat Pydantic i migrację zmieniaj razem. Sumy w SQL rzutuj na `BigInteger` (inaczej `Decimal` serializuje się jako tekst).
 
 ## Zadania Celery (`app/workers/tasks.py`)

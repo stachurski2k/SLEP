@@ -14,7 +14,7 @@ class UserRoleEnum(enum.Enum):
 
 
 class User(Base):
-    # "dc_" prefix: the learning app keeps its own accounts in the same database.
+    # "dc_" prefix: from when the learning app shared this database (it now has its own).
     __tablename__ = "dc_users"
 
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="PostgreSQL współdzielony przez data-collection i language-learning: schemat, migracje i kopie.">
+<meta name="description" content="Jeden serwer PostgreSQL z osobnymi bazami data-collection i language-learning: schemat, migracje i kopie.">
 <title>Baza danych · Dokumentacja SLEP</title>
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/shell.js"></script>
@@ -14,12 +14,12 @@
     <header class="page-header">
       <p class="section-label">Projekt</p>
       <h1>Baza danych</h1>
-      <p class="lead">PostgreSQL współdzielony przez data-collection i language-learning: schemat, migracje i kopie.</p>
+      <p class="lead">Jeden serwer PostgreSQL z osobnymi bazami data-collection i language-learning: schemat, migracje i kopie.</p>
     </header>
     <div class="panel">
       <section id="postgres">
         <h2>PostgreSQL i wolumen<a class="anchor" href="#postgres" aria-label="Odnośnik do sekcji PostgreSQL i wolumen">#</a></h2>
-        <p>Obie aplikacje korzystają z jednego serwera PostgreSQL 17 (usługa i kontener <code>postgres</code> w <code>docker-compose.yml</code>) i z jednej bazy <code>slep</code>, w schemacie <code>public</code>. Tabele obu aplikacji leżą obok siebie; data-collection odróżnia swoje konta prefiksem <code>dc_</code>.</p>
+        <p>Obie aplikacje korzystają z jednego serwera PostgreSQL 17 (usługa i kontener <code>postgres</code> w <code>docker-compose.yml</code>) ale każda ma własną bazę: data-collection <code>slep</code>, language-learning <code>language_learning</code> (obie w schemacie <code>public</code>). Prefiks <code>dc_</code> w nazwach tabel kont data-collection został z czasów wspólnej bazy.</p>
         <table>
           <thead><tr><th>Parametr</th><th>Wartość</th></tr></thead>
           <tbody>
@@ -34,14 +34,24 @@
         <h3>Połączenie z aplikacji</h3>
         <ul>
           <li><strong>Data-collection</strong> (API i worker): zmienne <code>DB_USER</code>, <code>DB_PASSWORD</code>, <code>DB_NAME</code>, <code>DB_HOST</code>, <code>DB_PORT</code> w <code>app/core/config.py</code>; domyślnie <code>postgres:postgres@postgres:5432/slep</code>. Aplikacja używa sterownika asyncpg, a Alembic psycopg2. API startuje dopiero, gdy healthcheck bazy przejdzie.</li>
-          <li><strong>Language-learning</strong>: jedna zmienna <code>DATABASE_URL</code> (<code>shared/database.py</code>); w Dockerze <code>postgresql+asyncpg://postgres:postgres@postgres:5432/slep</code>, a bez niej domyślnie <code>localhost:5435/slep</code>.</li>
+          <li><strong>Language-learning</strong>: jedna zmienna <code>DATABASE_URL</code> (<code>shared/database.py</code>); w Dockerze <code>postgresql+asyncpg://postgres:postgres@postgres:5432/language_learning</code>, a bez niej domyślnie <code>localhost:5435/language_learning</code>. Alembic łączy się z tą samą bazą sterownikiem psycopg2.</li>
         </ul>
         <p>Konsola SQL: <code>docker exec -it postgres psql -U postgres -d slep</code>. Uruchamianie usług opisuje <a href="install.html#docker">Instalacja</a>.</p>
         <h3>Baza <code>language_learning</code></h3>
-        <p>Na serwerze deweloperskim istnieje też baza <code>language_learning</code> z kopią tabel LL, ale żaden plik w repozytorium jej nie używa: wszystkie konfiguracje wskazują <code>slep</code>.</p>
-        <p class="note"><strong>Plan (osobny PR)</strong>Dane language-learning zostaną przeniesione do bazy <code>language_learning</code>, a backend LL przejdzie na migracje Alembic. Wtedy każda aplikacja będzie miała własną bazę.</p>
+        <p>Każda aplikacja ma własną bazę i własną historię migracji: <code>slep</code> należy do data-collection, <code>language_learning</code> do language-learning. Na nowym wolumenie obie powstają przy pierwszym starcie kontenera (<code>slep</code> z <code>POSTGRES_DB</code>, <code>language_learning</code> ze <code>scripts/postgres-init/01-language-learning.sql</code>).</p>
+        <h3 id="przeniesienie-ll">Przeniesienie danych language-learning ze <code>slep</code></h3>
+        <p>Do grudnia 2026 tabele LL leżały w bazie <code>slep</code> razem z tabelami data-collection. Na istniejących instalacjach przenosi je jednorazowo skrypt, uruchomiony z katalogu repozytorium przy działającym <code>postgres</code>, zanim wystartuje nowy <code>language-learning-api</code>:</p>
+        <pre><code>./scripts/migrate-ll-database.sh               # przeniesienie danych
+docker compose up -d --build language-learning-api
+./scripts/migrate-ll-database.sh --drop-source # po sprawdzeniu aplikacji: usunięcie tabel LL ze slep</code></pre>
+        <ul>
+          <li>Przed zmianami zapisuje kopie: tabele LL ze <code>slep</code> i istniejącą bazę <code>language_learning</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>, ignorowane przez git).</li>
+          <li>Zakłada od nowa pustą <code>language_learning</code>, tworzy schemat migracjami Alembic (nowy obraz <code>language-learning-api</code>), kopiuje same dane i porównuje liczbę wierszy w każdej tabeli. Tabel w <code>slep</code> nie rusza.</li>
+          <li>Gdy <code>language_learning</code> ma już dane inne niż samo konto admina zakładane przy starcie, przerywa; <code>FORCE=1</code> pozwala ją nadpisać (kopia i tak powstaje).</li>
+          <li><code>--drop-source</code> usuwa tabele LL ze <code>slep</code> dopiero, gdy każdy ich wiersz (po kluczu <code>id</code>) jest w <code>language_learning</code>; nowe wiersze zapisane już przez aplikację nie przeszkadzają. Bez tabel w <code>slep</code> skrypt nic nie robi, więc można go uruchamiać ponownie.</li>
+        </ul>
         <h3>Osobne pliki Compose dla LL</h3>
-        <p><code>docker-compose.language-learning.yml</code> i <code>src/language-learning-backend/docker-compose.yml</code> mają własny kontener Postgresa (<code>language-learning-db</code>) z osobnym wolumenem, też na porcie 5435. Nie da się ich uruchomić razem z głównym <code>docker-compose.yml</code>, a dane w nich są niezależne od wspólnej bazy.</p>
+        <p><code>src/language-learning-backend/docker-compose.yml</code> uruchamia samo language-learning z własnym kontenerem Postgresa (<code>language-learning-db</code>, baza <code>language_learning</code>, osobny wolumen) na porcie 5435, więc nie da się go uruchomić razem z głównym <code>docker-compose.yml</code>.</p>
         <h3>Migracja wolumenu</h3>
         <p>Wcześniej wolumen był montowany pod błędną ścieżką (<code>/var/lib/postgressql/data</code>) i dane trafiały do wolumenu anonimowego. Skrypt <code>scripts/migrate-postgres-volume.sh</code>, uruchamiany raz na maszynie, robi kopię <code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>, kopiuje pliki do pustego <code>slep_postgres-data</code>, uruchamia <code>postgres</code> na nowej ścieżce i porównuje listę baz. Starego wolumenu nie usuwa. Szczegóły: <a href="install.html#migracje">Instalacja, jednorazowe migracje</a>.</p>
       </section>
@@ -113,8 +123,7 @@
           <li>Konta LL (<code>users</code>, <code>user_credentials</code>) są niezależne od kont data-collection (<code>dc_users</code>).</li>
         </ul>
         <h3>Tworzenie schematu</h3>
-        <p>LL nie używa migracji. Przy starcie API (<code>main.py</code>) wywołuje <code>Base.metadata.create_all</code>, które tworzy tylko brakujące tabele i nie zmienia istniejących. Potem <code>modules/auth/infrastructure/seed.py</code> dodaje kolumnę <code>user_credentials.role</code> (<code>ALTER TABLE ... ADD COLUMN IF NOT EXISTS</code>) i zakłada albo naprawia konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code>. Błąd tej inicjalizacji trafia tylko do logu jako ostrzeżenie, a API startuje dalej.</p>
-        <p class="warn">Nowa kolumna w istniejącej tabeli LL nie pojawi się sama: <code>create_all</code> jej nie doda. Trzeba ją dodać ręcznie (jak w <code>seed.py</code>) albo wprowadzić migracje dla LL.</p>
+        <p>Schemat LL tworzą migracje Alembic (opis w sekcji <a href="#migracje-ll">Migracje Alembic (language-learning)</a>). Po migracjach <code>modules/auth/infrastructure/seed.py</code> zakłada albo naprawia konto administratora z <code>DEFAULT_ADMIN_EMAIL</code> / <code>DEFAULT_ADMIN_PASSWORD</code>.</p>
       </section>
       <section id="migracje">
         <h2>Migracje Alembic (data-collection)<a class="anchor" href="#migracje" aria-label="Odnośnik do sekcji Migracje Alembic (data-collection)">#</a></h2>
@@ -133,17 +142,25 @@ uv run alembic downgrade -1 # cofnięcie ostatniej</code></pre>
         <ol>
           <li>Zmień model w <code>app/models/</code>. Nowy model zaimportuj w <code>alembic/env.py</code>, inaczej autogenerate go nie zobaczy.</li>
           <li>Uruchom bazę z aktualnym schematem i wygeneruj plik: <code>uv run alembic revision --autogenerate -m "opis zmiany"</code>.</li>
-          <li>Przejrzyj wygenerowany plik (zobacz ostrzeżenie niżej), popraw <code>upgrade</code> i <code>downgrade</code>.</li>
+          <li>Przejrzyj wygenerowany plik, popraw <code>upgrade</code> i <code>downgrade</code>.</li>
           <li>Zastosuj <code>uv run alembic upgrade head</code> albo zrestartuj API; zaktualizuj schematy Pydantic i tę stronę w tym samym commicie.</li>
         </ol>
-        <p class="warn"><strong>Autogenerate proponuje usunięcie tabel language-learning.</strong> <code>alembic/env.py</code> porównuje cały schemat <code>public</code> bazy <code>slep</code> z modelami data-collection i nie ma filtra <code>include_object</code>. Tabele LL (<code>users</code>, <code>lessons</code>, <code>user_credentials</code> itd.) nie są w modelach, więc w <code>upgrade</code> pojawią się <code>op.drop_table(...)</code> dla nich. Zawsze usuń te linie przed zapisaniem migracji.</p>
-        <p class="note">Problem zniknie, gdy language-learning przejdzie do osobnej bazy <code>language_learning</code> (planowane w osobnym PR). Do tego czasu przeglądaj każdą wygenerowaną migrację.</p>
+      </section>
+      <section id="migracje-ll">
+        <h2>Migracje Alembic (language-learning)<a class="anchor" href="#migracje-ll" aria-label="Odnośnik do sekcji Migracje Alembic (language-learning)">#</a></h2>
+        <p>Migracje są w <code>src/language-learning-backend/alembic/versions/</code> (pierwsza, <code>99f2ecd119fd</code>, odtwarza schemat sprzed wprowadzenia migracji), konfiguracja w <code>alembic.ini</code> i <code>alembic/env.py</code>. <code>env.py</code> importuje modele wszystkich modułów i bierze adres z <code>DATABASE_URL</code>, zamieniając sterownik asyncpg na psycopg2.</p>
+        <p><code>shared/migrations.py</code> wykonuje <code>alembic upgrade head</code> w <code>lifespan</code> z <code>main.py</code> przy każdym starcie <code>language-learning-api</code> (także lokalnego <code>uvicorn</code>), zanim API przyjmie pierwsze żądanie. Nieudana migracja zatrzymuje start.</p>
+        <pre><code>cd src/language-learning-backend
+# z hosta: baza jest na localhost:5435 (domyślny DATABASE_URL)
+uv run alembic upgrade head
+uv run alembic revision --autogenerate -m "opis zmiany"</code></pre>
+        <p>Nowa kolumna albo tabela: zmień model w <code>modules/&lt;moduł&gt;/infrastructure/models.py</code> (nowy moduł dopisz do importów w <code>alembic/env.py</code>), wygeneruj migrację, przejrzyj ją i zastosuj. Ręczne <code>ALTER TABLE</code> w kodzie aplikacji nie są potrzebne.</p>
       </section>
       <section id="kopie">
         <h2>Kopie zapasowe<a class="anchor" href="#kopie" aria-label="Odnośnik do sekcji Kopie zapasowe">#</a></h2>
-        <p>Repozytorium nie ma automatycznych kopii bazy. Jedyną kopię robi jednorazowo <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code> w katalogu repozytorium). Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie, i wymagają osobnej kopii.</p>
+        <p>Repozytorium nie ma automatycznych kopii bazy. Kopie robią tylko jednorazowe skrypty: <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>) i <code>scripts/migrate-ll-database.sh</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>), oba w katalogu repozytorium. Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie, i wymagają osobnej kopii.</p>
         <h3>Ręczna kopia i odtworzenie</h3>
-        <pre><code># kopia jednej bazy (format custom)
+        <pre><code># kopia jednej bazy (format custom); dla language-learning: -d language_learning
 docker exec postgres pg_dump -U postgres -d slep -Fc &gt; slep-$(date +%Y%m%d).dump
 
 # odtworzenie do istniejącej bazy (usuwa i tworzy obiekty z kopii)

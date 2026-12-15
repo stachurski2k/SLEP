@@ -59,7 +59,7 @@ make down          # albo .\start.ps1 -Down</code></pre>
             <tr><td>Model-service</td><td><code>http://localhost:5001</code></td><td>Swagger: <code>/docs</code>, stan: <code>/api/v1/health</code></td></tr>
             <tr><td>Flower (zadania Celery)</td><td><code>http://localhost:5555</code></td><td></td></tr>
             <tr><td>MinIO konsola / API S3</td><td><code>http://localhost:9001</code> / <code>http://localhost:9000</code></td><td>login <code>minioadmin</code> / <code>minioadmin</code></td></tr>
-            <tr><td>PostgreSQL</td><td><code>localhost:5435</code></td><td>baza <code>slep</code>, użytkownik i hasło <code>postgres</code></td></tr>
+            <tr><td>PostgreSQL</td><td><code>localhost:5435</code></td><td>bazy <code>slep</code> (data-collection) i <code>language_learning</code>, użytkownik i hasło <code>postgres</code></td></tr>
             <tr><td>Redis</td><td><code>localhost:6379</code></td><td></td></tr>
           </tbody>
         </table>
@@ -73,7 +73,7 @@ make down          # albo .\start.ps1 -Down</code></pre>
           <li><strong>Praca w tle.</strong> API zleca zadania przez Redis (broker Celery) workerowi <code>data-collection-worker</code>. Worker pobiera wideo z MinIO, przetwarza je w katalogu tymczasowym i zapisuje wyniki do MinIO i Postgresa. Flower podgląda kolejkę przez ten sam Redis.</li>
           <li><strong>Language-learning.</strong> Nginx przekazuje <code>/api/</code> do <code>language-learning-api</code>, a <code>/model-service/</code> (HTTP i WebSocket strumienia klatek) do model-service. Oba połączenia idą przez porty opublikowane na hoście (<code>host.docker.internal</code>), nie po nazwach usług.</li>
           <li><strong>Model-service</strong> nie ma bazy: artefakty modelu trzyma w wolumenie <code>model-service-storage</code>, a wynik rozpoznania zwraca w odpowiedzi.</li>
-          <li><strong>Wspólny Postgres.</strong> Obie aplikacje używają tej samej bazy <code>slep</code> w kontenerze <code>postgres</code>. Data-collection zarządza schematem migracjami Alembica (przy starcie API), language-learning tworzy swoje tabele przy starcie. Konta użytkowników są osobne.</li>
+          <li><strong>Jeden Postgres, dwie bazy.</strong> W kontenerze <code>postgres</code> data-collection ma bazę <code>slep</code>, a language-learning bazę <code>language_learning</code>. Każda aplikacja przy starcie API aplikuje swoje migracje Alembic. Konta użytkowników są osobne.</li>
         </ul>
         <p>Szczegółowe przepływy (od akcji użytkownika do zapisanego wyniku) pokazują <a href="architecture/index.html">diagramy architektury</a>.</p>
       </section>
@@ -92,7 +92,7 @@ make down          # albo .\start.ps1 -Down</code></pre>
             <tr><td><code>docs/site</code></td><td>ta dokumentacja (statyczny HTML) z diagramami w <code>architecture/</code></td></tr>
             <tr><td><code>docs/engineering-project-latex</code></td><td>praca inżynierska w LaTeX-u (poza stroną)</td></tr>
             <tr><td><code>scripts/</code></td><td><code>check-docs.py</code> (sprawdzanie dokumentacji) i <code>migrate-postgres-volume.sh</code> (jednorazowa migracja wolumenu)</td></tr>
-            <tr><td><code>docker-compose.yml</code></td><td>wszystkie usługi; <code>docker-compose.gpu.yml</code> to nakładka GPU, <code>docker-compose.language-learning.yml</code> starszy wariant samodzielny</td></tr>
+            <tr><td><code>docker-compose.yml</code></td><td>wszystkie usługi; <code>docker-compose.gpu.yml</code> to nakładka GPU</td></tr>
             <tr><td><code>Makefile</code></td><td>cele <code>run</code>, <code>run-dev</code>, <code>build</code></td></tr>
             <tr><td><code>AGENTS.md</code></td><td>zasady pracy w repozytorium; dodatkowe pliki <code>AGENTS.md</code> leżą obok kodu (<code>docs/</code>, <code>src/data-collection-*</code>)</td></tr>
             <tr><td><code>tmp/</code></td><td>lokalne dane, ignorowane przez git (m.in. <code>tmp/s3-data</code> dla <code>s3-dev</code>)</td></tr>
