@@ -229,7 +229,8 @@ npm run dev</code></pre>
         <p>Każde wideo jest przechowywane w jednym formacie (<code>app/services/video_normalization.py</code>, ffmpeg z <code>imageio-ffmpeg</code>). Oryginał nie jest zachowywany.</p>
         <ul>
           <li>H.264 (<code>libx264</code>, <code>-preset veryfast</code>, <code>-crf 23</code>, <code>yuv420p</code>) w MP4 z indeksem na początku (<code>+faststart</code>), bez dźwięku, napisów i metadanych.</li>
-          <li>Krótszy bok najwyżej 720 px (mniejsze wideo nie jest powiększane), proporcje bez zmian.</li>
+          <li>Krótszy bok najwyżej 720 px (mniejsze wideo nie jest powiększane), proporcje bez zmian. Obraz z flagą obrotu (nagrania pionowe z telefonu) jest obracany, a flaga usuwana, więc klatki, landmarki i odtwarzacz mają tę samą orientację.</li>
+          <li>Wejściem może być każdy format, który czyta ffmpeg (MP4, MOV, WebM, MKV, AVI…); formularz importu przyjmuje każdy plik wideo.</li>
           <li>Klatka kluczowa co 0,5 s, więc edytor szybko przewija i skacze o klatkę.</li>
           <li>Klatki nie są dorabiane ani usuwane (<code>-fps_mode passthrough</code>): każda zachowuje swój czas z oryginału, przesunięty tak, by pierwsza zaczynała się w 0. Wideo o zmiennym klatkażu (nagrania z przeglądarki, telefony) zostaje zmienne.</li>
           <li>Bez B-klatek i bez listy edycji MP4 (<code>-bf 0 -use_editlist 0</code>): zapisane czasy są tymi, które pokazuje odtwarzacz. Z listą edycji odtwarzacz ukrywał ostatnią klatkę wideo o zmiennym klatkażu.</li>
@@ -348,7 +349,7 @@ dataset_3_export_13_raw.zip
           <li>Kamera: <code>getUserMedia</code> z preferowanym 1280×720 i 30 fps. Format to pierwszy obsługiwany z <code>video/webm;codecs=vp9</code>, <code>vp8</code>, <code>video/webm</code>, <code>video/mp4</code> (Safari nagrywa mp4). Nagrywanie wymaga bezpiecznego kontekstu (HTTPS albo <code>localhost</code>).</li>
           <li>Ustawienia: klasa, typ, odliczanie 0–10 s (domyślnie 3) i długość 1–30 s (domyślnie 3). Są zapisywane w <code>localStorage</code> pod <code>slep.recording-settings</code>.</li>
           <li>Po nagraniu użytkownik przycina klip. Nagranie idzie przez <code>POST /import-video-jobs/upload</code> z nazwą <code>&lt;klasa&gt;_&lt;data_godzina&gt;</code>, zakresem klipu w sekundach i długością zmierzoną w przeglądarce.</li>
-          <li>Import pliku: frontend pobiera podpisany adres PUT (<code>/s3/upload-url</code>), wysyła plik prosto do MinIO, a potem tworzy zlecenie <code>POST /import-video-jobs/</code> bez klipu.</li>
+          <li>Import pliku: okno importu przyjmuje każdy plik wideo (typ <code>video/*</code> albo rozszerzenie z listy w <code>ImportVideoDialog.tsx</code>). Frontend pobiera podpisany adres PUT (<code>/s3/upload-url</code>; nieznany typ pliku jako <code>application/octet-stream</code>), wysyła plik prosto do MinIO, a potem tworzy zlecenie <code>POST /import-video-jobs/</code> bez klipu.</li>
         </ul>
         <p>Przed oddaniem zmian: <code>npm run lint</code> i <code>npm run build</code>.</p>
       </section>
@@ -376,7 +377,7 @@ docker stop slep-test-db</code></pre>
             <tr><td><code>test_upload_import_video_job.py</code></td><td>Wysyłka nagrania przez API i walidacja pól klipu.</td><td>nie</td></tr>
             <tr><td><code>test_frame_range.py</code></td><td>Zamiana sekund na klatki i przenoszenie klipów według czasów klatek.</td><td>nie</td></tr>
             <tr><td><code>test_landmark_layout.py</code></td><td>Układ kolumn, starsze pliki z twarzą, cechy <code>training</code>, przypisanie dłoni do stron ciała.</td><td>nie</td></tr>
-            <tr><td><code>test_video_normalization.py</code></td><td>Normalizacja (ffmpeg): wszystkie klatki z czasami przy zmiennym klatkażu, 720 px, bez dźwięku, indeks na początku, błąd dla uszkodzonego pliku.</td><td>nie</td></tr>
+            <tr><td><code>test_video_normalization.py</code></td><td>Normalizacja (ffmpeg): wszystkie klatki z czasami przy zmiennym klatkażu, 720 px, bez dźwięku, indeks na początku, obrót nagrań z telefonu, błąd dla uszkodzonego pliku.</td><td>nie</td></tr>
           </tbody>
         </table>
         <p>Frontend nie ma testów automatycznych; sprawdza się go przez <code>npm run lint</code> i <code>npm run build</code>.</p>
