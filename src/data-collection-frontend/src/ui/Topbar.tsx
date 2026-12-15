@@ -1,4 +1,5 @@
 import { useAuth } from '../auth'
+import { languageLearningLoginUrl } from '../routes'
 import { secondaryButtonClass, summaryPillClass } from './classes'
 
 export default function Topbar() {
@@ -25,6 +26,12 @@ export default function Topbar() {
           <span className="overflow-hidden text-ellipsis">{user.email}</span>
           {isAdmin ? <span className="text-emerald-300">admin</span> : null}
         </span>
+        <a
+          className={`${secondaryButtonClass} inline-flex items-center whitespace-nowrap no-underline`}
+          href={languageLearningLoginUrl}
+        >
+          Language learning ↗
+        </a>
         <button className={secondaryButtonClass} type="button" onClick={() => void logout()}>
           Log out
         </button>
