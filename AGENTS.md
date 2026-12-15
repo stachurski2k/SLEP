@@ -59,7 +59,8 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
   - `src/language-learning-*` → `language-learning.html`;
   - `src/model-service` → `model-service.html`;
   - wspólny wygląd (`theme.css`, `classes.ts`, topbar, panel boczny, przełącznik aplikacji) → `style-guide.html`;
-  - zmiany uruchamiania lub struktury repozytorium także → `index.html` i `README.md`.
+  - zmiany uruchamiania lub struktury repozytorium także → `overview.html` i `README.md`;
+  - nowe aplikacje, adresy i pierwsze kroki użytkownika → `index.html` (Intro, strona startowa).
 - Opisuj aktualny stan: sposób użycia, konfigurację, przykłady, ograniczenia i kroki migracji. Nieaktualne instrukcje usuwaj; nie dopisuj samej wzmianki „zmieniono X”. Sekcja z `class="todo"` oznacza treść do uzupełnienia.
 - Strona to samodzielny HTML bez bibliotek i bez sieci. Zawiera tylko treść w `<main id="content">`; topbar, przełącznik aplikacji i panel boczny dokłada `assets/shell.js`, a style są w `assets/shell.css` (szkielet) i `assets/style.css` (treść). Panel boczny powstaje z `assets/pages.js`: nową stronę dopisz tam i nadaj jej `<body data-page="ścieżka-bez-.html" data-root="">` (`data-root="../"` w podkatalogu). Sekcje to `<section id="...">` z `<h2>` i kotwicą `#` wewnątrz `<div class="panel">`.
 - Po zmianie dokumentacji uruchom `python3 scripts/check-docs.py` (linki, kotwice, lista stron, jeden `h1`).

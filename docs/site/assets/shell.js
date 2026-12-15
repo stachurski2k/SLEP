@@ -127,3 +127,12 @@ if (body.dataset.layout !== "full" && main) {
   layout.append(sidebar(), main);
 }
 copyButtons();
+
+// Linki do aplikacji w treści (<a data-app="...">, <span data-app-url="...">) z adresu tej strony.
+for (const node of document.querySelectorAll("[data-app], [data-app-url]")) {
+  const app = apps.find((item) => item.id === (node.dataset.app ?? node.dataset.appUrl));
+  if (!app) continue;
+  const url = appUrl(app);
+  if (node.dataset.app) node.setAttribute("href", url);
+  else node.textContent = url.replace(/\/$/, "");
+}

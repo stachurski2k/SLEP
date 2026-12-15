@@ -4,7 +4,8 @@ export const sections = [
   {
     label: "Projekt",
     pages: [
-      { href: "index.html", title: "Wprowadzenie", icon: "▣" },
+      { href: "index.html", title: "Intro", icon: "▶" },
+      { href: "overview.html", title: "Wprowadzenie", icon: "▣" },
       { href: "install.html", title: "Instalacja i Docker", icon: "⚙" },
       { href: "database.html", title: "Baza danych", icon: "▤" },
       { href: "style-guide.html", title: "Styl interfejsu", icon: "◐" },
