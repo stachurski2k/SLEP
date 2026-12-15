@@ -17,7 +17,9 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Routery backendu: `src/data-collection-backend/app/api/v1`
 - Konfiguracja backendu: `src/data-collection-backend/app/core/config.py`
 - Docker Compose: `docker-compose.yml`; nakładka GPU dla `model-service`: `docker-compose.gpu.yml`
-- Dokumentacja architektury: `docs/architecture/` (`index.html`, `data-collection.html`, `language-learning.html`); po `docker compose up architecture-docs -d` dostępna pod `http://localhost:8088/`
+- Dokumentacja projektu: `docs/site/` (strony HTML, lista stron w `docs/site/assets/pages.js`); po `docker compose up docs -d` dostępna pod `http://localhost:8088/`
+- Dokumentacja architektury: `docs/site/architecture/` (`index.html`, `data-collection.html`, `language-learning.html`), pod `http://localhost:8088/architecture/`
+- Praca inżynierska (LaTeX): `docs/engineering-project-latex/`; nie jest częścią `docs/site`
 
 ## Komendy
 - Uruchomienie środowiska dev: `docker compose up s3-dev data-collection-api data-collection-worker data-collection-flower postgres redis -d`
@@ -39,7 +41,8 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
 - Utrzymuj oba pliki compose: `docker-compose.yml` musi działać bez GPU, a `docker-compose.gpu.yml` zawiera tylko ustawienia GPU. Przy zmianie usługi `model-service` (nazwa, struktura) albo konfiguracji GPU zaktualizuj oba pliki i sprawdź oba warianty: `docker compose config -q` oraz `docker compose -f docker-compose.yml -f docker-compose.gpu.yml config -q`.
 - Przy zmianach frontendu uruchom `npm.cmd run lint` i `npm.cmd run build`, jeśli jest to wykonalne.
 - Przy zmianach backendu uruchom adekwatne testy przez `uv run pytest`; przy modelach bazy sprawdź migracje Alembic.
-- Jeśli zmiana dotyczy architektury, zaktualizuj w tym samym PR pliki w `docs/architecture/`. Za zmianę architektury uznaj:
+- Każda zmiana aktualizuje dokumentację w `docs/site/` w tym samym commicie (zasady w sekcji „Dokumentacja projektu”). Zadanie nie jest ukończone, dopóki dokumentacja nie opisuje aktualnego działania.
+- Jeśli zmiana dotyczy architektury, zaktualizuj w tym samym PR także pliki w `docs/site/architecture/`. Za zmianę architektury uznaj:
   - nowy lub usunięty komponent, usługę albo kontener;
   - nowe połączenie między komponentami (HTTP, kolejka, baza, S3);
   - zmianę miejsca, w którym zapisywany jest stan;
@@ -47,8 +50,21 @@ Projekt do tłumaczenia języka migowego oraz zbierania i opisywania danych wide
   - zmianę zadania Celery albo przebiegu funkcjonalności end-to-end;
   - zmianę obsługi błędów i ponowień.
 
-## Dokumentacja architektury (`docs/architecture/*.html`)
-- Nowy plik dopisz jako kartę w `docs/architecture/index.html`. Serwis `architecture-docs` montuje cały katalog, więc nie trzeba nic przebudowywać.
+## Dokumentacja projektu (`docs/site/*.html`)
+- Każda nowa funkcja, endpoint, zadanie w tle, zależność, konfiguracja, komenda, zmiana schematu bazy albo zmiana zachowania wymaga aktualizacji odpowiedniej strony w tym samym commicie. Dotyczy to wszystkich stron, nie tylko architektury.
+- Która strona opisuje który kod:
+  - `docker-compose*.yml`, `.env`, Dockerfile, `scripts/` → `install.html`;
+  - modele SQLAlchemy, migracje Alembic, wolumen Postgresa → `database.html`;
+  - `src/data-collection-backend`, `src/data-collection-frontend` → `data-collection.html`; zmiany widoczne dla anotatora także `dc-user-guide.html`;
+  - `src/language-learning-*` → `language-learning.html`;
+  - `src/model-service` → `model-service.html`;
+  - zmiany uruchamiania lub struktury repozytorium także → `index.html` i `README.md`.
+- Opisuj aktualny stan: sposób użycia, konfigurację, przykłady, ograniczenia i kroki migracji. Nieaktualne instrukcje usuwaj; nie dopisuj samej wzmianki „zmieniono X”. Sekcja z `class="todo"` oznacza treść do uzupełnienia.
+- Strona to samodzielny HTML bez bibliotek i bez sieci, ze wspólnym `assets/style.css` i `assets/app.js`. Nawigacja powstaje z `assets/pages.js`: nową stronę dopisz tam i nadaj jej `<body data-page="nazwa-pliku">`. Sekcje to `<section id="...">` z `<h2>` i kotwicą `#`.
+- Po zmianie dokumentacji uruchom `python3 scripts/check-docs.py` (linki, kotwice, lista stron, jeden `h1`).
+
+## Dokumentacja architektury (`docs/site/architecture/*.html`)
+- Nowy plik dopisz jako kartę w `docs/site/architecture/index.html` i do `docs/site/assets/pages.js`. Serwis `docs` montuje cały katalog `docs/site`, więc nie trzeba nic przebudowywać.
 - Każdy plik to samodzielny HTML, bez bibliotek i bez sieci. Cała treść jest w jednym obiekcie `const DATA = {...}` na początku skryptu, a kod rysujący pod nim nie zawiera treści. Zmieniaj tylko `DATA`. Obiekt musi pozostać poprawnym JSON-em, a w tekstach używaj „ ” zamiast `"`.
 - Struktura `DATA`:
   - `nodes`: kafelki komponentów.

@@ -26,12 +26,15 @@ a.card:hover { border-color: var(--accent); background: var(--accent-bg); }
 a.card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 a.card h2 { font-size: 16px; margin: 0 0 6px; }
 a.card p { margin: 0; color: var(--muted); font-size: 14px; }
+.back { margin: 0 0 14px; font-size: 13px; }
+.back a { color: var(--muted); }
 footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
 code { font-size: 12.5px; }
 </style>
 </head>
 <body>
 <main>
+  <p class="back"><a href="../index.html">← Dokumentacja SLEP</a></p>
   <h1>Architektura SLEP</h1>
   <p class="lead">Interaktywne diagramy systemów: komponenty, połączenia i funkcjonalności krok po kroku, od akcji użytkownika do zapisanego wyniku.</p>
   <div class="cards">
@@ -44,7 +47,7 @@ code { font-size: 12.5px; }
       <p>Konta i logowanie, lekcje z rozpoznawaniem gestów przez model-service, tworzenie kursu, postęp i statystyki.</p>
     </a>
   </div>
-  <footer>Źródło: <code>docs/architecture/</code> w repozytorium. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</footer>
+  <footer>Źródło: <code>docs/site/architecture/</code> w repozytorium. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</footer>
 </main>
 </body>
 </html>

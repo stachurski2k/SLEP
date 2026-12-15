@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Projekt do zbierania i opisywania nagrań języka migowego, trenowania modeli rozpoznawania gestów i nauki języka migowego.">
+<title>Wprowadzenie · Dokumentacja SLEP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body data-page="index">
+<a class="skip" href="#content">Przejdź do treści</a>
+<header class="topbar">
+  <button class="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+  <a class="brand" href="index.html">SLEP<span>dokumentacja</span></a>
+  <span class="spacer"></span>
+  <button class="theme-toggle" type="button" aria-label="Przełącz motyw">Motyw: auto</button>
+</header>
+<div class="layout">
+  <aside id="sidebar"><nav aria-label="Strony dokumentacji"></nav></aside>
+  <main id="content">
+    <div class="breadcrumb">Dokumentacja<span>/</span>Wprowadzenie</div>
+    <h1>SLEP: tłumaczenie polskiego języka migowego</h1>
+    <p class="lead">Projekt do zbierania i opisywania nagrań języka migowego, trenowania modeli rozpoznawania gestów i nauki języka migowego.</p>
+    <section id="czesci">
+      <h2>Części projektu<a class="anchor" href="#czesci" aria-label="Odnośnik do sekcji Części projektu">#</a></h2>
+      <div class="cards">
+        <a class="card" href="data-collection.html"><strong>Data-collection</strong><span>Nagrywanie i import wideo, analiza ruchu, oznaczanie gestów, eksport zbiorów.</span></a>
+        <a class="card" href="language-learning.html"><strong>Language-learning</strong><span>Aplikacja do nauki z lekcjami i rozpoznawaniem gestów z kamery.</span></a>
+        <a class="card" href="model-service.html"><strong>Model-service</strong><span>Usługa rozpoznawania gestów: nagrania i strumień klatek.</span></a>
+        <a class="card" href="architecture/index.html"><strong>Architektura</strong><span>Interaktywne diagramy komponentów i przepływów.</span></a>
+      </div>
+    </section>
+    <section id="szybki-start">
+      <h2>Szybki start<a class="anchor" href="#szybki-start" aria-label="Odnośnik do sekcji Szybki start">#</a></h2>
+      <p>W głównym katalogu repozytorium uruchom data-collection z lokalnym MinIO i tę dokumentację:</p>
+      <pre><code>make run-dev</code></pre>
+      <p>Szczegóły, wymagania i uruchomienie z GPU opisuje <a href="install.html#docker">instalacja i Docker</a>.</p>
+    </section>
+    <section id="adresy">
+      <h2>Adresy usług<a class="anchor" href="#adresy" aria-label="Odnośnik do sekcji Adresy usług">#</a></h2>
+      <p class="todo">Do uzupełnienia.</p>
+    </section>
+    <section id="repozytorium">
+      <h2>Struktura repozytorium<a class="anchor" href="#repozytorium" aria-label="Odnośnik do sekcji Struktura repozytorium">#</a></h2>
+      <p class="todo">Do uzupełnienia.</p>
+    </section>
+    <footer class="page-footer">Źródło: <code>docs/site/index.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</footer>
+  </main>
+</div>
+</body>
+</html>
