@@ -40,13 +40,15 @@ export default function Topbar() {
             </span>
           </div>
         )}
-        <button
-          type="button"
-          className="cursor-pointer rounded-xl border border-slate-400/15 bg-slate-400/5 px-3.5 py-2 text-sm text-muted transition hover:border-emerald-300/35 hover:text-foreground"
-          onClick={() => void handleLogOut()}
-        >
-          Log out
-        </button>
+        {session && (
+          <button
+            type="button"
+            className="cursor-pointer rounded-xl border border-slate-400/15 bg-slate-400/5 px-3.5 py-2 text-sm text-muted transition hover:border-emerald-300/35 hover:text-foreground"
+            onClick={() => void handleLogOut()}
+          >
+            Log out
+          </button>
+        )}
       </div>
     </header>
   )
