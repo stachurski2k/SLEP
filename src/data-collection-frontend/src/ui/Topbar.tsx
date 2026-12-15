@@ -1,6 +1,5 @@
 import { useContext } from 'react'
 import { AuthContext } from '../auth'
-import { languageLearningLoginUrl } from '../routes'
 import AppSwitcher from './AppSwitcher'
 import { secondaryButtonClass, summaryPillClass } from './classes'
 
@@ -27,12 +26,6 @@ export default function Topbar() {
             <span className="overflow-hidden text-ellipsis">{auth.user.email}</span>
             {auth.isAdmin ? <span className="text-emerald-300">admin</span> : null}
           </span>
-          <a
-            className={`${secondaryButtonClass} inline-flex items-center whitespace-nowrap no-underline`}
-            href={languageLearningLoginUrl}
-          >
-            Language learning ↗
-          </a>
           <button className={secondaryButtonClass} type="button" onClick={() => void auth.logout()}>
             Log out
           </button>
