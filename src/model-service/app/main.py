@@ -13,6 +13,7 @@ import numpy as np
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -132,10 +133,24 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
     return PredictionResponse(label=result.label, score=result.score, margin=result.margin)
 
 
+def is_allowed_stream_origin(websocket: WebSocket) -> bool:
+    """Accept pages served from the same address as the stream, plus the dev origins.
+
+    Browsers do not apply CORS to WebSockets, so a page from another site could open the
+    stream unless the origin is checked here. Behind the frontend nginx the page and the
+    stream share one address, so its Host header (with port) must match the Origin.
+    """
+    origin = websocket.headers.get("origin")
+    if origin in ALLOWED_ORIGINS:
+        return True
+    host = websocket.headers.get("host")
+    return bool(origin and host) and urlsplit(origin).netloc == host
+
+
 @app.websocket("/api/v1/frames/stream")
 async def receive_frame_stream(websocket: WebSocket) -> None:
     """Analyze browser JPEG frames in an isolated MediaPipe/sliding-window session."""
-    if websocket.headers.get("origin") not in ALLOWED_ORIGINS:
+    if not is_allowed_stream_origin(websocket):
         await websocket.close(code=1008)
         return
 

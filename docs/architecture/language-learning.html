@@ -276,7 +276,7 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia też listę znanych znaków. Bez uwierzytelniania.",
+      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia też listę znanych znaków. Bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
       "src": "app/main.py:60-160; docker-compose.yml:98-116"
     },
     {
