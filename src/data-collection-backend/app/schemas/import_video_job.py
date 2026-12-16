@@ -23,5 +23,7 @@ class ImportVideoJobSchema(BaseModel):
     video_id: int | None
     # Becomes the author of the imported video.
     created_by_id: int | None = None
+    # The dataset import (zip archive) the video came from.
+    import_dataset_job_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)

@@ -45,5 +45,10 @@ class ImportVideoJob(Base):
     # Who started the import; becomes the author of the video; NULL when unknown (the account was deleted).
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("dc_users.id", ondelete="SET NULL"), index=True)
 
+    # The dataset import (zip archive) this video came from; NULL for a video imported on its own.
+    import_dataset_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("import_dataset_jobs.id", ondelete="CASCADE"), index=True
+    )
+
 
 

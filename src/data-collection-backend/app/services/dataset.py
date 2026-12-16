@@ -2,9 +2,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.dataset import DatasetCrud
 from app.crud.export_dataset_job import ExportDatasetJobCrud
+from app.crud.import_dataset_job import ImportDatasetJobCrud
 from app.crud.video import VideoCrud
 from app.services.s3 import S3Service
+from app.models.import_dataset_job import ImportDatasetJobStatusEnum
+from app.schemas.import_dataset_job import ImportDatasetJobSchema
+from app.services.task_queue import commit_and_enqueue
 from app.services.video import VideosNotFoundError, commit_and_delete_files
+from app.workers.tasks import import_dataset_archive
 
 
 class DatasetNotFoundError(Exception):
@@ -70,3 +75,26 @@ class DatasetService:
         for video in videos:
             video.dataset_id = dataset_id
         await self.db.flush()
+
+    async def create_import_job(
+        self,
+        archive_filepath: str,
+        archive_name: str,
+        dataset_name: str,
+        dataset_description: str,
+        created_by_id: int | None = None,
+    ) -> ImportDatasetJobSchema:
+        """Queue the import of an uploaded dataset archive (the worker creates the dataset)."""
+        crud = ImportDatasetJobCrud(self.db)
+        job = await crud.create(
+            archive_filepath, archive_name, dataset_name, dataset_description, created_by_id
+        )
+        await commit_and_enqueue(
+            self.db,
+            import_dataset_archive,
+            job.id,
+            lambda message: crud.update_status(
+                job.id, ImportDatasetJobStatusEnum.error, error_message=message
+            ),
+        )
+        return job

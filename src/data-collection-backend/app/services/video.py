@@ -1,7 +1,5 @@
 import asyncio
 import logging
-import re
-import secrets
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +11,7 @@ from app.models.landmark_job import LandmarkJobStatusEnum
 from app.schemas.import_video_job import ImportVideoJobSchema
 from app.schemas.landmark_job import LandmarkJobSchema
 from app.schemas.video import VideoSchema, VideoSummarySchema
-from app.services.s3 import S3Service
+from app.services.s3 import S3Service, build_upload_key
 from app.services.task_queue import commit_and_enqueue, commit_and_enqueue_many
 from app.workers.tasks import process_video, recompute_landmarks
 
@@ -167,9 +165,3 @@ async def commit_and_delete_files(db: AsyncSession, keys: list[str], s3: S3Servi
             s3.delete(key)
         except Exception as exc:
             logger.warning(f"Could not delete file {key}: {exc}")
-
-
-def build_upload_key(dataset_id: int | None, filename: str) -> str:
-    safe_filename = re.sub(r"[^A-Za-z0-9._-]+", "-", filename).strip("-") or "video"
-    folder = f"videos/dataset-{dataset_id}" if dataset_id is not None else "videos"
-    return f"{folder}/{secrets.token_hex(8)}_{safe_filename}"

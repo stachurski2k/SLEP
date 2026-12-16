@@ -77,7 +77,7 @@
           <thead><tr><th>Pozycja menu</th><th>Do czego służy</th></tr></thead>
           <tbody>
             <tr><td><span aria-hidden="true">▶&#xFE0E;</span> Video editor</td><td>Strona startowa. Odtwarzanie wideo, zaznaczanie klipów z gestami, podgląd landmarków. Zobacz <a href="#oznaczanie">Oznaczanie gestów w edytorze</a>.</td></tr>
-            <tr><td><span aria-hidden="true">▤</span> Dataset Manager</td><td>Lista zbiorów danych. Po kliknięciu zbioru: statystyki, lista wideo, import, nagrywanie i eksport. Zobacz <a href="#zbiory">Zbiory danych</a>.</td></tr>
+            <tr><td><span aria-hidden="true">▤</span> Dataset Manager</td><td>Lista zbiorów danych, ich tworzenie i import z pliku zip. Po kliknięciu zbioru: statystyki, lista wideo, import, nagrywanie i eksport. Zobacz <a href="#zbiory">Zbiory danych</a>.</td></tr>
             <tr><td><span aria-hidden="true">◫</span> Unassigned Videos</td><td>Wideo, które nie należą do żadnego zbioru, np. po usunięciu zbioru. Zobacz <a href="#nieprzypisane">Wideo bez zbioru</a>.</td></tr>
             <tr><td><span aria-hidden="true">◈</span> Gesture Class</td><td>Lista klas gestów (znaczeń, np. słów), którymi oznacza się klipy.</td></tr>
             <tr><td><span aria-hidden="true">◇</span> Gesture Types</td><td>Lista typów gestów, drugiej etykiety każdego klipu.</td></tr>
@@ -95,9 +95,10 @@
         <ol class="steps">
           <li>Otwórz „Dataset Manager”.</li>
           <li>Kliknij „Add Dataset” pod listą.</li>
-          <li>Wpisz „Name” i „Description”. Oba pola są wymagane.</li>
+          <li>Wpisz „Name” i „Description”. Oba pola są wymagane. Nazwa musi się różnić od nazw innych zbiorów (wielkość liter się nie liczy); zajęta nazwa kończy się komunikatem „A dataset with this name already exists”.</li>
           <li>Kliknij „Submit”. Zbiór pojawi się na liście.</li>
         </ol>
+        <p>Cały zbiór z nagraniami można też wczytać z jednego pliku zip przyciskiem „Import Dataset”, zobacz <a href="#import-zbioru">Import zbioru z pliku zip</a>.</p>
         <h3>Strona zbioru</h3>
         <p>Kliknij wiersz zbioru, by otworzyć jego stronę. Na górze jest panel ze statystykami:</p>
         <ul>
@@ -176,6 +177,33 @@
         </table>
         <p>Serwer ponawia nieudany import do 3 razy. Nie ponawia błędów, których ponowienie nie naprawi, np. gdy wideo nie ma żadnej klatki albo zbiór został w międzyczasie usunięty.</p>
         <p class="todo">Do ustalenia: jak usunąć z tabeli „Unfinished Imports” import ze statusem Error. Interfejs nie ma do tego przycisku, więc nieudane importy zostają na liście.</p>
+      </section>
+
+      <section id="import-zbioru">
+        <h2>Import zbioru z pliku zip<a class="anchor" href="#import-zbioru" aria-label="Odnośnik do sekcji Import zbioru z pliku zip">#</a></h2>
+        <p>Import zbioru tworzy nowy zbiór z gotowych nagrań, które są już posegregowane według glos. Przygotuj plik <code>.zip</code> (najwyżej 1 GB), w którym każdy katalog nazywa się jak klasa gestu i zawiera tylko nagrania tej klasy:</p>
+        <pre><code>alfabet.zip
+├── dom/
+│   ├── nagranie1.mp4
+│   └── nagranie2.mov
+└── kot/
+    └── kot_1.webm</code></pre>
+        <p>Najprościej spakować folder, w którym leżą katalogi klas (np. prawym przyciskiem „Kompresuj” albo „Wyślij do → Folder skompresowany”); ten nadrzędny folder jest pomijany. W katalogu klasy nie może być podkatalogów ani plików innych niż wideo, a poza katalogami klas nie może być plików. Pliki systemowe (<code>.DS_Store</code>, <code>__MACOSX</code>) nie przeszkadzają.</p>
+        <ol class="steps">
+          <li>Otwórz „Dataset Manager” i kliknij „Import Dataset”.</li>
+          <li>Przeciągnij plik zip na pole „Drop .zip here” albo kliknij je i wybierz plik.</li>
+          <li>„Dataset name” wypełni się nazwą pliku. Zmień ją, jeśli zbiór o tej nazwie już istnieje; „Description” jest opcjonalny.</li>
+          <li>Kliknij „Start Import” i poczekaj, aż pasek „Uploading…” dojdzie do 100%. Nie zamykaj w tym czasie karty.</li>
+          <li>Import pojawi się w tabeli „Unfinished Dataset Imports” pod listą zbiorów. Tabela odświeża się sama co kilka sekund.</li>
+        </ol>
+        <p>Serwer najpierw sprawdza i rozpakowuje archiwum (kolumna „Unpacking”). Gdy archiwum ma zły układ, import kończy się statusem „Error”, a kolumna „Message” wskazuje pierwszy błędny plik; nic nie zostaje utworzone, więc wystarczy poprawić zip i zaimportować go ponownie. Po rozpakowaniu:</p>
+        <ul>
+          <li>powstaje zbiór, a jego nazwa w tabeli staje się linkiem do strony zbioru;</li>
+          <li>brakujące klasy gestów są tworzone z nazw katalogów; klasa, która już istnieje (także pisana inną wielkością liter), jest używana ponownie;</li>
+          <li>każde wideo dostaje nazwę pliku (bez rozszerzenia) i jeden klip na całą długość, z klasą swojego katalogu i typem „Dynamic”;</li>
+          <li>kolumna „Videos” pokazuje, ile wideo jest już przetworzonych, np. „12/40 done · 1 failed”. Wideo przechodzą ten sam <a href="#import">import</a> co pliki wgrywane pojedynczo, a szczegóły i błędy każdego z nich są w tabeli „Unfinished Imports” na stronie zbioru.</li>
+        </ul>
+        <p>Import znika z tabeli, gdy wszystkie jego wideo są przetworzone.</p>
       </section>
 
       <section id="nieprzypisane">

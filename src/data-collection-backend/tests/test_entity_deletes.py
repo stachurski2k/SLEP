@@ -42,7 +42,8 @@ def sync_db():
     with engine.begin() as conn:
         conn.execute(text(
             "TRUNCATE clips, landmarks, videos, gesture_classes, gesture_types, datasets, "
-            "export_dataset_jobs, exported_datasets, import_video_jobs RESTART IDENTITY CASCADE"
+            "export_dataset_jobs, exported_datasets, import_video_jobs, import_dataset_jobs "
+            "RESTART IDENTITY CASCADE"
         ))
     yield engine
     engine.dispose()

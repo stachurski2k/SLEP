@@ -14,6 +14,7 @@ from app.api.v1.datasets import router as datasets_router
 from app.api.v1.exported_datasets import router as exported_datasets_router
 from app.api.v1.export_dataset_jobs import router as export_dataset_jobs_router
 from app.api.v1.import_video_jobs import router as import_video_jobs_router
+from app.api.v1.import_dataset_jobs import router as import_dataset_jobs_router
 from app.api.v1.gesture_classes import router as gesture_classes_router
 from app.api.v1.gesture_types import router as gesture_types_router
 from app.api.v1.auth import router as auth_router
@@ -80,6 +81,7 @@ for router in (
     exported_datasets_router,
     export_dataset_jobs_router,
     import_video_jobs_router,
+    import_dataset_jobs_router,
     gesture_classes_router,
     gesture_types_router,
     users_router,

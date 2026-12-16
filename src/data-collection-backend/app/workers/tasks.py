@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import secrets
 from collections.abc import Callable
@@ -7,17 +8,23 @@ import logging
 import asyncio
 import numpy as np
 from botocore.exceptions import ClientError
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.crud.dataset import DatasetCrud
 from app.crud.export_dataset_job import ExportDatasetJobCrud
+from app.crud.gesture_class import GestureClassCrud
+from app.crud.gesture_type import GestureTypeCrud
+from app.crud.import_dataset_job import ImportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.crud.landmark_job import LandmarkJobCrud
 from app.models.export_dataset_job import ExportDatasetJobStatusEnum, ExportFormatEnum
+from app.models.import_dataset_job import ImportDatasetJobStatusEnum
 from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.models.landmark_job import LandmarkJobStatusEnum
 from app.workers.celery_app import celery_app
-from app.services.s3 import S3Service
+from app.services.s3 import S3Service, build_upload_key
+from app.services.dataset_archive import DatasetArchiveError, extract_video, open_archive, read_archive
 from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout, to_training_features
 from app.services.video_normalization import VideoNormalizationError, normalize_video
 from app.db.database import AsyncSessionLocal
@@ -50,8 +57,8 @@ class PermanentTaskError(Exception):
 
 
 def is_permanent_error(exc: Exception) -> bool:
-    # A video ffmpeg cannot convert will not convert on a retry either.
-    if isinstance(exc, (PermanentTaskError, VideoNormalizationError)):
+    # A video ffmpeg cannot convert will not convert on a retry either, nor a malformed archive.
+    if isinstance(exc, (PermanentTaskError, VideoNormalizationError, DatasetArchiveError)):
         return True
     # Missing foreign keys (deleted dataset, gesture class, ...) will not appear on a retry either.
     if isinstance(exc, IntegrityError):
@@ -707,3 +714,159 @@ def export_dataset_task(self, job_id: int):
         if local_zip_path and os.path.exists(local_zip_path):
             os.remove(local_zip_path)
 
+
+# Every clip of an imported dataset gets this gesture type (created when missing).
+DEFAULT_GESTURE_TYPE = "Dynamic"
+# Transaction lock taken by dataset imports while they create gesture classes, so two imports do
+# not both add a class of the same name.
+_DATASET_IMPORT_LOCK = 0x534C4550
+
+
+def set_dataset_import_job_status(
+    job_id: int, status: ImportDatasetJobStatusEnum, error_message: str | None = None
+):
+    async def _update():
+        async with AsyncSessionLocal() as session:
+            await ImportDatasetJobCrud(session).update_status(job_id, status, error_message=error_message)
+            await session.commit()
+
+    run_async(_update())
+
+
+def remove_archive(s3_service: S3Service, key: str) -> None:
+    try:
+        s3_service.delete(key)
+    except Exception as exc:
+        logger.warning(f"Could not remove the dataset archive {key}: {exc}")
+
+
+async def unpack_dataset_archive(s3_service: S3Service, job, archive, videos) -> list[int]:
+    """In one transaction: create the missing gesture classes, the dataset and an import video
+    job per video (a clip of the whole video, in its folder's class), uploading each video.
+
+    Returns the import video jobs to queue. On failure nothing is saved and the uploaded videos
+    are removed.
+    """
+    uploaded: list[str] = []
+    async with AsyncSessionLocal() as session:
+        try:
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(:key)"), {"key": _DATASET_IMPORT_LOCK}
+            )
+            dataset_crud = DatasetCrud(session)
+            if await dataset_crud.name_taken(job.dataset_name):
+                raise PermanentTaskError(f"A dataset named '{job.dataset_name}' already exists")
+            gesture_type_id = await GestureTypeCrud(session).get_or_create(DEFAULT_GESTURE_TYPE)
+            class_ids, created_classes = await GestureClassCrud(session).get_or_create_many(
+                [video.class_name for video in videos]
+            )
+            dataset = await dataset_crud.create(
+                job.dataset_name, job.dataset_description, created_by_id=job.created_by_id
+            )
+
+            video_job_crud = ImportVideoJobCrud(session)
+            video_job_ids: list[int] = []
+            for video in videos:
+                key = build_upload_key(dataset.id, video.file_name)
+                local_video = os.path.join(config.tmp_dir, os.path.basename(key))
+                try:
+                    extract_video(archive, video, local_video)
+                    content_type = mimetypes.guess_type(video.file_name)[0] or "application/octet-stream"
+                    s3_service.upload(local_video, key, content_type=content_type)
+                    uploaded.append(key)
+                finally:
+                    if os.path.exists(local_video):
+                        os.remove(local_video)
+                video_job = await video_job_crud.create(
+                    os.path.splitext(video.file_name)[0],
+                    key,
+                    "",
+                    dataset.id,
+                    # No clip range: the clip covers the whole video.
+                    gesture_class_id=class_ids[video.class_name.lower()],
+                    gesture_type_id=gesture_type_id,
+                    created_by_id=job.created_by_id,
+                    import_dataset_job_id=job.id,
+                )
+                video_job_ids.append(video_job.id)
+
+            await ImportDatasetJobCrud(session).update_status(
+                job.id,
+                ImportDatasetJobStatusEnum.done,
+                dataset_id=dataset.id,
+                video_count=len(videos),
+                created_class_count=created_classes,
+            )
+            await session.commit()
+            return video_job_ids
+        except Exception:
+            await session.rollback()
+            for key in uploaded:
+                try:
+                    s3_service.delete(key)
+                except Exception as exc:
+                    logger.warning(f"Could not roll back upload {key}: {exc}")
+            raise
+
+
+@celery_app.task(bind=True, max_retries=3)
+def import_dataset_archive(self, job_id: int):
+    """Import a dataset from a zip archive (services/dataset_archive.py describes the format).
+
+    Unpacks it all or nothing, then queues process_video for each video and removes the archive.
+    """
+    s3_service = None
+    job = None
+    local_zip = None
+
+    try:
+        logger.info(f"Starting dataset import {job_id}")
+        s3_service = S3Service()
+
+        async def _read_job():
+            async with AsyncSessionLocal() as session:
+                found = await ImportDatasetJobCrud(session).read(job_id)
+                if not found:
+                    raise PermanentTaskError(f"Dataset import job {job_id} not found")
+                return found
+
+        job = run_async(_read_job())
+        if job.status == ImportDatasetJobStatusEnum.done:
+            # Delivered again after it finished (the worker stopped before acknowledging it).
+            return job.video_count
+
+        set_dataset_import_job_status(job_id, ImportDatasetJobStatusEnum.processing)
+        local_zip = os.path.join(config.tmp_dir, f"{secrets.token_hex(4)}_dataset_{job_id}.zip")
+        s3_service.download(job.archive_filepath, local_zip)
+        with open_archive(local_zip) as archive:
+            videos = read_archive(archive)
+            logger.info(f"Dataset import {job_id}: {len(videos)} videos")
+            video_job_ids = run_async(unpack_dataset_archive(s3_service, job, archive, videos))
+
+        for video_job_id in video_job_ids:
+            try:
+                process_video.delay(video_job_id)
+            except Exception as exc:
+                logger.error(f"Could not queue the import of video job {video_job_id}: {exc}")
+                set_import_job_status(
+                    video_job_id, ImportVideoJobStatusEnum.error, f"Could not queue the task: {exc}"
+                )
+        remove_archive(s3_service, job.archive_filepath)
+        logger.info(f"Dataset import {job_id}: queued {len(video_job_ids)} videos")
+        return len(video_job_ids)
+
+    except Exception as exc:
+        logger.error(f"Error importing dataset {job_id}: {exc}")
+        if is_final_attempt(self, exc) and s3_service and job:
+            remove_archive(s3_service, job.archive_filepath)
+        retry_or_fail(
+            self,
+            exc,
+            lambda status, message: set_dataset_import_job_status(job_id, status, error_message=message),
+            ImportDatasetJobStatusEnum.in_queue,
+            ImportDatasetJobStatusEnum.error,
+        )
+
+    finally:
+        if local_zip and os.path.exists(local_zip):
+            os.remove(local_zip)
