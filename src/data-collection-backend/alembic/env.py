@@ -22,6 +22,7 @@ if alembic_config.config_file_name is not None and not alembic_config.attributes
 from app.db.database import Base
 from app.models.video import Video
 from app.models.import_video_job import ImportVideoJob, ImportVideoJobStatusEnum
+from app.models.import_dataset_job import ImportDatasetJob
 from app.models.export_dataset_job import ExportDatasetJob, ExportDatasetJobStatusEnum
 from app.models.dataset import Dataset
 from app.models.exported_dataset import ExportedDataset

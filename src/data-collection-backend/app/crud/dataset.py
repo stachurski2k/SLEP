@@ -26,6 +26,13 @@ class DatasetCrud:
         await self.db.refresh(dataset)
         return DatasetSchema.model_validate(dataset)
 
+    async def name_taken(self, name: str, exclude_id: int | None = None) -> bool:
+        """Whether another dataset has this name (ignoring case and surrounding spaces)."""
+        query = select(Dataset.id).where(func.lower(func.trim(Dataset.name)) == name.strip().lower())
+        if exclude_id is not None:
+            query = query.where(Dataset.id != exclude_id)
+        return await self.db.scalar(query.limit(1)) is not None
+
     async def read(self, dataset_id: int) -> DatasetSchema | None:
         result = await self.db.get(Dataset, dataset_id)
         if not result:

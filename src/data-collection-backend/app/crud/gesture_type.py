@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.models.gesture_type import GestureType
 from app.schemas.gesture_type import GestureTypeSchema
 
@@ -14,6 +14,17 @@ class GestureTypeCrud:
         await self.db.flush()
         await self.db.refresh(gesture_type)
         return GestureTypeSchema.model_validate(gesture_type)
+
+    async def get_or_create(self, name: str) -> int:
+        """Id of the gesture type with this name (ignoring case and surrounding spaces; the oldest
+        when several match), created when missing."""
+        found = await self.db.scalar(
+            select(GestureType.id)
+            .where(func.lower(func.trim(GestureType.name)) == name.strip().lower())
+            .order_by(GestureType.id)
+            .limit(1)
+        )
+        return found if found is not None else (await self.create(name.strip())).id
 
     async def read(self, gesture_type_id: int) -> GestureTypeSchema | None:
         result = await self.db.get(GestureType, gesture_type_id)

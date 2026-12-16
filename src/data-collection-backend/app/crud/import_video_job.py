@@ -24,6 +24,7 @@ class ImportVideoJobCrud:
         clip_end_seconds: float | None = None,
         duration_seconds: float | None = None,
         created_by_id: int | None = None,
+        import_dataset_job_id: int | None = None,
     ) -> ImportVideoJobSchema:
         now = datetime.now(timezone.utc)
         job = ImportVideoJob(
@@ -40,6 +41,7 @@ class ImportVideoJobCrud:
             clip_end_seconds=clip_end_seconds,
             duration_seconds=duration_seconds,
             created_by_id=created_by_id,
+            import_dataset_job_id=import_dataset_job_id,
         )
         self.db.add(job)
         await self.db.flush()

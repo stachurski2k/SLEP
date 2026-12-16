@@ -365,6 +365,64 @@ export async function uploadFileToSignedUrl(
   }
 }
 
+// Like uploadFileToSignedUrl, reporting the share sent so far (0..1); for large files.
+export function uploadFileWithProgress(
+  url: string,
+  file: File,
+  contentType: string,
+  onProgress: (fraction: number) => void,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    xhr.setRequestHeader('Content-Type', contentType)
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total)
+    }
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new Error(`Upload failed with status ${xhr.status}`))
+    xhr.onerror = () => reject(new Error('Upload failed'))
+    xhr.send(file)
+  })
+}
+
+export type ImportDatasetJob = {
+  id: number
+  status: ImportVideoJobStatus
+  created_at: string
+  updated_at: string
+  archive_name: string
+  dataset_name: string
+  dataset_id: number | null
+  video_count: number | null
+  created_class_count: number | null
+  error_message: string | null
+  // Import jobs of the archive's videos: queued or processing, done, failed.
+  videos_pending: number
+  videos_done: number
+  videos_failed: number
+}
+
+export type ImportDatasetPayload = {
+  archive_filepath: string
+  archive_name: string
+  dataset_name: string
+  dataset_description: string
+}
+
+// The worker unpacks the archive into a new dataset (one folder per gesture class).
+export function createImportDatasetJob(payload: ImportDatasetPayload) {
+  return requestJson<ImportDatasetJob>('/api/v1/import-dataset-jobs/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
 export function createDataset(payload: DatasetPayload) {
   return requestJson<Dataset>('/api/v1/datasets/', {
     method: 'POST',

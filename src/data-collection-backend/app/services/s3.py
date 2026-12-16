@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 import logging
 
@@ -9,6 +10,14 @@ from botocore.config import Config
 from app.core.config import config
 
 logger = logging.getLogger(__name__)
+
+
+def build_upload_key(dataset_id: int | None, filename: str) -> str:
+    """A new key for an uploaded video: in the dataset's folder, with a random token."""
+    safe_filename = re.sub(r"[^A-Za-z0-9._-]+", "-", filename).strip("-") or "video"
+    folder = f"videos/dataset-{dataset_id}" if dataset_id is not None else "videos"
+    return f"{folder}/{secrets.token_hex(8)}_{safe_filename}"
+
 
 class S3Service:
     def __init__(self, public_url: str | None = None):
@@ -174,6 +183,15 @@ class S3Service:
             return url
         except ClientError as e:
             logger.error(f"Failed to generate presigned download URL for {s3_key}: {e}")
+            raise
+
+    def size(self, s3_key: str) -> int | None:
+        """Bytes of the file; None when there is no such file."""
+        try:
+            return self.client.head_object(Bucket=self.bucket, Key=s3_key)["ContentLength"]
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
+                return None
             raise
 
     def delete(self, s3_key: str) -> None:

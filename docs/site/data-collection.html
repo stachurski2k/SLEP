@@ -63,8 +63,8 @@ npm run dev</code></pre>
           <thead><tr><th>Katalog / plik</th><th>Zawartość</th></tr></thead>
           <tbody>
             <tr><td><code>main.py</code></td><td>Aplikacja FastAPI: migracje przy starcie, CORS, podpięcie routerów pod <code>/api/v1</code>, globalne obsługi błędów (kolejka niedostępna → 503, naruszenie ograniczenia bazy → 409).</td></tr>
-            <tr><td><code>api/v1/&lt;obszar&gt;/router.py</code></td><td>Cienkie routery: <code>auth</code>, <code>users</code>, <code>datasets</code>, <code>videos</code>, <code>import_video_jobs</code>, <code>export_dataset_jobs</code>, <code>exported_datasets</code>, <code>gesture_classes</code>, <code>gesture_types</code>, <code>s3</code>. Obok schematy żądań (<code>schemas.py</code>).</td></tr>
-            <tr><td><code>services/</code></td><td>Logika i integracje: <code>video.py</code> (import, usuwanie, przeliczanie), <code>dataset.py</code>, <code>export_dataset.py</code>, <code>landmark_extraction.py</code> (MediaPipe), <code>s3.py</code> (boto3), <code>auth.py</code> (hasła, tokeny), <code>task_queue.py</code> (publikacja zadań po commicie).</td></tr>
+            <tr><td><code>api/v1/&lt;obszar&gt;/router.py</code></td><td>Cienkie routery: <code>auth</code>, <code>users</code>, <code>datasets</code>, <code>videos</code>, <code>import_video_jobs</code>, <code>import_dataset_jobs</code>, <code>export_dataset_jobs</code>, <code>exported_datasets</code>, <code>gesture_classes</code>, <code>gesture_types</code>, <code>s3</code>. Obok schematy żądań (<code>schemas.py</code>).</td></tr>
+            <tr><td><code>services/</code></td><td>Logika i integracje: <code>video.py</code> (import, usuwanie, przeliczanie), <code>dataset.py</code> (usuwanie, przypisywanie wideo, zlecenie importu zbioru), <code>dataset_archive.py</code> (format i rozpakowanie zipa zbioru), <code>export_dataset.py</code>, <code>landmark_extraction.py</code> (MediaPipe), <code>s3.py</code> (boto3), <code>auth.py</code> (hasła, tokeny), <code>task_queue.py</code> (publikacja zadań po commicie).</td></tr>
             <tr><td><code>crud/</code>, <code>models/</code>, <code>schemas/</code></td><td>Zapytania SQLAlchemy async, modele ORM, schematy odpowiedzi Pydantic.</td></tr>
             <tr><td><code>workers/</code></td><td><code>celery_app.py</code> (konfiguracja Celery) i <code>tasks.py</code> (zadania).</td></tr>
             <tr><td><code>db/</code></td><td>Silnik i sesje (<code>asyncpg</code>), <code>migrations.py</code> (Alembic przy starcie API).</td></tr>
@@ -113,16 +113,17 @@ npm run dev</code></pre>
         <table>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
           <tbody>
-            <tr><td>POST</td><td><code>/datasets/</code></td><td>zalogowany</td><td>Tworzy zbiór (nazwa, opis); autorem jest wywołujący.</td></tr>
+            <tr><td>POST</td><td><code>/datasets/</code></td><td>zalogowany</td><td>Tworzy zbiór (nazwa, opis); autorem jest wywołujący. Nazwa zajęta przez inny zbiór albo trwający import zbioru → 409.</td></tr>
             <tr><td>GET</td><td><code>/datasets/</code></td><td>zalogowany</td><td>Lista zbiorów.</td></tr>
             <tr><td>GET</td><td><code>/datasets/{id}</code></td><td>zalogowany</td><td>Jeden zbiór.</td></tr>
             <tr><td>GET</td><td><code>/datasets/{id}/stats</code></td><td>zalogowany</td><td>Liczba wideo, klipów i klipów na klasę gestu.</td></tr>
-            <tr><td>PATCH</td><td><code>/datasets/{id}</code></td><td>zalogowany</td><td>Zmienia nazwę i opis.</td></tr>
+            <tr><td>PATCH</td><td><code>/datasets/{id}</code></td><td>zalogowany</td><td>Zmienia nazwę i opis; nazwa zajęta → 409.</td></tr>
             <tr><td>DELETE</td><td><code>/datasets/{id}?delete_videos=</code></td><td>admin</td><td>Usuwa zbiór. Z <code>delete_videos=true</code> także jego wideo, klipy, dane o ruchu i pliki; inaczej wideo zostają bez zbioru. Gotowe eksporty zostają, nieudane są usuwane. Zbiór w trakcie eksportu → 409.</td></tr>
             <tr><td>POST</td><td><code>/datasets/{id}/videos</code></td><td>zalogowany</td><td>Dodaje do zbioru wideo bez zbioru (<code>video_ids</code>). Wideo z innego zbioru → 409 (przenoszenie nie jest obsługiwane).</td></tr>
             <tr><td>POST</td><td><code>/datasets/{id}/recompute-landmarks</code></td><td>zalogowany</td><td>Kolejkuje ponowne liczenie danych o ruchu wszystkich wideo zbioru, pomijając te już w kolejce (202, lista zleceń).</td></tr>
           </tbody>
         </table>
+        <p>Nazwy zbiorów są unikalne bez względu na wielkość liter i spacje na brzegach (indeks <code>uq_datasets_name</code>); API obcina spacje i odrzuca pustą nazwę.</p>
         <h3>Wideo, klipy i dane o ruchu (<code>/videos</code>)</h3>
         <table>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
@@ -155,6 +156,15 @@ npm run dev</code></pre>
           </tbody>
         </table>
         <p>Oba warianty importu przyjmują opcjonalny klip tworzony razem z wideo: <code>gesture_class_id</code> i <code>gesture_type_id</code> (tylko razem), <code>clip_start_seconds</code> &lt; <code>clip_end_seconds</code> oraz <code>duration_seconds</code>, czyli długość zmierzona przez przeglądarkę (nagrania webm nie mają jej w pliku).</p>
+        <h3>Import zbioru (<code>/import-dataset-jobs</code>)</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
+          <tbody>
+            <tr><td>POST</td><td><code>/import-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenie importu <a href="#import-zbioru">zipa zbioru</a> już wgranego do MinIO: <code>archive_filepath</code> (klucz z <code>/s3/upload-url</code> pod <code>dataset-imports/</code>, inaczej → 400), <code>archive_name</code>, <code>dataset_name</code>, <code>dataset_description</code>. Brak pliku → 400, plik powyżej 1 GB → 413 (plik jest usuwany), nazwa zajęta przez zbiór albo inny trwający import → 409. Publikuje zadanie <code>import_dataset_archive</code>.</td></tr>
+            <tr><td>GET</td><td><code>/import-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenia od najnowszego z postępem wideo (<code>videos_pending</code>, <code>videos_done</code>, <code>videos_failed</code>). Z <code>unfinished=true</code> tylko te jeszcze rozpakowywane, z błędem albo z wideo w kolejce lub w trakcie.</td></tr>
+            <tr><td>GET</td><td><code>/import-dataset-jobs/{id}</code></td><td>zalogowany</td><td>Jedno zlecenie (status rozpakowania, <code>dataset_id</code>, <code>video_count</code>, <code>created_class_count</code>, postęp wideo).</td></tr>
+          </tbody>
+        </table>
         <h3>Eksport (<code>/export-dataset-jobs</code>, <code>/exported-datasets</code>)</h3>
         <table>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
@@ -192,12 +202,12 @@ npm run dev</code></pre>
       </section>
       <section id="worker">
         <h2>Worker i zadania w tle<a class="anchor" href="#worker" aria-label="Odnośnik do sekcji Worker i zadania w tle">#</a></h2>
-        <p>Celery używa Redisa jako brokera i backendu wyników (<code>REDIS_URL</code>), serializacji JSON, <code>acks_late=True</code> i <code>prefetch_multiplier=1</code>, więc zadanie przerwane awarią workera wraca do kolejki. Każde zadanie ma zlecenie w bazie (<code>import_video_jobs</code>, <code>landmark_jobs</code>, <code>export_dataset_jobs</code>) ze statusem <code>in_queue</code> → <code>processing</code> → <code>done</code> albo <code>error</code> i komunikatem błędu.</p>
+        <p>Celery używa Redisa jako brokera i backendu wyników (<code>REDIS_URL</code>), serializacji JSON, <code>acks_late=True</code> i <code>prefetch_multiplier=1</code>, więc zadanie przerwane awarią workera wraca do kolejki. Każde zadanie ma zlecenie w bazie (<code>import_video_jobs</code>, <code>import_dataset_jobs</code>, <code>landmark_jobs</code>, <code>export_dataset_jobs</code>) ze statusem <code>in_queue</code> → <code>processing</code> → <code>done</code> albo <code>error</code> i komunikatem błędu.</p>
         <h3>Publikacja i ponowienia</h3>
         <ul>
           <li>API najpierw zapisuje (commit) zlecenie, a dopiero potem publikuje zadanie, żeby worker nie szukał rekordu, którego jeszcze nie widać. Gdy publikacja się nie uda, zlecenie dostaje <code>error</code>, a API zwraca 503.</li>
           <li>Każde zadanie ma do 3 ponowień co 5 s. Po błędzie chwilowym zlecenie wraca do <code>in_queue</code> z notatką „Attempt N failed, retrying: …”.</li>
-          <li>Od razu kończą się statusem <code>error</code>: błędy trwałe (brak zlecenia, zbioru lub wideo, wideo bez klatek, wideo, którego ffmpeg nie umie przekonwertować, eksport bez klipów), naruszenie ograniczenia bazy i brak obiektu w MinIO (<code>404</code>/<code>NoSuchKey</code>). Status <code>error</code> dostaje też ostatnia nieudana próba.</li>
+          <li>Od razu kończą się statusem <code>error</code>: błędy trwałe (brak zlecenia, zbioru lub wideo, wideo bez klatek, wideo, którego ffmpeg nie umie przekonwertować, zip zbioru niezgodny z formatem, zajęta nazwa zbioru, eksport bez klipów), naruszenie ograniczenia bazy i brak obiektu w MinIO (<code>404</code>/<code>NoSuchKey</code>). Status <code>error</code> dostaje też ostatnia nieudana próba.</li>
           <li>Worker trzyma jedną pętlę zdarzeń na proces, bo pula połączeń <code>asyncpg</code> jest z nią związana.</li>
         </ul>
         <h3><code>process_video</code>: import wideo</h3>
@@ -209,6 +219,15 @@ npm run dev</code></pre>
           <li>Po commicie usuwa przesłany oryginał, chyba że czyta go jeszcze inny import w kolejce albo w trakcie.</li>
           <li>Gdy zapis się nie uda, wgrane pliki są usuwane (ponowienie wgra je znowu). Po ostatecznej porażce usuwany jest też oryginał, jeśli nie używa go żadne wideo ani inny import w kolejce albo w trakcie.</li>
         </ol>
+        <h3><code>import_dataset_archive</code>: import zbioru z zipa</h3>
+        <ol>
+          <li>Czyta zlecenie (zlecenie już <code>done</code>, dostarczone ponownie, kończy się od razu), ustawia <code>processing</code> i pobiera zip do <code>TMP_DIR</code>.</li>
+          <li>Sprawdza <a href="#import-zbioru">format</a> całego archiwum, zanim cokolwiek zapisze; błąd formatu kończy zlecenie statusem <code>error</code> z pierwszą błędną ścieżką.</li>
+          <li>W jednej transakcji, pod blokadą doradczą Postgresa (dwa importy naraz nie dodadzą tej samej klasy dwa razy): sprawdza, czy nazwa zbioru jest wolna, bierze typ gestu <code>Dynamic</code> (tworzy go, gdy go brak), dopasowuje klasy po nazwie katalogu bez względu na wielkość liter i spacje (tworzy brakujące), tworzy zbiór, a dla każdego wideo rozpakowuje plik, wgrywa go do <code>videos/dataset-&lt;id&gt;/</code> i tworzy zlecenie importu wideo z klasą katalogu, typem <code>Dynamic</code> i klipem bez zakresu, czyli od pierwszej do ostatniej klatki. Zlecenie zbioru dostaje <code>done</code>, <code>dataset_id</code>, <code>video_count</code> i <code>created_class_count</code>.</li>
+          <li>Po commicie publikuje <code>process_video</code> dla każdego wideo (nieudana publikacja daje <code>error</code> tylko temu wideo) i usuwa zip z MinIO.</li>
+          <li>Gdy transakcja się nie uda, nic nie zostaje w bazie, a wgrane wideo są usuwane; ponowienie zaczyna od nowa. Po ostatecznej porażce usuwany jest też zip.</li>
+        </ol>
+        <p>Dalej każde wideo przechodzi zwykły <code>process_video</code>. Jego zlecenie ma <code>import_dataset_job_id</code>, z którego liczony jest postęp importu zbioru.</p>
         <h3><code>recompute_landmarks</code>: ponowne liczenie danych o ruchu</h3>
         <ol>
           <li>Zlecenie powstaje przez <code>POST /videos/recompute-landmarks</code> albo <code>POST /datasets/{id}/recompute-landmarks</code>. Częściowy indeks unikalny pozwala na najwyżej jedno niezakończone zlecenie na wideo.</li>
@@ -235,6 +254,24 @@ npm run dev</code></pre>
           <li>Klatki nie są dorabiane ani usuwane (<code>-fps_mode passthrough</code>): każda zachowuje swój czas z oryginału, przesunięty tak, by pierwsza zaczynała się w 0. Wideo o zmiennym klatkażu (nagrania z przeglądarki, telefony) zostaje zmienne.</li>
           <li>Bez B-klatek i bez listy edycji MP4 (<code>-bf 0 -use_editlist 0</code>): zapisane czasy są tymi, które pokazuje odtwarzacz. Z listą edycji odtwarzacz ukrywał ostatnią klatkę wideo o zmiennym klatkażu.</li>
           <li>Klucz znormalizowanego pliku: klucz oryginału bez rozszerzenia + <code>_&lt;8 hex&gt;.mp4</code>; plik ma <code>Content-Type: video/mp4</code>.</li>
+        </ul>
+      </section>
+      <section id="import-zbioru">
+        <h2>Import zbioru z zipa<a class="anchor" href="#import-zbioru" aria-label="Odnośnik do sekcji Import zbioru z zipa">#</a></h2>
+        <p>Zbiór można zaimportować z jednego pliku <code>.zip</code> (najwyżej 1 GB, rozpakowany najwyżej 2 GB). Każdy katalog to klasa gestu (glosa), a w nim są nagrania tej klasy:</p>
+        <pre><code>alfabet.zip
+├── dom/
+│   ├── nagranie1.mp4
+│   └── nagranie2.webm
+└── kot/
+    └── a.mov</code></pre>
+        <ul>
+          <li>Katalogi klas mogą leżeć w jednym wspólnym katalogu (<code>alfabet/dom/…</code>), tak jak przy spakowaniu folderu. Archiwum z jednym katalogiem najwyższego poziomu, w którym są podkatalogi, jest zawsze czytane w ten sposób.</li>
+          <li>Błędem formatu są: plik poza katalogiem klasy, katalog w katalogu klasy, plik, który nie jest wideo (rozszerzenia: mp4, m4v, mov, webm, mkv, avi, wmv, flv, mpg, mpeg, 3gp, ogv), pusty katalog klasy, archiwum bez wideo, ścieżka z <code>..</code> albo absolutna. Pliki ukryte (<code>.DS_Store</code>) i <code>__MACOSX</code> są pomijane.</li>
+          <li>Nazwy bez flagi UTF-8 są czytane jako UTF-8 (tak zapisuje macOS), a gdy to się nie uda, jako cp852 (polski Windows).</li>
+          <li>Klasa to nazwa katalogu bez spacji na brzegach. Istniejąca klasa o tej nazwie (bez względu na wielkość liter) jest używana ponownie; nowa dostaje pisownię pierwszego katalogu.</li>
+          <li>Nazwa wideo to nazwa pliku bez rozszerzenia, opis jest pusty. Każde wideo dostaje jeden klip na całą długość, z typem <code>Dynamic</code>.</li>
+          <li>Nazwa zbioru jest podawana w oknie importu i musi być unikalna.</li>
         </ul>
       </section>
       <section id="landmarki">
@@ -276,6 +313,7 @@ times = np.load("..._timestamps.npy")             # (F,) float64, sekundy</code>
             <tr><td>Wideo wysłane przez API (nagranie)</td><td><code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa&gt;</code>, bez zbioru <code>videos/&lt;16 hex&gt;_&lt;nazwa&gt;</code>; znaki spoza <code>A-Za-z0-9._-</code> zamienione na <code>-</code>.</td></tr>
             <tr><td>Wideo znormalizowane</td><td>klucz przesłanego pliku bez rozszerzenia + <code>_&lt;8 hex&gt;.mp4</code>; przesłany oryginał jest usuwany po imporcie.</td></tr>
             <tr><td>Dane o ruchu i czasy klatek</td><td><code>&lt;nazwa pliku wideo bez rozszerzenia&gt;_&lt;8 hex&gt;_landmarks.npy</code> i <code>…_&lt;8 hex&gt;_timestamps.npy</code> (ten sam token) w katalogu głównym kubełka; każde przeliczenie daje nowe klucze.</td></tr>
+            <tr><td>Zip importu zbioru</td><td><code>dataset-imports/&lt;16 hex&gt;_&lt;nazwa pliku&gt;</code>; usuwany po rozpakowaniu. Rozpakowane wideo: <code>videos/dataset-&lt;id&gt;/&lt;16 hex&gt;_&lt;nazwa&gt;</code>, dalej jak przy imporcie pliku.</td></tr>
             <tr><td>Eksport</td><td><code>exports/dataset_&lt;id zbioru&gt;_export_&lt;id zlecenia&gt;_&lt;format&gt;.zip</code></td></tr>
           </tbody>
         </table>
@@ -332,7 +370,7 @@ dataset_3_export_13_raw.zip
           <thead><tr><th>Ścieżka</th><th>Strona</th><th>Opis</th></tr></thead>
           <tbody>
             <tr><td><code>/</code></td><td><code>EditorPage</code></td><td>Edytor wideo (<code>VideoEditor</code>): oś czasu, klipy, nakładka punktów.</td></tr>
-            <tr><td><code>/datasets</code></td><td><code>DatasetsPage</code></td><td>Lista zbiorów, tworzenie, edycja i usuwanie.</td></tr>
+            <tr><td><code>/datasets</code></td><td><code>DatasetsPage</code></td><td>Lista zbiorów, tworzenie, usuwanie i import zbioru z zipa (<code>ImportDatasetDialog</code>); pod listą niezakończone importy zbiorów (<code>ImportDatasetJobsTable</code>).</td></tr>
             <tr><td><code>/datasets/:datasetId/videos</code></td><td><code>DatasetVideosPage</code></td><td>Wideo zbioru, import pliku, eksport, statystyki, przeliczanie.</td></tr>
             <tr><td><code>/datasets/:datasetId/record</code></td><td><code>RecordVideoPage</code></td><td>Nagrywanie kamerą do zbioru.</td></tr>
             <tr><td><code>/videos/unassigned</code></td><td><code>UnassignedVideosPage</code></td><td>Wideo bez zbioru i przypisywanie ich do zbioru.</td></tr>
@@ -350,6 +388,7 @@ dataset_3_export_13_raw.zip
           <li>Ustawienia: klasa, typ, odliczanie 0–10 s (domyślnie 3) i długość 1–30 s (domyślnie 3). Są zapisywane w <code>localStorage</code> pod <code>slep.recording-settings</code>.</li>
           <li>Po nagraniu użytkownik przycina klip. Nagranie idzie przez <code>POST /import-video-jobs/upload</code> z nazwą <code>&lt;klasa&gt;_&lt;data_godzina&gt;</code>, zakresem klipu w sekundach i długością zmierzoną w przeglądarce.</li>
           <li>Import pliku: okno importu przyjmuje każdy plik wideo (typ <code>video/*</code> albo rozszerzenie z listy w <code>ImportVideoDialog.tsx</code>). Frontend pobiera podpisany adres PUT (<code>/s3/upload-url</code>; nieznany typ pliku jako <code>application/octet-stream</code>), wysyła plik prosto do MinIO, a potem tworzy zlecenie <code>POST /import-video-jobs/</code> bez klipu.</li>
+          <li>Import zbioru: <code>ImportDatasetDialog</code> przyjmuje plik <code>.zip</code> do 1 GB, nazwę zbioru (domyślnie nazwa pliku) i opis. Wysyła zip podpisanym adresem pod <code>dataset-imports/</code> z paskiem postępu (<code>XMLHttpRequest</code>), potem tworzy zlecenie <code>POST /import-dataset-jobs/</code>; zajęta nazwa wraca jako komunikat 409. <code>ImportDatasetJobsTable</code> pod listą zbiorów odświeża się co 3 s, dopóki import jest rozpakowywany albo ma wideo w kolejce, i przeładowuje listę zbiorów, gdy zbiór powstanie albo wszystkie jego wideo się skończą. Błędy pojedynczych wideo są na stronie zbioru.</li>
         </ul>
         <p>Przed oddaniem zmian: <code>npm run lint</code> i <code>npm run build</code>.</p>
       </section>
@@ -367,6 +406,8 @@ docker stop slep-test-db</code></pre>
           <tbody>
             <tr><td><code>test_auth.py</code></td><td>Rejestracja, logowanie, rotacja i unieważnianie tokenów, akcje administratora, zmiana ról, autorzy rekordów, rozmiary plików na listach.</td><td>tak</td></tr>
             <tr><td><code>test_entity_deletes.py</code></td><td>Usuwanie wideo, klas, typów i zbiorów (rekordy i pliki).</td><td>tak</td></tr>
+            <tr><td><code>test_dataset_archive.py</code></td><td>Format zipa zbioru: katalogi klas, wspólny katalog, pomijane pliki, polskie nazwy bez flagi UTF-8, błędy formatu, limit rozmiaru.</td><td>nie</td></tr>
+            <tr><td><code>test_dataset_import.py</code></td><td>Unikalne nazwy zbiorów, API importu zbioru, rozpakowanie (klasy bez duplikatów, zbiór, zlecenia wideo z klipem) i wycofanie po błędzie.</td><td>tak</td></tr>
             <tr><td><code>test_dataset_stats.py</code></td><td>Statystyki zbioru.</td><td>tak</td></tr>
             <tr><td><code>test_video_search.py</code></td><td>Filtry listy wideo.</td><td>tak</td></tr>
             <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu w formatach <code>raw</code> (z czasami klatek) i <code>training</code>.</td><td>tak</td></tr>
