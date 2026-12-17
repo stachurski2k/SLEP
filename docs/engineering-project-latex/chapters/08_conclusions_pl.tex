@@ -14,10 +14,14 @@ a trzy pozostają niezrealizowane w chwili jej pisania.
 
 Cel dotyczący platformy do anotacji został osiągnięty dzięki systemowi opisanemu
 w rozdziale~\ref{chap:annotation-platform}: działającej, zdecentralizowanej
-aplikacji do gromadzenia danych, która obsługuje zarządzanie zbiorami danych,
-nagraniami wideo, klasami i typami gestów, asynchroniczną ekstrakcję punktów
-charakterystycznych z wykorzystaniem MediaPipe oraz przeglądarkowy edytor
-anotacji klipów. Całość można uruchomić lokalnie za pomocą Docker Compose.
+aplikacji do gromadzenia danych z kontami użytkowników i rolami, która
+obsługuje zarządzanie zbiorami danych, nagraniami wideo i słownikiem klas
+gestów, nagrywanie z kamery w przeglądarce oraz import całych zbiorów
+z archiwów ZIP. Nagrania są normalizowane z zachowaniem rzeczywistych czasów
+klatek, punkty charakterystyczne sylwetki i dłoni wyznaczane są asynchronicznie
+z wykorzystaniem MediaPipe, a zaanotowane w przeglądarkowym edytorze klipy można
+wyeksportować w formacie wczytywanym bezpośrednio przez potok trenowania modelu
+rozpoznawania glos. Całość można uruchomić lokalnie za pomocą Docker Compose.
 
 Cel dotyczący rozpoznawania izolowanych znaków w procesie wideo--glosy został
 osiągnięty dzięki systemowi opisanemu
@@ -54,12 +58,30 @@ jest ponadto ograniczone do podzbioru
 ASL Citizen obejmującego 32 glosy oraz do izolowanych, uprzednio wyodrębnionych
 znaków, a nie ciągłych wypowiedzi migowych.
 
-Do znanych ograniczeń platformy do anotacji
-(podrozdział~\ref{sec:annotation-system-architecture}) należą nieukończona obsługa
-przetwarzania eksportu zbiorów danych, metadane nagrań (FPS, czas trwania), które
-nie są jeszcze w pełni wyznaczane na podstawie przesłanych plików, brak
-uwierzytelniania i autoryzacji, ograniczona walidacja zakresów klipów i spójności
-zbiorów danych oraz ograniczony zakres testów automatycznych.
+Platforma do anotacji (rozdział~\ref{chap:annotation-platform}) realizuje pełną
+ścieżkę od nagrania lub importu wideo, przez ekstrakcję cech i anotację, po
+eksport zbioru, lecz ma kilka znanych ograniczeń:
+\begin{itemize}
+  \item zarządzanie kontami jest podstawowe -- API nie udostępnia zmiany hasła
+        ani usuwania konta, a domyślne konto administratora tworzone przez
+        migrację wymaga ręcznej zmiany hasła przed wdrożeniem poza środowiskiem
+        lokalnym;
+  \item przechowywana jest wyłącznie znormalizowana kopia nagrania (H.264
+        z kompresją stratną, krótszy bok do 720~pikseli), więc oryginalnego pliku
+        nie da się odtworzyć, np.\ do ekstrakcji cech w wyższej rozdzielczości;
+  \item ekstrakcja punktów charakterystycznych działa na procesorze, co przy
+        dużych importach wydłuża czas przetwarzania, a ta sama procedura
+        ekstrakcji utrzymywana jest w trzech miejscach (platforma do anotacji,
+        potok trenowania i serwis \texttt{model-service}), które muszą być
+        zmieniane razem;
+  \item walidacja anotacji jest ograniczona -- system nie wykrywa nachodzących
+        na siebie klipów ani klipów zduplikowanych;
+  \item podgląd punktów charakterystycznych dostępny jest tylko w edytorze
+        w przeglądarce, a przygotowane w modelu danych pole na wideo z nałożonymi
+        punktami nie jest wypełniane;
+  \item testy automatyczne obejmują backend (w tym testy na bazie PostgreSQL),
+        natomiast frontend sprawdzany jest jedynie analizą statyczną.
+\end{itemize}
 
 \todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:text-translation},
 \ref{chap:sentence-level-translation} i~\ref{chap:educational-platform} należy
@@ -89,12 +111,16 @@ przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
 rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
 podobne.
 
-W przypadku platformy do anotacji dalsze prace powinny obejmować ukończenie
-potoku przetwarzania eksportu zbiorów danych, usprawnienie śledzenia statusów
-zadań importu i eksportu, wyznaczanie metadanych nagrań bezpośrednio na podstawie
-przesłanych plików zamiast stosowania stałych wartości, dodanie uwierzytelniania
- i autoryzacji oraz rozszerzenie zakresu testów automatycznych obejmujących API,
-proces roboczy i edytor we frontendzie.
+W przypadku platformy do anotacji dalsze prace powinny obejmować uzupełnienie
+zarządzania kontami (zmiana i odzyskiwanie hasła, usuwanie kont), wydzielenie
+procedury ekstrakcji punktów charakterystycznych do wspólnej biblioteki
+używanej przez platformę, potok trenowania i serwis rozpoznawania, przyspieszenie
+przetwarzania przez wykorzystanie GPU i skalowanie liczby procesów roboczych,
+walidację nachodzących na siebie klipów oraz testy komponentów frontendu,
+w szczególności edytora wideo. Naturalnym rozszerzeniem jest też anotacja
+wspomagana modelem: wytrenowany model rozpoznawania glos mógłby proponować
+granice i klasy klipów, które anotator jedynie zatwierdza lub poprawia, co
+przyspieszyłoby budowę kolejnych zbiorów danych.
 
 \todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:text-translation},
 \ref{chap:sentence-level-translation} i~\ref{chap:educational-platform} należy
