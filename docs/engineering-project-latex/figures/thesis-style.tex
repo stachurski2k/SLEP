@@ -1,0 +1,82 @@
+%% Wspólny styl rysunków pracy (wczytywany w preambule SLEP.tex, po tikz i dirtree).
+%% Zasady użycia: docs/engineering-project-latex/AGENTS.md.
+
+%% --- Paleta --------------------------------------------------------------------
+%% diaghead: nagłówki, wyróżnienia; diagline: linie, ramki, podpisy; diagmuted: typy, opisy.
+\definecolor{diaghead}{HTML}{2F5F8F}
+\definecolor{diagline}{HTML}{5A6B7D}
+\definecolor{diagmuted}{HTML}{7A8794}
+%% Wypełnienia kafelków: interfejs i brama, aplikacja i procesy, dane i magazyny.
+\colorlet{fillfront}{diaghead!12}
+\colorlet{fillapp}{diaghead!22}
+\colorlet{filldata}{diagmuted!18}
+
+%% --- Diagramy architektury i przepływu -------------------------------------------
+%% \node[box=fillapp] (api) at (x,y) {\boxtitle{API}{opis}};
+%% \draw[call] (a) -- node[lbl, above] {SQL} (b);   strzałka wskazuje stronę inicjującą
+\tikzset{
+  box/.style={draw=diagline, line width=0.5pt, rounded corners=2pt, fill=#1,
+              minimum width=2.7cm, minimum height=1.25cm, align=center,
+              font=\sffamily\footnotesize, inner sep=3pt},
+  box/.default=white,
+  call/.style={-{Stealth[length=2mm]}, draw=diagline, line width=0.6pt},
+  lbl/.style={font=\sffamily\scriptsize, text=diagline, inner sep=1.5pt},
+  group/.style={draw=diagline, dashed, rounded corners=4pt},
+}
+%% Tytuł kafelka i jedna lub więcej linii opisu (oddzielonych \\).
+\newcommand{\boxtitle}[2]{\textbf{#1}\\[1pt]\textcolor{diagmuted}{\scriptsize\begin{tabular}{@{}c@{}}#2\end{tabular}}}
+
+%% --- Diagramy ERD ------------------------------------------------------------------
+%% \node[dbtable] (videos) at (x,y) {\dbtitle{videos}\nodepart{two}\dbrows{
+%%   \dbpk{id}{int} \\ \dbcol{name}{varchar} \\ \dbfk{dataset\_id}{int} }};
+%% \draw[dbrel] (a) -- node[dbone]{1} node[dbmany]{N} (b);   relacja 1:N od a do b
+%% Styl dblogic rysuje relację logiczną (bez klucza obcego) linią przerywaną.
+\newlength{\dbwidth}
+\setlength{\dbwidth}{4.9cm}   % szerokość tabel; zmieniaj przez \setlength przed tikzpicture
+\tikzset{
+  dbtable/.style={
+    rectangle split, rectangle split parts=2,
+    rectangle split part fill={diaghead,white},
+    draw=diagline, line width=0.5pt,
+    inner xsep=3pt, inner ysep=2pt,
+    font=\sffamily\scriptsize,
+    anchor=north west,
+  },
+  dbrel/.style={draw=diagline, line width=0.6pt},
+  dblogic/.style={dbrel, dashed},
+  dbone/.style={font=\sffamily\tiny, text=diagline, pos=0.12, above, inner sep=1.5pt},
+  dbmany/.style={font=\sffamily\tiny, text=diagline, pos=0.88, above, inner sep=1.5pt},
+}
+\newcommand{\dbtitle}[1]{\makebox[\dbwidth][l]{\textcolor{white}{\bfseries #1}}}
+\newcommand{\dbrows}[1]{%
+  \begin{tabular*}{\dbwidth}{@{}l@{\extracolsep{\fill}}r@{}}#1\end{tabular*}}
+%% Kolumna zwykła, klucz główny (pogrubiony) i klucz obcy (kursywa); drugi argument to typ.
+\newcommand{\dbcol}[2]{#1 & \textcolor{diagmuted}{#2}}
+\newcommand{\dbpk}[2]{\textbf{#1} & \textcolor{diagmuted}{#2 \textbf{PK}}}
+\newcommand{\dbfk}[2]{\textit{#1} & \textcolor{diagmuted}{#2 FK}}
+
+%% --- Drzewa katalogów ----------------------------------------------------------------
+%% W minipage wewnątrz figure: \dirtreesetup \dirtree{% .1 \texttt{src/}. .2 \texttt{app/}\DTcomment{opis}. }
+\newcommand{\dirtreesetup}{%
+  \footnotesize
+  \setlength{\DTbaselineskip}{12pt}%
+  \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}}
+
+%% --- Znaczniki na zrzutach ekranu ------------------------------------------------------
+%% \markedshot{\textwidth}{plik.jpg}{\shotmark{0.15}{0.86}{1} \shotmark{...}}
+%%   współrzędne to ułamki szerokości i wysokości obrazu od lewego dolnego rogu.
+%% \shotref{1} rysuje ten sam znacznik w tekście.
+\definecolor{shotmarkfill}{HTML}{F59E0B}
+\tikzset{
+  shotmark/.style={circle, fill=shotmarkfill, draw=white, line width=0.6pt, text=black,
+                   font=\sffamily\bfseries\scriptsize, inner sep=0pt, minimum size=4.2mm},
+}
+\newcommand{\markedshot}[3]{%
+  \begin{tikzpicture}
+    \node[anchor=south west, inner sep=0] (shot) {\includegraphics[width=#1]{#2}};
+    \begin{scope}[x={(shot.south east)}, y={(shot.north west)}]
+      #3
+    \end{scope}
+  \end{tikzpicture}}
+\newcommand{\shotmark}[3]{\node[shotmark] at (#1,#2) {#3};}
+\newcommand{\shotref}[1]{\tikz[baseline=(m.base)]\node[shotmark] (m) {#1};}

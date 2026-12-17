@@ -111,7 +111,7 @@ anotacji przedstawiono w tabeli~\ref{tab:annotation-tech-stack}.
     \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Stos technologiczny platformy do anotacji.}
     \label{tab:annotation-tech-stack}
-    \begin{tabular}{|p{3.4cm}|p{3.8cm}|p{6.6cm}|}
+    \begin{tabular}{p{3.4cm}p{3.8cm}p{6.6cm}}
       \hline
       \textbf{Warstwa / Obszar} & \textbf{Technologia} & \textbf{Zastosowanie w systemie} \tabularnewline
       \hline
@@ -185,9 +185,7 @@ rozdzielającej odpowiedzialności pomiędzy:
 \begin{figure}[htbp]
   \centering
   \begin{minipage}{0.8\textwidth}
-    \footnotesize
-    \setlength{\DTbaselineskip}{12pt}
-    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtreesetup
     \dirtree{%
       .1 \texttt{src/data-collection-backend/}.
       .2 \texttt{app/}.
@@ -524,9 +522,7 @@ klasy (rysunek~\ref{fig:dataset-archive}).
 \begin{figure}[htbp]
   \centering
   \begin{minipage}{0.6\textwidth}
-    \footnotesize
-    \setlength{\DTbaselineskip}{12pt}
-    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtreesetup
     \dirtree{%
       .1 \texttt{alfabet.zip}.
       .2 \texttt{dom/}\DTcomment{klasa gestu \texttt{dom}}.
@@ -769,9 +765,7 @@ w podrozdziale~\ref{sec:annotation-auth} funkcję \texttt{authFetch}.
 \begin{figure}[htbp]
   \centering
   \begin{minipage}{0.8\textwidth}
-    \footnotesize
-    \setlength{\DTbaselineskip}{12pt}
-    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtreesetup
     \dirtree{%
       .1 \texttt{src/data-collection-frontend/}.
       .2 \texttt{src/}.

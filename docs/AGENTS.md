@@ -1,6 +1,6 @@
 # Dokumentacja (`docs/`)
 
-Obowiązują też zasady z głównego `AGENTS.md`. `docs/site` to dokumentacja projektu serwowana przez usługę `docs` (http://localhost:8088, katalog zamontowany na żywo, bez przebudowy). `docs/engineering-project-latex` to praca inżynierska i nie jest częścią strony.
+Obowiązują też zasady z głównego `AGENTS.md`. `docs/site` to dokumentacja projektu serwowana przez usługę `docs` (http://localhost:8088, katalog zamontowany na żywo, bez przebudowy). `docs/engineering-project-latex` to praca inżynierska i nie jest częścią strony; jej zasady są w `docs/engineering-project-latex/AGENTS.md`.
 
 ## Która strona opisuje który kod
 Każda nowa funkcja, endpoint, zadanie w tle, zależność, konfiguracja, komenda, zmiana schematu bazy albo zmiana zachowania aktualizuje odpowiednią stronę w tym samym commicie:

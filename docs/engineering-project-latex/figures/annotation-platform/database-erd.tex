@@ -1,5 +1,5 @@
 %% Diagram ERD bazy platformy do anotacji (rysunek fig:annotation-database-erd).
-%% Styl i makra: figures/erd-style.tex. Typy gestów są pominięte (do usunięcia z aplikacji).
+%% Styl i makra: figures/thesis-style.tex. Typy gestów są pominięte (do usunięcia z aplikacji).
 %% Kolumny: A (x=0) importy i konta, B (x=5.7) zbiory i eksporty, C (x=11.4) nagrania.
 \begin{tikzpicture}[node distance=7mm]
 
@@ -133,7 +133,7 @@
   \coordinate (bus) at ([xshift=3mm]videos.east);
   \draw[dbrel] (videos.east) -- (bus) |- node[dbmany, pos=0.94]{N} (landmarkjobs.east);
   \draw[dbrel] (bus) |- node[dbmany, pos=0.96]{N} (clips.east);
-  \node[font=\sffamily\tiny, text=erdline, above right, inner sep=1.5pt] at (videos.east) {1};
+  \node[font=\sffamily\tiny, text=diagline, above right, inner sep=1.5pt] at (videos.east) {1};
 
   % --- relacje logiczne (bez klucza obcego) ---
   \draw[dblogic] (exportjobs.south) -- node[dbone, right]{1} node[dbone, pos=0.88, right]{1} (exportjobs.south |- exported.north);

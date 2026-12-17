@@ -1,14 +1,14 @@
 %% Metodyka anotacji: klatki nagrania, wiersze macierzy punktów i klipy (rysunek fig:annotation-methodology).
-%% Kolory: figures/erd-style.tex.
+%% Kolory: figures/thesis-style.tex.
 \begin{tikzpicture}[
-    frame/.style={draw=erdline, line width=0.5pt, rounded corners=1.5pt, fill=erdhead!12,
+    frame/.style={draw=diagline, line width=0.5pt, rounded corners=1.5pt, fill=diaghead!12,
                   minimum width=1.55cm, minimum height=0.9cm, font=\sffamily\footnotesize},
-    row/.style={draw=erdline, line width=0.5pt, fill=white, minimum width=1.55cm,
+    row/.style={draw=diagline, line width=0.5pt, fill=white, minimum width=1.55cm,
                 minimum height=0.55cm, font=\sffamily\scriptsize},
-    missing/.style={row, dashed, fill=erdtype!12, text=erdtype},
-    arrow/.style={-{Stealth[length=1.8mm]}, draw=erdline, line width=0.5pt},
-    rowlabel/.style={font=\sffamily\footnotesize\bfseries, text=erdline, align=right, anchor=east},
-    clip/.style={draw=erdline, line width=0.5pt, rounded corners=1.5pt, fill=white,
+    missing/.style={row, dashed, fill=diagmuted!12, text=diagmuted},
+    arrow/.style={-{Stealth[length=1.8mm]}, draw=diagline, line width=0.5pt},
+    rowlabel/.style={font=\sffamily\footnotesize\bfseries, text=diagline, align=right, anchor=east},
+    clip/.style={draw=diagline, line width=0.5pt, rounded corners=1.5pt, fill=white,
                  font=\sffamily\scriptsize, align=left, inner sep=3pt},
   ]
   % --- klatki nagrania i wiersze macierzy .npy ---
@@ -22,14 +22,14 @@
     \draw[arrow] (f\i) -- (l\i);
   }
   % oś czasu pod klatkami
-  \draw[-{Stealth[length=2.2mm]}, draw=erdtype, line width=1.2pt]
+  \draw[-{Stealth[length=2.2mm]}, draw=diagmuted, line width=1.2pt]
     ([yshift=-0.25cm]f1.south west) -- ([yshift=-0.25cm, xshift=3mm]f7.south east)
-    node[right, font=\sffamily\scriptsize, text=erdtype] {czas};
+    node[right, font=\sffamily\scriptsize, text=diagmuted] {czas};
 
   % interpolacja brakującej detekcji (dopiero przy przetwarzaniu wstępnym)
   \draw[arrow, dashed] (l4.north) -- ++(0,0.45) -| (l5.north);
   \draw[arrow, dashed] (l6.north) -- ++(0,0.45) -| (l5.north);
-  \node[font=\sffamily\scriptsize, text=erdline, above] at ([yshift=0.45cm]l5.north)
+  \node[font=\sffamily\scriptsize, text=diagline, above] at ([yshift=0.45cm]l5.north)
     {interpolacja przy przetwarzaniu wstępnym};
 
   % --- klipy zapisane w bazie danych ---
