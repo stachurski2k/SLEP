@@ -1,0 +1,14 @@
+{
+  "name": "slep-demo-video-dc",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/media-utils": "4.0.548",
+    "playwright": "1.65.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.548",
+    "yaml": "2.8.0"
+  }
+}

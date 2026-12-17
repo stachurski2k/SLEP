@@ -17,6 +17,17 @@
       <p class="lead">Aplikacja do zbierania danych: API, worker Celery, MinIO i frontend.</p>
     </header>
     <div class="panel">
+      <section id="film">
+        <h2>Film demonstracyjny<a class="anchor" href="#film" aria-label="Odnośnik do sekcji Film demonstracyjny">#</a></h2>
+        <p>Cały proces w ok. 4 minuty: logowanie, import zbioru z archiwum ZIP, nagrywanie gestu w przeglądarce, przetwarzanie w tle, opis klipów w edytorze, eksport i zarządzanie użytkownikami. Film nagrywa i montuje automatycznie narzędzie <code>tools/demo-video-dc</code>, a plik leży w wydaniu GitHub <code>demo-video</code>, więc odtwarza się tylko z dostępem do internetu.</p>
+        <!-- Bez opublikowanego filmu (./demo.sh publish) sekcja się chowa. -->
+        <div class="video">
+          <video controls preload="metadata"
+            poster="https://github.com/stachurski2k/SLEP/releases/download/demo-video/demo-dc.jpg"
+            src="https://github.com/stachurski2k/SLEP/releases/download/demo-video/demo-dc.mp4"
+            onerror="this.closest('section').hidden = true"></video>
+        </div>
+      </section>
       <section id="przeglad">
         <h2>Co robi i z czego się składa<a class="anchor" href="#przeglad" aria-label="Odnośnik do sekcji Co robi i z czego się składa">#</a></h2>
         <p>Data-collection zbiera nagrania języka migowego i opisuje je do treningu modelu. Użytkownik nagrywa gest w przeglądarce albo importuje plik wideo. Worker liczy dla każdej klatki punkty dłoni i sylwetki (MediaPipe) i zapisuje je jako plik <code>.npy</code>. W edytorze użytkownik zaznacza klipy, czyli zakresy klatek z klasą i typem gestu. Gotowy zbiór eksportuje się do zipa z plikami <code>.npy</code> pogrupowanymi według klas. Obsługę z punktu widzenia anotatora opisuje <a href="dc-user-guide.html">przewodnik użytkownika</a>, a tabele bazy strona <a href="database.html#tabele-dc">Baza danych</a>. Diagram połączeń jest w <a href="architecture/data-collection.html">architekturze data-collection</a>.</p>

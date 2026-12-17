@@ -1,0 +1,83 @@
+# Scenariusz filmu: kolejność scen, tytuły i zdania lektora (pl).
+# Akcje w przeglądarce są w record.mjs (funkcja o nazwie sceny); każde say() w niej odtwarza kolejne
+# zdanie sceny, więc liczba wywołań say() w scenie powinna się zgadzać z liczbą zdań poniżej
+# (zdania bez say() lektor czyta na końcu sceny).
+# Po zmianie tekstu: ./demo.sh narrate, potem record i render (README.md).
+voice: pl-PL-ZofiaNeural
+rate: "+0%"
+
+scenes:
+  - id: intro
+    kind: title
+    title: Platforma do zbierania danych
+    subtitle: Nagrywanie, anotacja i eksport gestów polskiego języka migowego
+    narration:
+      - Oto platforma do zbierania i opisywania nagrań polskiego języka migowego.
+      - "Pokażemy cały proces: od nagrania gestu, przez jego opis w edytorze, po eksport danych do trenowania modeli."
+
+  - id: login
+    title: Logowanie i rejestracja
+    narration:
+      - Praca z platformą zaczyna się od zalogowania.
+      - Nowa osoba zakłada konto w formularzu rejestracji i od razu może nagrywać i opisywać gesty.
+      - Administrator ma dodatkowo dostęp do zarządzania użytkownikami.
+
+  - id: datasets
+    title: Zbiory danych i import ZIP
+    narration:
+      - Nagrania są pogrupowane w zbiory danych.
+      - Gotowe nagrania można dodać całym archiwum ZIP, w którym każdy folder to jedna klasa gestu.
+      - Import działa w tle, a tabela zadań pokazuje jego postęp.
+
+  - id: videos
+    title: Nagrania w zbiorze
+    narration:
+      - Po imporcie nagrania trafiają do zbioru, a statystyki pokazują liczbę nagrań, klipów i klas.
+      - Każde nagranie zostało przekonwertowane do jednolitego formatu, a z każdej klatki wyodrębniono punkty charakterystyczne dłoni i sylwetki.
+
+  - id: classes
+    title: Klasy gestów
+    narration:
+      - Klasy gestów z archiwum powstały automatycznie.
+      - "Administrator dodaje kolejne, tu dwa znaki: dzień i dobry."
+
+  - id: record
+    title: Nagrywanie w przeglądarce
+    narration:
+      - Nowy gest nagrywamy bezpośrednio w przeglądarce, kamerą komputera.
+      - Wybieramy klasę gestu i czas nagrania, a po odliczaniu nagranie startuje samo.
+      - Na podglądzie przycinamy nagranie do samego gestu i zapisujemy je w zbiorze.
+
+  - id: processing
+    title: Przetwarzanie w tle
+    narration:
+      - Zapisane nagranie trafia do kolejki zadań.
+      - Proces roboczy w tle konwertuje wideo i wylicza punkty charakterystyczne biblioteką MediaPipe.
+
+  - id: editor
+    title: Edytor anotacji
+    narration:
+      - W edytorze widać nagranie z nałożonymi punktami charakterystycznymi dłoni i sylwetki.
+      - Klip ze znakiem dzień powstał już przy nagrywaniu.
+      - Dla drugiego znaku zaznaczamy na osi czasu początek i koniec gestu.
+      - Wybieramy klasę dobry i zapisujemy klip.
+
+  - id: export
+    title: Eksport zbioru
+    narration:
+      - Opisany zbiór eksportujemy do archiwum.
+      - Format surowy zawiera punkty z każdej klatki, a format treningowy cechy gotowe do trenowania modelu rozpoznawania gestów.
+      - Gotowe archiwum pobieramy ze strony eksportów.
+
+  - id: users
+    title: Użytkownicy
+    narration:
+      - Na stronie użytkowników administrator nadaje i odbiera uprawnienia administratora.
+
+  - id: outro
+    kind: title
+    title: Dziękujemy za uwagę
+    subtitle: Projekt inżynierski SLEP
+    narration:
+      - "Tak wygląda pełna ścieżka danych: od nagrania, przez anotację, po eksport."
+      - Dziękujemy za uwagę.

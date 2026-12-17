@@ -1,0 +1,4 @@
+# Nagrania osób, muzyka i wyniki zostają poza publicznym repozytorium
+assets/
+out/
+node_modules/
