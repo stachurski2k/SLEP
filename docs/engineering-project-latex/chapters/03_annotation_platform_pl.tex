@@ -519,16 +519,26 @@ transakcji i tylko wtedy, gdy nie korzysta z nich żaden inny rekord.
 Istniejące zbiory nagrań, np.\ pobrane z publicznych repozytoriów lub
 przygotowane poza platformą, można zaimportować jednym plikiem ZIP (do 1~GB).
 Archiwum zawiera po jednym katalogu na klasę gestu (glosę), a w nim nagrania tej
-klasy:
+klasy (rysunek~\ref{fig:dataset-archive}).
 
-\begin{verbatim}
-alfabet.zip
-|-- dom/
-|   |-- nagranie1.mp4
-|   `-- nagranie2.webm
-`-- kot/
-    `-- a.mov
-\end{verbatim}
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}{0.6\textwidth}
+    \footnotesize
+    \setlength{\DTbaselineskip}{12pt}
+    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtree{%
+      .1 \texttt{alfabet.zip}.
+      .2 \texttt{dom/}\DTcomment{klasa gestu \texttt{dom}}.
+      .3 \texttt{nagranie1.mp4}.
+      .3 \texttt{nagranie2.webm}.
+      .2 \texttt{kot/}\DTcomment{klasa gestu \texttt{kot}}.
+      .3 \texttt{a.mov}.
+    }
+  \end{minipage}
+  \caption{Przykładowa struktura archiwum ZIP importowanego zbioru danych.}
+  \label{fig:dataset-archive}
+\end{figure}
 
 Archiwum przesyłane jest przez podpisany adres URL bezpośrednio do S3, a API
 tworzy zlecenie \texttt{import\_dataset\_jobs} z nazwą przyszłego zbioru, która
@@ -797,12 +807,12 @@ tokeny zapisywane są w pamięci przeglądarki i wyświetlana jest aplikacja.
 
 \begin{figure}[htbp]
   \centering
-  \begin{subfigure}[t]{0.49\textwidth}
+  \begin{subfigure}[t]{0.39\textwidth}
     \centering
     \includegraphics[width=\linewidth]{figures/annotation-platform/dc-login.jpg}
     \caption{Logowanie.}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.49\textwidth}
+  \end{subfigure}\hspace{1cm}
+  \begin{subfigure}[t]{0.39\textwidth}
     \centering
     \includegraphics[width=\linewidth]{figures/annotation-platform/dc-register.jpg}
     \caption{Tworzenie konta.}
@@ -824,11 +834,11 @@ nagrań, odświeżane co kilka sekund (rysunek~\ref{fig:ui-dataset-import}b).
 \begin{figure}[htbp]
   \centering
   \markedshot{\textwidth}{figures/annotation-platform/dc-datasets.jpg}{%
-    \shotmark{0.152}{0.86}{1}
-    \shotmark{0.03}{0.885}{2}
-    \shotmark{0.80}{0.958}{3}
-    \shotmark{0.79}{0.565}{4}
-    \shotmark{0.168}{0.454}{5}}
+    \shotmark{0.152}{0.825}{1}
+    \shotmark{0.03}{0.856}{2}
+    \shotmark{0.80}{0.947}{3}
+    \shotmark{0.79}{0.456}{4}
+    \shotmark{0.168}{0.318}{5}}
   \caption{Menedżer zbiorów danych z importem zbioru w toku.}
   \label{fig:ui-datasets}
 \end{figure}
