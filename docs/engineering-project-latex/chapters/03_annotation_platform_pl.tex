@@ -476,11 +476,10 @@ rysunku~\ref{fig:annotation-methodology}. Każdej klatce nagrania odpowiada jede
 wiersz macierzy punktów charakterystycznych zapisanej w pliku \texttt{.npy}.
 Podczas anotacji w edytorze użytkownik nie modyfikuje samego nagrania ani pliku
 \texttt{.npy}, lecz zapisuje w bazie danych etykiety klipów określające klasę
-gestu oraz indeksy klatki początkowej i końcowej (np.\ przedziały klatek
-\texttt{Frame2}--\texttt{Frame4} dla gestu \texttt{HELLO} oraz
-\texttt{Frame6}--\texttt{Frame7} dla gestu \texttt{BYE}). Przedziały te służą
+gestu oraz indeksy klatki początkowej i końcowej (np.\ klatki 2--4 dla gestu
+\texttt{HELLO} oraz klatki 6--7 dla gestu \texttt{BYE}). Przedziały te służą
 następnie do wycinania odpowiednich fragmentów macierzy podczas eksportu zbioru
-danych. Klatki bez detekcji (jak \texttt{Frame5}) pozostają w pliku jako
+danych. Klatki bez detekcji (jak klatka~5) pozostają w pliku jako
 wiersze wartości \texttt{NaN}, a ich uzupełnianie przez interpolację wykonywane
 jest dopiero na etapie przetwarzania wstępnego przed trenowaniem modelu
 (podrozdział~\ref{sec:gloss-recognition-preprocessing}).
@@ -488,7 +487,7 @@ jest dopiero na etapie przetwarzania wstępnego przed trenowaniem modelu
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \includegraphics[width=0.85\textwidth]{figures/annotation-platform/annotation-methodology.png}
+    \resizebox{0.95\textwidth}{!}{\input{figures/annotation-platform/annotation-methodology.tex}}
     \captionof{figure}{Metodyka anotacji nagrań wideo za pomocą glos.}
     \label{fig:annotation-methodology}
   \end{minipage}
@@ -746,100 +745,253 @@ i logicznych w tabeli~\ref{tab:annotation-database-relations}.
 \subsection{Przegląd interfejsu użytkownika}
 \label{sec:annotation-ui}
 
+\subsubsection{Struktura aplikacji klienckiej i nawigacja}
 Frontend (\texttt{src/\allowbreak data-collection-frontend}) zaimplementowano
-w React~19, TypeScript, Vite, React Router~7, Tailwind CSS~4 i Sonner.
-Interfejs wykorzystuje spójny ciemny motyw, a typy i funkcje wywołujące API
-zgromadzono we wspólnym module \texttt{src/actions.ts}.
+w React~19, TypeScript, Vite, React Router~7, Tailwind CSS~4 i Sonner
+(rysunek~\ref{fig:frontend-structure}). Komponent \texttt{AuthProvider}
+pełni rolę bramy: dopóki nie istnieje sesja, zamiast aplikacji wyświetlana jest
+strona logowania, a po zalogowaniu pobiera z API dane bieżącego użytkownika,
+w tym rolę. Ścieżki i pozycje panelu bocznego zdefiniowano w jednym module
+\texttt{routes.ts}, a typy i funkcje wywołujące API -- we wspólnym module
+\texttt{actions.ts}, w którym każde żądanie przechodzi przez opisaną
+w podrozdziale~\ref{sec:annotation-auth} funkcję \texttt{authFetch}.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/annotation-platform/frontend-structure.png}
+  \begin{minipage}{0.8\textwidth}
+    \footnotesize
+    \setlength{\DTbaselineskip}{12pt}
+    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtree{%
+      .1 \texttt{src/data-collection-frontend/}.
+      .2 \texttt{src/}.
+      .3 \texttt{pages/}\DTcomment{widoki przypisane do ścieżek}.
+      .3 \texttt{components/}\DTcomment{edytor wideo, tabele, okna dialogowe}.
+      .3 \texttt{ui/}\DTcomment{górny pasek, panel boczny, wspólne klasy}.
+      .3 \texttt{App.tsx}, \texttt{AppRoutes.tsx}, \texttt{routes.ts}\DTcomment{układ i routing}.
+      .3 \texttt{AuthProvider.tsx}, \texttt{auth.ts}\DTcomment{sesja i tokeny}.
+      .3 \texttt{actions.ts}\DTcomment{typy i wywołania API}.
+      .3 \texttt{landmarks.ts}\DTcomment{odczyt plików \texttt{.npy} w przeglądarce}.
+      .2 \texttt{nginx.conf}\DTcomment{HTTPS, przekazywanie \texttt{/api/} i \texttt{/slep-bucket/}}.
+      .2 \texttt{Dockerfile}\DTcomment{budowanie aplikacji i obraz Nginx}.
+    }
+  \end{minipage}
   \caption{Struktura projektu frontendu platformy do anotacji.}
   \label{fig:frontend-structure}
 \end{figure}
 
-Aplikacja udostępnia następujące widoki robocze:
-\begin{itemize}
-  \item \textbf{Edytor wideo} (rysunki~\ref{fig:video-editor-page}
-        i~\ref{fig:video-editor-sample}) -- wybór zbioru i nagrania, odtwarzanie
-        z podpisanego adresu URL S3, nawigacja klatka po klatce, przybliżana oś
-        czasu, zaznaczanie klatek początkowej i końcowej oraz zapisywanie
-        klipów. Ostatnio wybrane klasa i typ gestu są zapamiętywane w pamięci
-        lokalnej przeglądarki;
-  \item \textbf{Menedżer zbiorów danych} (rysunek~\ref{fig:dataset-manager-page})
-        -- przeglądanie, tworzenie i usuwanie zbiorów danych oraz przechodzenie
-        do ich nagrań;
-  \item \textbf{Widok nagrań zbioru oraz nagrywanie z kamery}
-        (rysunek~\ref{fig:dataset-videos-page}) -- lista nagrań należących do
-        zbioru, podgląd, import plików wideo, otwieranie nagrań w edytorze
-        oraz rejestracja nowych nagrań bezpośrednio z kamery
-        (\texttt{/datasets/:datasetId/record});
-  \item \textbf{Zarządzanie klasami i typami gestów}
-        (rysunki~\ref{fig:gesture-classes-page} i~\ref{fig:gesture-types-page})
-        -- utrzymywanie słowników etykiet wykorzystywanych podczas anotacji.
-\end{itemize}
+Układ aplikacji składa się z górnego paska, panelu bocznego i obszaru treści
+(rysunek~\ref{fig:ui-datasets}). Panel boczny \shotref{1} zawiera odnośniki do
+wszystkich widoków; pozycja zarządzania kontami widoczna jest wyłącznie dla
+administratora. Kafelek w lewym górnym rogu \shotref{2} otwiera przełącznik
+aplikacji projektu, wspólny dla platformy do
+anotacji, platformy edukacyjnej i dokumentacji, a w prawym górnym rogu
+\shotref{3} wyświetlany jest zalogowany użytkownik z jego rolą oraz przycisk
+wylogowania. Błędy operacji sygnalizowane są krótkimi powiadomieniami biblioteki
+Sonner.
+
+\subsubsection{Logowanie i rejestracja}
+Strona logowania (rysunek~\ref{fig:ui-login}) udostępnia dwie zakładki:
+logowanie oraz tworzenie konta z potwierdzeniem hasła. Po udanej operacji
+tokeny zapisywane są w pamięci przeglądarki i wyświetlana jest aplikacja.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.80\textwidth]{figures/annotation-platform/video-editor-page.png}
-  \caption{Widok edytora wideo.}
-  \label{fig:video-editor-page}
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-login.jpg}
+    \caption{Logowanie.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-register.jpg}
+    \caption{Tworzenie konta.}
+  \end{subfigure}
+  \caption{Strona logowania i rejestracji platformy do anotacji.}
+  \label{fig:ui-login}
+\end{figure}
+
+\subsubsection{Zbiory danych i import z archiwum ZIP}
+Menedżer zbiorów danych (rysunek~\ref{fig:ui-datasets}) prezentuje listę
+zbiorów z ich rozmiarem i autorem. Zbiór można utworzyć ręcznie albo
+zaimportować z archiwum ZIP przyciskiem \textit{Import Dataset} \shotref{4}.
+Okno importu (rysunek~\ref{fig:ui-dataset-import}a) przyjmuje archiwum metodą
+przeciągnij i upuść, proponuje nazwę zbioru na podstawie nazwy pliku i pokazuje
+postęp wysyłania pliku do S3. Pod listą zbiorów \shotref{5} widoczne są
+niezakończone importy: status rozpakowania archiwum oraz liczba przetworzonych
+nagrań, odświeżane co kilka sekund (rysunek~\ref{fig:ui-dataset-import}b).
+
+\begin{figure}[htbp]
+  \centering
+  \markedshot{\textwidth}{figures/annotation-platform/dc-datasets.jpg}{%
+    \shotmark{0.152}{0.86}{1}
+    \shotmark{0.03}{0.885}{2}
+    \shotmark{0.80}{0.958}{3}
+    \shotmark{0.79}{0.565}{4}
+    \shotmark{0.168}{0.454}{5}}
+  \caption{Menedżer zbiorów danych z importem zbioru w toku.}
+  \label{fig:ui-datasets}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/video-editor-sample.png}
-  \caption{Edytor wideo z wczytanym przykładowym nagraniem.}
-  \label{fig:video-editor-sample}
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.34\linewidth]{figures/annotation-platform/dc-import-dataset-dialog.jpg}
+    \caption{Okno importu zbioru podczas wysyłania archiwum.}
+  \end{subfigure}
+
+  \vspace{4mm}
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-datasets-import-jobs.jpg}
+    \caption{Tabela niezakończonych importów z postępem przetwarzania nagrań.}
+  \end{subfigure}
+  \caption{Import zbioru danych z archiwum ZIP.}
+  \label{fig:ui-dataset-import}
+\end{figure}
+
+\subsubsection{Nagrania zbioru i nagrywanie z kamery}
+Widok zbioru (rysunek~\ref{fig:ui-dataset-videos}) łączy w jednym miejscu
+statystyki i operacje na nagraniach. Nad tabelą wyświetlane są zbiorcze
+wskaźniki \shotref{1} -- rozmiar, liczba nagrań, klipów i klas oraz liczba
+nagrań bez klipów -- a także rozkład liczby klipów w klasach \shotref{2},
+pozwalający szybko ocenić zbalansowanie zbioru. Tabelę nagrań można filtrować
+\shotref{3} według nazwy, klasy gestu, autora oraz wyłącznie nagrań bez
+anotacji, a zaznaczone nagrania usunąć lub zlecić dla nich ponowne
+wyznaczenie punktów charakterystycznych. Wybrane nagranie można obejrzeć
+w panelu szczegółów \shotref{4} i otworzyć w edytorze. Z tego widoku
+importowane są też pojedyncze pliki wideo oraz zlecany jest eksport zbioru we
+wskazanym formacie (rysunek~\ref{fig:ui-dataset-videos}b).
+
+Nagrania pozbawione zbioru -- np.\ pozostawione po usunięciu zbioru bez jego
+nagrań -- trafiają do osobnego widoku \textit{Unassigned Videos}, z którego
+można je przypisać do wybranego zbioru.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{\textwidth}
+    \centering
+    \markedshot{\textwidth}{figures/annotation-platform/dc-dataset-videos.jpg}{%
+      \shotmark{0.17}{0.80}{1}
+      \shotmark{0.512}{0.80}{2}
+      \shotmark{0.172}{0.60}{3}
+      \shotmark{0.745}{0.60}{4}}
+    \caption{Statystyki zbioru, filtrowana tabela nagrań i panel szczegółów.}
+  \end{subfigure}
+
+  \vspace{3mm}
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.4\textwidth]{figures/annotation-platform/dc-dataset-export.jpg}
+    \caption{Wybór formatu eksportu.}
+  \end{subfigure}
+  \caption{Widok nagrań zbioru danych.}
+  \label{fig:ui-dataset-videos}
+\end{figure}
+
+Widok nagrywania (rysunek~\ref{fig:ui-record}) korzysta z kamery przez
+interfejs MediaDevices i MediaRecorder. Użytkownik wybiera klasę gestu,
+czas odliczania i maksymalną długość nagrania, a po jego zakończeniu przechodzi
+do przeglądu: może odtworzyć nagranie w pętli, przesuwać się klatka po klatce
+i wyznaczyć granice klipu za pomocą uchwytów na osi czasu lub skrótów
+klawiszowych. Zaakceptowane nagranie wysyłane jest do API razem z klasą
+i granicami klipu, a odrzucone -- usuwane bez zapisu.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-record.jpg}
+    \caption{Nagrywanie z kamery.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-record-review.jpg}
+    \caption{Przegląd nagrania i wyznaczanie granic klipu.}
+  \end{subfigure}
+  \caption{Nagrywanie gestu z kamery w przeglądarce.}
+  \label{fig:ui-record}
+\end{figure}
+
+\subsubsection{Edytor wideo}
+Edytor wideo (rysunek~\ref{fig:ui-editor}) jest głównym narzędziem anotacji.
+Odtwarzacz \shotref{1} pobiera nagranie z podpisanego adresu S3 i nakłada na
+obraz wyznaczone punkty charakterystyczne sylwetki i dłoni, wczytane z pliku
+\texttt{.npy} bezpośrednio w przeglądarce; warstwy pozy i dłoni można
+włączać niezależnie \shotref{4}. Nakładka synchronizowana jest z wyświetlaną
+klatką za pomocą \texttt{requestVideoFrameCallback} i zapisanych czasów
+klatek, dzięki czemu punkty odpowiadają dokładnie widocznemu obrazowi
+(rysunek~\ref{fig:ui-editor-details}a). Obok odtwarzacza znajduje się tabela
+klipów nagrania \shotref{2} z zakresami klatek, czasami i klasą gestu.
+
+Pod odtwarzaczem umieszczono przyciski odtwarzania, kroku o jedną klatkę
+w przód i w tył oraz wyznaczania początku i końca klipu \shotref{3}, dostępne
+także ze skrótów klawiszowych. Bieżący czas i numer klatki \shotref{5}
+wyliczane są z rzeczywistych czasów klatek, a krok o klatkę ustawia odtwarzacz
+w środku czasu wyświetlania następnej klatki, co eliminuje błędy zaokrągleń
+przy nagraniach o zmiennym klatkażu. Przybliżana oś czasu \shotref{6}
+(rysunek~\ref{fig:ui-editor-details}b) pokazuje znaczniki początku i końca
+zaznaczanego klipu, które można ustawiać z dokładnością do pojedynczej klatki.
+
+\begin{figure}[htbp]
+  \centering
+  \markedshot{\textwidth}{figures/annotation-platform/dc-editor.jpg}{%
+    \shotmark{0.19}{0.955}{1}
+    \shotmark{0.637}{0.948}{2}
+    \shotmark{0.20}{0.30}{3}
+    \shotmark{0.474}{0.30}{4}
+    \shotmark{0.712}{0.30}{5}
+    \shotmark{0.31}{0.17}{6}}
+  \caption{Edytor wideo z nagraniem, nakładką punktów charakterystycznych i listą klipów.}
+  \label{fig:ui-editor}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.7\textwidth]{figures/annotation-platform/dataset-manager-page.png}
-  \caption{Widok menedżera zbiorów danych.}
-  \label{fig:dataset-manager-page}
+  \begin{subfigure}[b]{0.45\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-editor-overlay.jpg}
+    \caption{Nakładka punktów sylwetki i obu dłoni.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.52\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-editor-timeline.jpg}
+    \caption{Oś czasu w największym przybliżeniu z zaznaczonym zakresem klatek.}
+  \end{subfigure}
+  \caption{Szczegóły edytora wideo.}
+  \label{fig:ui-editor-details}
+\end{figure}
+
+\subsubsection{Słownik klas gestów, eksporty i użytkownicy}
+Słownik klas gestów (rysunek~\ref{fig:ui-classes-exports}a) przechowuje
+etykiety (glosy) przypisywane klipom; jego edycja zastrzeżona jest dla
+administratora, a brakujące klasy tworzy też automatycznie import zbioru
+z archiwum ZIP. Widok eksportów (rysunek~\ref{fig:ui-classes-exports}b)
+zawiera historię zleceń eksportu z formatem, rozmiarem archiwum i autorem oraz
+przyciski pobrania gotowych archiwów przez podpisany adres S3. Administrator
+zarządza kontami w osobnym widoku (rysunek~\ref{fig:ui-users}), w którym może
+nadawać i odbierać rolę administratora.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-gesture-classes.jpg}
+    \caption{Słownik klas gestów.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/annotation-platform/dc-exports.jpg}
+    \caption{Historia eksportów.}
+  \end{subfigure}
+  \caption{Słownik klas gestów i lista eksportów zbiorów danych.}
+  \label{fig:ui-classes-exports}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/dataset-videos-page.png}
-  \caption{Widok nagrań w menedżerze zbiorów danych.}
-  \label{fig:dataset-videos-page}
+  \includegraphics[width=0.7\textwidth]{figures/annotation-platform/dc-users.jpg}
+  \caption{Zarządzanie kontami użytkowników (adresy e-mail zostały rozmyte).}
+  \label{fig:ui-users}
 \end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.7\textwidth]{figures/annotation-platform/gesture-classes-page.png}
-  \caption{Widok zarządzania klasami gestów.}
-  \label{fig:gesture-classes-page}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.7\textwidth]{figures/annotation-platform/gesture-types-page.png}
-  \caption{Widok zarządzania typami gestów.}
-  \label{fig:gesture-types-page}
-\end{figure}
-
-\clearpage
-\subsection{Ograniczenia i kierunki rozwoju}
-\label{sec:annotation-limitations}
-
-Platforma realizuje pełną ścieżkę od utworzenia zbioru danych, przez import lub
-nagranie wideo i asynchroniczną ekstrakcję punktów charakterystycznych, po
-anotację klipów na osi czasu i eksport archiwum ZIP z wyciętymi macierzami
-\texttt{.npy}. Do znanych ograniczeń obecnej wersji należą:
-\begin{itemize}
-  \item brak uwierzytelniania i autoryzacji użytkowników (platforma przeznaczona
-        jest obecnie do pracy w zaufanym środowisku zespołowym/lokalnym);
-  \item brak generowania wideo z nałożonym podglądem punktów charakterystycznych
-        (pole \texttt{landmark\_on\_video\_preview\_path} jest przygotowane
-        w modelu i API, ale nie jest wypełniane przez worker);
-  \item ograniczony zakres walidacji domenowej przy ręcznym dodawaniu klipów
-        (np.\ wykrywanie nachodzących na siebie zakresów czy duplikatów etykiet);
-  \item częściowe pokrycie testami automatycznymi -- obecne testy
-        \texttt{pytest} obejmują logikę kolejki zadań, przeliczanie zakresów
-        klatek oraz endpoint bezpośredniego uploadu, natomiast w dalszym
-        rozwoju warto dodać pełne testy integracyjne ścieżki import--anotacja--eksport
-        oraz testy komponentów edytora po stronie frontendu.
-\end{itemize}
