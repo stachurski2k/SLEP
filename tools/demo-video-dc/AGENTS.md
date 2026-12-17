@@ -32,5 +32,6 @@ Narzędzie nagrywa i montuje film demo DC bez udziału człowieka. Jak działa i
 - Lokatory w `record.mjs` piszesz po angielskich napisach UI (`getByRole` z nazwą, `getByLabel`). Przed nowym lokatorem sprawdź tekst w `src/data-collection-frontend/src`.
 - `CAMERA_HOLD` w `record.mjs` i `CAMERA_HOLD_START` w `prepare.py` mają tę samą wartość.
 - Nagrania osób, muzyka i film zostają w `assets/` i `out/` (`.gitignore`); repozytorium jest publiczne. Nie dodawaj ich do gita i nie wysyłaj nigdzie poza rozmowę z użytkownikiem.
+- Jedyna droga filmu na zewnątrz to `./demo.sh publish` (wydanie GitHub `demo-video`, opis w `README.md`). Uruchamia go tylko użytkownik albo agent na jego wyraźne polecenie w tej rozmowie; pytanie o zgodę osób z nagrań przechodzi użytkownik, nie agent.
 - Po zmianie obejrzyj wynik, zanim napiszesz, że działa. Siatka klatek: `./studio.sh ffmpeg -v error -y -i out/demo-dc.mp4 -vf fps=1/8,scale=640:-1,tile=4x8 -frames:v 1 out/podglad.jpg`, potem `Read` na obrazie. Sprawdź, czy napis zgadza się z tym, co widać na ekranie, czy przybliżenie trafia w element i czy nie widać pasków przeglądarki ani dymków.
 - Nowe wersje pakietów (`package.json`, `studio/Dockerfile`) przypinaj dokładnie, do wydań starszych niż dwa tygodnie.

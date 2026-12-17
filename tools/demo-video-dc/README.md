@@ -12,9 +12,10 @@ Na hoście wystarczy Docker; wszystkie narzędzia są w obrazie `studio`.
 ./demo.sh record          # świeże środowisko demo, dane wejściowe i nagranie ekranu
 ./demo.sh render          # sam montaż
 ./demo.sh down            # wyłącza środowisko demo
+./demo.sh publish         # publikuje film w wydaniu GitHub (tylko za zgodą osób z nagrań)
 ```
 
-Na tej maszynie Docker wymaga `sg docker -c "./demo.sh ..."`. Czasy: lektor ok. 1 min, nagranie ok. 9 min, montaż ok. 5 min. Wynik to `out/demo-dc.mp4` (ok. 16 MB; kompresję ustawiają `--crf` i `--x264-preset` w kroku `render` w `demo.sh`).
+Na tej maszynie Docker wymaga `sg docker -c "./demo.sh ..."`. Czasy: lektor ok. 1 min, nagranie ok. 9 min, montaż ok. 5 min. Wynik to `out/demo-dc.mp4` (ok. 12 MB; kompresję ustawiają `--crf` i `--x264-preset` w kroku `render` w `demo.sh`).
 
 Podgląd środowiska demo w czasie nagrania: https://localhost:4444 (admin@admin.pl / admin).
 
@@ -103,6 +104,16 @@ Lokatory opierają się na angielskich napisach interfejsu, więc zmiana tekstu 
 Wejście, którego nie ma w repozytorium:
 - `assets/videos/<id>.mp4`: nagrania z DC, pobrane z MinIO po ścieżce `filepath` z tabeli `videos`. Na kamerę idzie nagranie 187, do archiwum 189, 191, 175, 160 i 138.
 - `assets/music.mp3`: obecnie Pixabay, „Presentation Technology” (Paul Yudin), licencja Pixabay bez obowiązku podawania autora.
+
+## Publikacja w dokumentacji
+Film pokazuje twarze osób z nagrań, więc publikuje się go osobnym krokiem, dopiero gdy zgodziły się na publiczną publikację. `./demo.sh publish`:
+- pyta o tę zgodę i bez odpowiedzi „t” niczego nie robi;
+- przepakowuje `out/demo-dc.mp4` z `faststart` (odtwarzanie rusza przed pobraniem całości) i wycina podgląd z planszy tytułowej;
+- wysyła oba pliki (`demo-dc.mp4`, `demo-dc.jpg`) do wydania GitHub `demo-video` przez `gh`. Wydanie tworzy się przy pierwszej publikacji, a każda kolejna nadpisuje jego pliki.
+
+Film nie trafia do gita, więc na GitHubie leży tylko aktualna wersja, a historia repozytorium nie rośnie. Sekcja „Film demonstracyjny” na górze `docs/site/data-collection.html` odtwarza go z adresu wydania. Dopóki wydania nie ma, sekcja się chowa. Żeby wycofać film, usuń wydanie: `gh release delete demo-video --cleanup-tag`.
+
+Rozmiar filmu ustawia `--crf` w kroku `render` w `demo.sh` (30 to ok. 12 MB przy 1080p; mniejsza liczba to lepsza jakość i większy plik).
 
 ## Gdy coś się nie uda
 - **Scena się wysypała:** `out/raw/error.png` pokazuje ekran w chwili błędu, a log podaje lokator, który nie zadziałał.
