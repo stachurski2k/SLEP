@@ -214,96 +214,153 @@ w tabeli~\ref{tab:annotation-api-endpoints}.
 \subsection{Asynchroniczne przetwarzanie wideo i format danych}
 \label{sec:annotation-data-format}
 
-Przepływ danych w platformie opiera się na dwóch zadaniach Celery: imporcie
-z ekstrakcją cech (\texttt{process\_video}) oraz eksporcie zaanotowanego zbioru
-(\texttt{export\_dataset\_task}).
+Wszystkie operacje kosztowne obliczeniowo lub zależne od rozmiaru danych
+wykonywane są poza cyklem żądanie--odpowiedź HTTP, przez cztery zadania Celery:
+import nagrania z ekstrakcją cech (\texttt{process\_video}), ponowne
+wyznaczenie punktów charakterystycznych (\texttt{recompute\_landmarks}), import
+całego zbioru z archiwum ZIP (\texttt{import\_dataset\_archive}) oraz eksport
+zaanotowanego zbioru (\texttt{export\_dataset\_task}). Każde zadanie ma
+w bazie danych odpowiadające mu zlecenie (odpowiednio \texttt{import\_video\_jobs},
+\texttt{landmark\_jobs}, \texttt{import\_dataset\_jobs} i
+\texttt{export\_dataset\_jobs}), którego status przechodzi kolejno przez stany
+\texttt{in\_queue}, \texttt{processing} oraz \texttt{done} albo \texttt{error}
+wraz z komunikatem błędu. Dzięki temu interfejs użytkownika może prezentować
+postęp pracy bez dostępu do samej kolejki zadań.
 
-\subsubsection{Import nagrań i niezawodne kolejkowanie zadań}
+\subsubsection{Kolejkowanie zadań i obsługa błędów}
+Zlecenia tworzone są przez API przy użyciu funkcji pomocniczej
+\texttt{commit\_\allowbreak and\_\allowbreak enqueue} (\texttt{app/\allowbreak services/\allowbreak task\_queue.py}): rekord
+zlecenia zostaje najpierw zatwierdzony w PostgreSQL ze statusem
+\texttt{in\_queue}, a dopiero potem zadanie jest publikowane w Redis. Kolejność
+ta gwarantuje, że proces roboczy nie otrzyma zadania, którego rekordu nie widzi
+jeszcze w bazie. Jeśli broker kolejki jest niedostępny, zlecenie otrzymuje status
+\texttt{error}, a API zwraca kod HTTP \texttt{503 Service Unavailable}.
+
+Procesy robocze Celery działają z ustawieniami \texttt{acks\_late=True}
+i \texttt{prefetch\_\allowbreak multiplier=1}: zadanie jest potwierdzane w brokerze dopiero po
+zakończeniu, więc zadanie przerwane awarią procesu wraca do kolejki, a żaden
+proces nie rezerwuje zadań na zapas. Błędy dzielone są na dwie kategorie:
+\begin{itemize}
+  \item \textbf{błędy chwilowe} (np.\ przejściowa niedostępność magazynu S3)
+        powodują ponowienie zadania -- najwyżej trzykrotnie, co 5~sekund --
+        a zlecenie wraca na ten czas do stanu \texttt{in\_queue} z informacją
+        o nieudanej próbie;
+  \item \textbf{błędy trwałe} (brak zlecenia, zbioru lub nagrania, nagranie bez
+        klatek albo w formacie nieobsługiwanym przez \texttt{ffmpeg}, archiwum
+        ZIP niezgodne z oczekiwanym formatem, zajęta nazwa zbioru, eksport bez
+        klipów, naruszenie ograniczenia bazy danych lub brak obiektu w S3)
+        kończą zlecenie od razu statusem \texttt{error}, ponieważ ponowienie
+        nie mogłoby się powieść.
+\end{itemize}
+Każde zadanie zapisuje swoje wyniki w bazie w jednej transakcji, a pliki wgrane
+do S3 w nieudanej próbie są usuwane, dzięki czemu ponowienie zaczyna pracę od
+spójnego stanu.
+
+\subsubsection{Import i normalizacja nagrań}
 Platforma obsługuje dwie ścieżki dostarczania nagrań wideo do magazynu S3:
 \begin{itemize}
   \item \textbf{przez podpisane adresy URL S3} -- frontend pobiera podpisany
         adres \texttt{PUT} (\texttt{POST /api/v1/s3/upload-url}, z losowym
         prefiksem szesnastkowym zapobiegającym kolizjom nazw), przesyła plik
         bezpośrednio do MinIO bez obciążania procesu FastAPI, a następnie
-        tworzy zadanie importu (\texttt{POST /api/v1/import-video-jobs/});
+        tworzy zlecenie importu (\texttt{POST /api/v1/import-video-jobs/});
   \item \textbf{przez bezpośredni upload API} -- punkt końcowy
         \texttt{POST /api/v1/\allowbreak import-video-jobs/\allowbreak upload} przyjmuje plik wideo
         w żądaniu \texttt{multipart/\allowbreak form-data} (walidując typ \texttt{video/*}
-        oraz limit 200~MB), zapisuje go w S3 pod kluczem
-        \texttt{videos/dataset-\{id\}/\{prefix\}\_\{nazwa\}} i od razu zleca
-        zadanie importu. Ścieżka ta wykorzystywana jest m.in.\ przy nagrywaniu
-        gestów w przeglądarce i pozwala przekazać opcjonalne metadane klipu
-        (\texttt{gesture\_class\_id}, \texttt{gesture\_type\_id},
-        \texttt{clip\_start\_seconds}, \texttt{clip\_end\_seconds} oraz
-        zmierzony po stronie klienta czas \texttt{duration\_seconds}).
+        oraz limit 200~MB), zapisuje go w S3 i od razu zleca import. Ścieżka ta
+        wykorzystywana jest przy nagrywaniu gestów w przeglądarce i pozwala
+        przekazać razem z nagraniem klasę gestu oraz granice klipu w sekundach.
 \end{itemize}
 
-Zarówno przy imporcie, jak i eksporcie używana jest funkcja pomocnicza
-\texttt{commit\_and\_enqueue} (\texttt{app/services/task\_queue.py}): rekord
-zadania zostaje najpierw zatwierdzony w PostgreSQL ze statusem
-\texttt{in\_queue}, a dopiero potem publikowany do Redis. Jeśli broker kolejki
-jest niedostępny, zadanie otrzymuje status \texttt{error} z komunikatem błędu,
-a API zwraca kod HTTP \texttt{503 Service Unavailable}.
+Nagrania trafiają do platformy w różnych formatach: z kamer internetowych
+(WebM z kodekiem VP8/VP9), z telefonów (MOV, często w orientacji pionowej
+zapisanej jedynie jako flaga obrotu) oraz z gotowych zbiorów danych. Aby edytor,
+ekstrakcja cech i eksport operowały na jednakowo zbudowanych plikach, zadanie
+\texttt{process\_video} najpierw \textbf{normalizuje} każde nagranie
+(\texttt{app/services/video\_normalization.py}, \texttt{ffmpeg}):
+\begin{itemize}
+  \item obraz jest kodowany w H.264 (\texttt{libx264}, \texttt{-crf 23},
+        przestrzeń barw \texttt{yuv420p}) do kontenera MP4 z indeksem na
+        początku pliku (\texttt{+faststart}), co pozwala przeglądarce
+        rozpocząć odtwarzanie przed pobraniem całości; ścieżka dźwiękowa,
+        napisy i metadane są usuwane;
+  \item krótszy bok obrazu jest ograniczany do 720~pikseli z zachowaniem
+        proporcji (mniejsze nagrania nie są powiększane), a nagrania z flagą
+        obrotu są fizycznie obracane, dzięki czemu klatki, punkty
+        charakterystyczne i odtwarzacz mają tę samą orientację;
+  \item klatka kluczowa występuje co 0,5~s, co przyspiesza przewijanie
+        i skoki o pojedynczą klatkę w edytorze;
+  \item klatki nie są dorabiane ani usuwane (\texttt{-fps\_mode passthrough}),
+        a każda zachowuje swój czas wyświetlania z oryginału; nagrania
+        o zmiennej liczbie klatek na sekundę, typowe dla przeglądarek
+        i telefonów, pozostają zmienne. Wyłączenie B-klatek i list edycji
+        kontenera MP4 (\texttt{-bf 0 -use\_editlist 0}) sprawia, że zapisane
+        czasy klatek są dokładnie tymi, które pokazuje odtwarzacz.
+\end{itemize}
+
+Znormalizowany plik zastępuje przesłany oryginał, który po udanym imporcie jest
+usuwany z magazynu. Zachowanie rzeczywistych czasów klatek, zamiast przyjmowania
+stałej liczby klatek na sekundę, jest istotne dla poprawności anotacji: przy
+zmiennym klatkażu przeliczenie czasu na numer klatki przez stałe FPS prowadziłoby
+do przesunięć granic klipów względem obrazu widzianego przez anotatora.
 
 \subsubsection{Ekstrakcja punktów charakterystycznych i format plików \texttt{.npy}}
-Zadanie \texttt{process\_video} wykonuje ekstrakcję cech za pomocą
-\texttt{Landmark\allowbreak Extraction\allowbreak Service} (opartego na MediaPipe
-\texttt{HolisticLandmarker} w trybie \texttt{RunningMode.IMAGE} oraz
-\texttt{imageio}/\texttt{ffmpeg}):
+Po normalizacji zadanie wyznacza punkty charakterystyczne
+(\texttt{app/services/\allowbreak landmark\_extraction.py}) za pomocą dwóch modeli
+MediaPipe Tasks działających w trybie wideo: \texttt{HandLandmarker} (do dwóch
+dłoni) oraz \texttt{PoseLandmarker} (sylwetka jednej osoby). Klatki dekodowane są
+biblioteką PyAV wraz z ich czasami z pliku, a te same czasy przekazywane są do
+modeli MediaPipe. Procedura ekstrakcji jest celowo identyczna z procedurą
+stosowaną przy trenowaniu modelu oraz podczas rozpoznawania gestów na żywo
+w serwisie \texttt{model-service}, dzięki czemu dane z platformy nie różnią się
+od danych, na których model działa w praktyce.
 
-\begin{enumerate}
-  \item pobiera plik wideo z S3 do katalogu tymczasowego workera i ustawia
-        status zadania na \texttt{processing};
-  \item dekoduje nagranie klatka po klatce i dla każdej klatki wyznacza
-        współrzędne $(x, y, z)$ pozy ciała, twarzy oraz obu dłoni;
-  \item wyznacza liczbę klatek na sekundę (FPS) oraz czas trwania nagrania --
-        jeśli klient przekazał \texttt{duration\_seconds} (istotne dla nagrań
-        WebM pozbawionych wiarygodnych metadanych kontenera), wylicza
-        $\text{FPS} = N_{\text{klatek}} / \text{duration\_seconds}$, a w
-        przeciwnym razie odczytuje FPS z metadanych kontenera
-        (\texttt{read\_fps}) i oblicza czas trwania;
-  \item serializuje dwuwymiarową macierz \texttt{float32} o wymiarach
-        $[\text{liczba klatek} \times 1659]$ do pliku \texttt{.npy}
-        (\texttt{numpy.save()}) i przesyła go do S3 pod nazwą
-        \texttt{\{nazwa\_bazowa\}\_landmarks.npy};
-  \item w jednej transakcji bazodanowej tworzy rekord w \texttt{videos},
-        powiązany rekord w \texttt{landmarks}, opcjonalny początkowy rekord
-        w \texttt{clips} (przeliczając sekundy na indeksy klatek przez
-        \texttt{seconds\_to\_frame\_range}, gdy przy imporcie podano klasę
-        i typ gestu) oraz ustawia status zadania na \texttt{done} z zapisanym
-        \texttt{video\_id};
-  \item usuwa pliki tymczasowe z dysku workera w bloku \texttt{finally}.
-\end{enumerate}
+Model dłoni zwraca dłonie bez pewnego rozróżnienia lewej i prawej ręki osoby,
+dlatego przypisanie odbywa się na podstawie sylwetki: każda wykryta dłoń
+przypisywana jest do bliższego nadgarstka wyznaczonego przez model pozy (przy
+dwóch dłoniach wybierane jest przyporządkowanie o mniejszej sumie odległości).
+Dopiero gdy sylwetka nie została wykryta, decyduje etykieta zwrócona przez model
+dłoni.
 
-Dla każdej klatki serwis zapisuje stały wektor 1659 wartości typu
-\texttt{float32} (tabela~\ref{tab:landmark-vector}). Brak detekcji danego
-komponentu (np.\ niewidoczna dłoń) jest uzupełniany zerami ($0.0$), co gwarantuje
-jednakowy wymiar wierszy dla całego nagrania.
-Zapisywana macierz stanowi pełną reprezentację punktów z MediaPipe Holistic,
-z której potoki trenowania modeli -- w tym opisany
-w podrozdziale~\ref{sec:gloss-recognition-preprocessing} model rozpoznawania
-izolowanych glos operujący na 144-wymiarowym podzbiorze punktów górnej części
-ciała i dłoni -- mogą wycinać wyłącznie potrzebne zakresy kolumn.
+Wynik zapisywany jest jako macierz \texttt{float32} o wymiarach
+$[F \times 225]$, gdzie $F$ to liczba klatek nagrania. Każdy wiersz zawiera
+współrzędne $(x, y, z)$ kolejnych punktów (tabela~\ref{tab:landmark-vector}),
+przy czym $x$ i $y$ są znormalizowane do rozmiaru klatki. Komponent niewykryty
+w danej klatce (np.\ dłoń poza kadrem) wypełniany jest wartościami
+\texttt{NaN}, co -- w odróżnieniu od wypełniania zerami -- pozwala odróżnić brak
+detekcji od punktu leżącego w narożniku obrazu. Obok macierzy zapisywany jest
+plik czasów klatek: wektor \texttt{float64} o długości $F$, którego element $i$
+określa sekundę nagrania, w której zaczyna się wyświetlać klatka $i$. Oba pliki
+trafiają do S3 pod kluczami z tym samym losowym tokenem
+(\texttt{\{nazwa\}\_\{token\}\_landmarks.npy} oraz
+\texttt{\{nazwa\}\_\{token\}\_timestamps.npy}).
 
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \captionof{table}{Struktura wektora cech punktów charakterystycznych dla pojedynczej klatki (1659 wartości).}
+    \captionof{table}{Struktura wektora cech punktów charakterystycznych dla pojedynczej klatki (225 wartości).}
     \label{tab:landmark-vector}
     \begin{tabular}{lccc}
       \hline
       \textbf{Komponent} & \textbf{Zakres indeksów} & \textbf{Punkty} & \textbf{Wartości ($x,y,z$)} \\
       \hline
-      Poza (sylwetka) & 0--98      & 33  & 99   \\
-      Twarz           & 99--1532   & 478 & 1434 \\
-      Lewa dłoń       & 1533--1595 & 21  & 63   \\
-      Prawa dłoń      & 1596--1658 & 21  & 63   \\
+      Poza (sylwetka)  & 0--98    & 33 & 99  \\
+      Lewa dłoń osoby  & 99--161  & 21 & 63  \\
+      Prawa dłoń osoby & 162--224 & 21 & 63  \\
       \hline
-      \textbf{Łącznie} & --        & 553 & 1659 \\
+      \textbf{Łącznie} & --       & 75 & 225 \\
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
+
+Na koniec, w jednej transakcji bazodanowej, zadanie tworzy rekord nagrania
+(ze ścieżką znormalizowanego pliku, średnią liczbą klatek na sekundę i czasem
+trwania), powiązany rekord w tabeli \texttt{landmarks} oraz -- jeśli w zleceniu
+podano klasę gestu -- początkowy klip. Granice klipu podane w sekundach
+przeliczane są na indeksy klatek według zapisanych czasów klatek: klatką
+początkową jest klatka wyświetlana w chwili początku, a końcową ostatnia
+klatka rozpoczynająca się przed chwilą końca.
 
 \medskip
 Sposób powiązania klatek nagrania wideo, wyekstrahowanych punktów
@@ -316,10 +373,10 @@ gestu oraz indeksy klatki początkowej i końcowej (np.\ przedziały klatek
 \texttt{Frame2}--\texttt{Frame4} dla gestu \texttt{HELLO} oraz
 \texttt{Frame6}--\texttt{Frame7} dla gestu \texttt{BYE}). Przedziały te służą
 następnie do wycinania odpowiednich fragmentów macierzy podczas eksportu zbioru
-danych. W samym pliku \texttt{.npy} brakujące detekcje (jak na
-klatce~\texttt{Frame5}) zapisywane są jako wektory zerowe, natomiast ich
-uzupełnianie przez interpolację wykonywane jest dopiero na etapie przetwarzania
-wstępnego przed trenowaniem modelu (podrozdział~\ref{sec:gloss-recognition-preprocessing}).
+danych. Klatki bez detekcji (jak \texttt{Frame5}) pozostają w pliku jako
+wiersze wartości \texttt{NaN}, a ich uzupełnianie przez interpolację wykonywane
+jest dopiero na etapie przetwarzania wstępnego przed trenowaniem modelu
+(podrozdział~\ref{sec:gloss-recognition-preprocessing}).
 
 \begin{center}
   \begin{minipage}{\textwidth}
@@ -330,48 +387,151 @@ wstępnego przed trenowaniem modelu (podrozdział~\ref{sec:gloss-recognition-pre
   \end{minipage}
 \end{center}
 
-\subsubsection{Asynchroniczny eksport zbiorów danych}
-Po utworzeniu zadania eksportu (\texttt{POST /api/v1/export-dataset-jobs/})
-proces roboczy Celery uruchamia zadanie \texttt{export\_dataset\_task}:
+\subsubsection{Ponowne wyznaczanie punktów charakterystycznych}
+Zmiana sposobu ekstrakcji cech (np.\ zastąpienie modelu MediaPipe Holistic
+dwoma osobnymi modelami dłoni i pozy) lub wprowadzenie normalizacji nagrań nie
+może wymagać ponownej anotacji istniejących danych. Z tego powodu platforma
+pozwala zlecić ponowne wyznaczenie punktów charakterystycznych dla wybranych
+nagrań lub całego zbioru (\texttt{POST /api/v1/\allowbreak videos/\allowbreak recompute-landmarks},
+\texttt{POST /api/v1/\allowbreak datasets/\allowbreak \{id\}/\allowbreak recompute-landmarks}).
+Częściowy indeks unikalny w tabeli \texttt{landmark\_jobs} dopuszcza najwyżej
+jedno niezakończone zlecenie dla danego nagrania.
+
+Zadanie \texttt{recompute\_landmarks} normalizuje nagrania zaimportowane przed
+wprowadzeniem normalizacji (nagrania już znormalizowane nie są ponownie
+kodowane), wyznacza punkty charakterystyczne tak samo jak przy imporcie,
+a następnie w jednej transakcji, z blokadą wiersza nagrania, podmienia pliki
+punktów i czasów klatek. Ponieważ nowy plik może mieć inną liczbę i inne czasy
+klatek niż poprzedni, granice istniejących klipów są \textbf{przesuwane} na
+klatki wyświetlane w tych samych chwilach nagrania: dla każdej starej granicy
+wyznaczany jest jej czas (z zapisanych czasów klatek albo, dla danych sprzed ich
+wprowadzenia, jako $i/\text{FPS}$), a następnie klatka nowego pliku odpowiadająca
+temu czasowi. Zastąpione pliki są usuwane z magazynu dopiero po zatwierdzeniu
+transakcji i tylko wtedy, gdy nie korzysta z nich żaden inny rekord.
+
+\subsubsection{Import zbioru danych z archiwum ZIP}
+Istniejące zbiory nagrań, np.\ pobrane z publicznych repozytoriów lub
+przygotowane poza platformą, można zaimportować jednym plikiem ZIP (do 1~GB).
+Archiwum zawiera po jednym katalogu na klasę gestu (glosę), a w nim nagrania tej
+klasy:
+
+\begin{verbatim}
+alfabet.zip
+|-- dom/
+|   |-- nagranie1.mp4
+|   `-- nagranie2.webm
+`-- kot/
+    `-- a.mov
+\end{verbatim}
+
+Archiwum przesyłane jest przez podpisany adres URL bezpośrednio do S3, a API
+tworzy zlecenie \texttt{import\_dataset\_jobs} z nazwą przyszłego zbioru, która
+musi być unikalna. Zadanie \texttt{import\_dataset\_archive} przebiega
+w trzech etapach:
 \begin{enumerate}
-  \item zmienia status zadania na \texttt{processing} i pobiera wszystkie
-        nagrania należące do wybranego zbioru wraz z powiązanymi rekordami
-        \texttt{landmarks} i \texttt{clips};
-  \item dla każdego nagrania posiadającego punkty charakterystyczne i klipy
-        pobiera jego plik \texttt{.npy} z S3, otwiera go, a
-        następnie wycina fragmenty klatek \texttt{[start\_frame\_index : end\_frame\_index + 1]}
-        i zapisuje każdy klip jako osobny plik
-        \texttt{\{gesture\_class\_id\}\_\{video\_id\}\_\{clip\_id\}.npy};
-  \item jeżeli w zbiorze nie wyeksportowano żadnego klipu, przerywa zadanie
-        błędem (\texttt{PermanentTaskError});
-  \item pakuje wycięte pliki \texttt{.npy} do archiwum ZIP
-        (\texttt{exports/\allowbreak dataset\_\{id\}\_\allowbreak export\_\{job\_id\}.zip}) i przesyła je
-        do S3;
-  \item tworzy rekord w \texttt{exported\_datasets} z nazwą
-        i opisem zbioru z chwili eksportu oraz oznacza zadanie jako
-        \texttt{done}.
+  \item \textbf{walidacja całego archiwum przed jakimkolwiek zapisem} --
+        błędem formatu jest plik poza katalogiem klasy, zagnieżdżony katalog,
+        plik o rozszerzeniu innym niż wideo, pusty katalog klasy oraz ścieżka
+        wychodząca poza archiwum (ochrona przed atakiem typu \emph{zip slip});
+        ograniczony jest też rozmiar danych po rozpakowaniu. Pliki ukryte
+        i katalogi \texttt{\_\_MACOSX} są pomijane, a nazwy plików zapisane bez
+        flagi UTF-8 dekodowane są jako UTF-8 lub -- gdy to się nie uda -- w
+        stronie kodowej cp852 używanej przez polską wersję systemu Windows;
+  \item \textbf{utworzenie zbioru w jednej transakcji} -- pod blokadą doradczą
+        PostgreSQL (\texttt{pg\_advisory\_xact\_lock}), która zapobiega
+        utworzeniu tej samej klasy przez dwa równoległe importy, zadanie
+        dopasowuje katalogi do istniejących klas gestów bez względu na wielkość
+        liter, tworzy brakujące klasy oraz zbiór, a następnie dla każdego
+        nagrania rozpakowuje je, wgrywa do S3 i tworzy zlecenie importu nagrania
+        z klipem obejmującym całe nagranie. W razie błędu transakcja jest
+        wycofywana, a wgrane już pliki usuwane;
+  \item \textbf{przetwarzanie nagrań} -- po zatwierdzeniu transakcji publikowane
+        są zadania \texttt{process\_video} dla każdego nagrania, a archiwum jest
+        usuwane z magazynu. Nagrania przechodzą dalej zwykłą ścieżkę importu
+        (normalizacja i ekstrakcja cech), a postęp całego importu wyznaczany
+        jest z liczby zakończonych zleceń nagrań powiązanych ze zleceniem zbioru.
 \end{enumerate}
 
-\subsection{Projekt bazy danych i schemat relacji}
-\label{sec:annotation-database}
+\subsubsection{Asynchroniczny eksport zbiorów danych}
+Po utworzeniu zlecenia eksportu (\texttt{POST /api/v1/export-dataset-jobs/}) ze
+wskazaniem formatu proces roboczy uruchamia zadanie
+\texttt{export\_dataset\_task}:
+\begin{enumerate}
+  \item zmienia status zlecenia na \texttt{processing} i pobiera nagrania
+        zbioru wraz z ich plikami punktów charakterystycznych i klipami;
+        nagrania bez klipów są pomijane;
+  \item dla każdego nagrania pobiera plik \texttt{.npy} z S3 i wycina z niego
+        klatki każdego klipu (od klatki początkowej do końcowej włącznie),
+        zapisując każdy klip jako osobny plik
+        \texttt{\{id\_nagrania\}\_\{id\_klipu\}.npy} w katalogu nazwanym
+        nazwą klasy gestu;
+  \item jeżeli w zbiorze nie wyeksportowano żadnego klipu, kończy zlecenie
+        błędem trwałym;
+  \item pakuje pliki do archiwum ZIP, przesyła je do S3
+        (\texttt{exports/\allowbreak dataset\_\{id\}\_\allowbreak export\_\{id\_zlecenia\}\_\{format\}.zip}),
+        tworzy rekord w \texttt{exported\_datasets} z nazwą i opisem zbioru
+        z chwili eksportu oraz oznacza zlecenie jako \texttt{done}.
+\end{enumerate}
 
-Wykorzystana relacyjna baza danych w aplikacji opiera się na 
-PostgreSQL~17, której schemat rozwijany jest przy użyciu migracji Alembic.
-Baza obejmuje \textbf{9 tabel} z kluczami głównymi w postaci liczb całkowitych
-(\texttt{Integer}), rozdzielających dane anotacyjne (zbiory, nagrania, klipy,
-punkty charakterystyczne, słowniki gestów) od metadanych zadań przetwarzania
-i migawek eksportu.
-
-Zestawienie wszystkich tabel wraz z kluczami i kolumnami przedstawiono
-w tabeli~\ref{tab:annotation-database-tables}, natomiast wykaz relacji
-fizycznych i logicznych pomiędzy tabelami zamieszczono
-w tabeli~\ref{tab:annotation-database-relations}.
+Dostępne są dwa formaty archiwum (tabela~\ref{tab:export-formats}). Format
+surowy zachowuje pełne dane wraz z czasami klatek i służy do dalszej analizy,
+natomiast format treningowy zawiera dokładnie ten 144-wymiarowy wektor cech,
+który wczytuje potok trenowania modelu rozpoznawania izolowanych glos
+(podrozdział~\ref{sec:gloss-recognition-preprocessing}): sześć punktów pozy
+górnej części ciała (barki, łokcie i nadgarstki) oraz pełne zbiory punktów obu
+dłoni. Wyeksportowany zbiór może więc trafić do treningu bez dodatkowej
+konwersji.
 
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \includegraphics[width=1\textwidth]{figures/annotation-platform/database-erd.png}
-    \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy do anotacji.}
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Formaty archiwum eksportu zbioru danych.}
+    \label{tab:export-formats}
+    \begin{tabular}{p{2.0cm}p{4.6cm}p{1.8cm}p{5.4cm}}
+      \hline
+      \textbf{Format} & \textbf{Ścieżka pliku w archiwum} & \textbf{Wymiary} & \textbf{Zawartość} \tabularnewline
+      \hline
+      \raggedright surowy (\texttt{raw}) & \raggedright\texttt{\{klasa\}/\allowbreak\{nagranie\}\_\{klip\}.npy} & $[F \times 225]$ & \raggedright Dane jak w pliku nagrania (poza i obie dłonie) oraz obok plik \texttt{\{nagranie\}\_\{klip\}\_\allowbreak timestamps.npy} z czasami klatek klipu \tabularnewline
+      \raggedright treningowy (\texttt{training}) & \raggedright\texttt{Features/\allowbreak\{klasa\}/\allowbreak\{nagranie\}\_\{klip\}.npy} & $[F \times 144]$ & \raggedright Punkty pozy 11--16 (18 wartości), lewa dłoń (63) i prawa dłoń (63) w układzie oczekiwanym przez potok trenowania \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\subsection{Projekt bazy danych i schemat relacji}
+\label{sec:annotation-database}
+
+Platforma korzysta z relacyjnej bazy danych PostgreSQL~17, której schemat
+rozwijany jest przy użyciu migracji Alembic, aplikowanych automatycznie przy
+starcie serwisu API. Baza obejmuje \textbf{12 tabel} z kluczami głównymi
+w postaci liczb całkowitych, które można podzielić na trzy grupy:
+\begin{itemize}
+  \item \textbf{dane anotacyjne} -- zbiory danych, nagrania, pliki punktów
+        charakterystycznych, klipy oraz słownik klas gestów;
+  \item \textbf{zlecenia zadań w tle} -- import nagrań i zbiorów, ponowne
+        wyznaczanie punktów charakterystycznych, eksport oraz migawki
+        wyeksportowanych zbiorów;
+  \item \textbf{konta użytkowników} -- użytkownicy z rolami oraz tokeny
+        odświeżania sesji.
+\end{itemize}
+Same pliki (nagrania, macierze \texttt{.npy}, archiwa ZIP) przechowywane są
+w magazynie S3, a baza zapisuje jedynie ich klucze i rozmiary. Schemat związków
+encji przedstawiono na rysunku~\ref{fig:annotation-database-erd}, zestawienie
+tabel w tabeli~\ref{tab:annotation-database-tables}, a wykaz relacji fizycznych
+i logicznych w tabeli~\ref{tab:annotation-database-relations}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \resizebox{\textwidth}{!}{\input{figures/annotation-platform/database-erd.tex}}
+    \captionof{figure}[Schemat związków encji (ERD) bazy danych platformy do anotacji.]{Schemat
+      związków encji (ERD) bazy danych platformy do anotacji. PK -- klucz główny, FK i kursywa --
+      klucz obcy, UQ -- ograniczenie unikalności, linia przerywana -- relacja logiczna. Relacje
+      kolumn autora (\texttt{created\_by\_id}, \texttt{owner\_id}) z tabelą \texttt{dc\_users}
+      pominięto dla czytelności.}
     \label{fig:annotation-database-erd}
   \end{minipage}
 \end{center}
@@ -384,20 +544,24 @@ w tabeli~\ref{tab:annotation-database-relations}.
     \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Zestawienie tabel relacyjnej bazy danych PostgreSQL platformy do anotacji.}
     \label{tab:annotation-database-tables}
-    \begin{tabular}{p{3.4cm}p{4.6cm}p{5.8cm}}
+    \begin{tabular}{p{3.0cm}p{4.0cm}p{6.8cm}}
       \hline
       \textbf{Tabela} & \textbf{Klucze i ograniczenia} & \textbf{Kolumny} \tabularnewline
       \hline
-      \texttt{datasets} & \raggedright PK: \texttt{id}, IDX: \texttt{name} & \raggedright \texttt{id}, \texttt{name}, \texttt{description} \tabularnewline
-      \texttt{videos} & \raggedright PK: \texttt{id}, IDX: \texttt{name}, FK: \texttt{dataset\_id} $\rightarrow$ \texttt{datasets.id} (\texttt{SET NULL}) & \raggedright \texttt{id}, \texttt{name}, \texttt{filepath}, \texttt{description}, \texttt{fps}, \texttt{total\_length\_\allowbreak seconds}, \texttt{dataset\_id} \tabularnewline
-      \texttt{landmarks} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id} $\rightarrow$ \texttt{videos.id} (\texttt{CASCADE}) & \raggedright \texttt{id}, \texttt{filepath}, \texttt{landmark\_on\_video\_\allowbreak preview\_path}, \texttt{video\_id} \tabularnewline
-      \texttt{clips} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id} (\texttt{CASCADE}) & \raggedright \texttt{id}, \texttt{start\_frame\_index}, \texttt{end\_frame\_index}, \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id} \tabularnewline
+      \texttt{datasets} & \raggedright PK: \texttt{id}, UQ: \texttt{lower(trim(name))}, FK: \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{name}, \texttt{description}, \texttt{created\_by\_id} \tabularnewline
+      \texttt{videos} & \raggedright PK: \texttt{id}, FK: \texttt{dataset\_id}, \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{name}, \texttt{filepath}, \texttt{description}, \texttt{fps}, \texttt{total\_length\_\allowbreak seconds}, \texttt{normalized}, \texttt{size\_bytes}, \texttt{dataset\_id}, \texttt{created\_by\_id} \tabularnewline
+      \texttt{landmarks} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id} & \raggedright \texttt{id}, \texttt{filepath}, \texttt{timestamps\_\allowbreak filepath}, \texttt{size\_bytes}, \texttt{landmark\_on\_video\_\allowbreak preview\_path}, \texttt{video\_id} \tabularnewline
+      \texttt{clips} & \raggedright PK: \texttt{id}, FK: \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{owner\_id} & \raggedright \texttt{id}, \texttt{start\_frame\_index}, \texttt{end\_frame\_index}, \texttt{video\_id}, \texttt{gesture\_class\_id}, \texttt{owner\_id} \tabularnewline
       \texttt{gesture\_classes} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{name} \tabularnewline
-      \texttt{gesture\_types} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{name} \tabularnewline
       \hline
-      \texttt{import\_video\_\allowbreak jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status} & \raggedright \texttt{id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{video\_name}, \texttt{video\_filepath}, \texttt{video\_\allowbreak description}, \texttt{dataset\_id}, \texttt{gesture\_class\_id}, \texttt{gesture\_type\_id}, \texttt{clip\_start\_\allowbreak seconds}, \texttt{clip\_end\_seconds}, \texttt{duration\_\allowbreak seconds}, \texttt{error\_message}, \texttt{video\_id} \tabularnewline
-      \texttt{export\_dataset\_\allowbreak jobs} & \raggedright PK: \texttt{id}, FK: \texttt{original\_dataset\_id} $\rightarrow$ \texttt{datasets.id} (\texttt{CASCADE}), ENUM: \texttt{status} & \raggedright \texttt{id}, \texttt{original\_dataset\_id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{error\_message}, \texttt{exported\_\allowbreak dataset\_id} \tabularnewline
-      \texttt{exported\_\allowbreak datasets} & \raggedright PK: \texttt{id}, IDX: \texttt{original\_dataset\_id}, \texttt{original\_dataset\_name} & \raggedright \texttt{id}, \texttt{filepath}, \texttt{videos\_count}, \texttt{created\_at}, \texttt{original\_dataset\_id}, \texttt{original\_dataset\_\allowbreak name}, \texttt{original\_dataset\_description} \tabularnewline
+      \texttt{import\_video\_\allowbreak jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status}, FK: \texttt{import\_dataset\_\allowbreak job\_id}, \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{video\_name}, \texttt{video\_filepath}, \texttt{video\_\allowbreak description}, \texttt{dataset\_id}, \texttt{gesture\_class\_id}, \texttt{clip\_start\_\allowbreak seconds}, \texttt{clip\_end\_seconds}, \texttt{error\_message}, \texttt{video\_id}, \texttt{import\_dataset\_\allowbreak job\_id}, \texttt{created\_by\_id} \tabularnewline
+      \texttt{import\_dataset\_\allowbreak jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status}, FK: \texttt{dataset\_id}, \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{archive\_filepath}, \texttt{archive\_name}, \texttt{dataset\_name}, \texttt{dataset\_\allowbreak description}, \texttt{dataset\_id}, \texttt{video\_count}, \texttt{created\_class\_\allowbreak count}, \texttt{error\_message}, \texttt{created\_by\_id} \tabularnewline
+      \texttt{landmark\_jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status}, FK: \texttt{video\_id}, częściowy UQ: \texttt{video\_id} dla zleceń niezakończonych & \raggedright \texttt{id}, \texttt{video\_id}, \texttt{status}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{error\_message} \tabularnewline
+      \texttt{export\_dataset\_\allowbreak jobs} & \raggedright PK: \texttt{id}, ENUM: \texttt{status}, \texttt{format}, FK: \texttt{original\_\allowbreak dataset\_id}, \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{original\_dataset\_id}, \texttt{status}, \texttt{format}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{error\_message}, \texttt{exported\_\allowbreak dataset\_id}, \texttt{created\_by\_id} \tabularnewline
+      \texttt{exported\_\allowbreak datasets} & \raggedright PK: \texttt{id}, IDX: \texttt{original\_dataset\_id}, \texttt{original\_dataset\_\allowbreak name}, FK: \texttt{created\_by\_id} & \raggedright \texttt{id}, \texttt{filepath}, \texttt{size\_bytes}, \texttt{videos\_count}, \texttt{created\_at}, \texttt{original\_dataset\_id}, \texttt{original\_dataset\_\allowbreak name}, \texttt{original\_dataset\_\allowbreak description}, \texttt{created\_by\_id} \tabularnewline
+      \hline
+      \texttt{dc\_users} & \raggedright PK: \texttt{id}, UQ: \texttt{email}, ENUM: \texttt{role} & \raggedright \texttt{id}, \texttt{email}, \texttt{password\_hash}, \texttt{role}, \texttt{created\_at} \tabularnewline
+      \texttt{dc\_refresh\_\allowbreak tokens} & \raggedright PK: \texttt{id}, UQ: \texttt{token\_hash}, FK: \texttt{user\_id} & \raggedright \texttt{id}, \texttt{token\_hash}, \texttt{user\_id}, \texttt{expires\_at}, \texttt{revoked\_at} \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -415,17 +579,21 @@ w tabeli~\ref{tab:annotation-database-relations}.
       \hline
       \textbf{Powiązanie tabel} & \textbf{Typ} & \textbf{Realizacja} & \textbf{Opis relacji} \tabularnewline
       \hline
-      \raggedright\texttt{datasets} $\rightarrow$ \texttt{videos} & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Zbiór grupuje nagrania; usunięcie zbioru zachowuje pliki wideo (\texttt{dataset\_id = NULL}). \tabularnewline
-      \raggedright\texttt{videos} $\rightarrow$ \texttt{landmarks} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Pliki punktów charakterystycznych \texttt{.npy} przypisane do nagrania (\texttt{video\_id}). \tabularnewline
-      \raggedright\texttt{videos} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zaanotowane zakresy klatek należące do nagrania (\texttt{video\_id}). \tabularnewline
-      \raggedright\texttt{gesture\_classes} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Klasa gestu przypisana do wyciętego klipu (\texttt{gesture\_class\_id}). \tabularnewline
-      \raggedright\texttt{gesture\_types} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Typ gestu przypisany do wyciętego klipu (\texttt{gesture\_type\_id}). \tabularnewline
-      \raggedright\texttt{datasets} $\rightarrow$ \texttt{export\_dataset\_\allowbreak jobs} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zadania eksportu zlecone dla wybranego zbioru danych (\texttt{original\_dataset\_id}). \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{videos} & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Zbiór grupuje nagrania; usunięcie zbioru może zachować nagrania jako nieprzypisane (\texttt{dataset\_id = NULL}). \tabularnewline
+      \raggedright\texttt{videos} $\rightarrow$ \texttt{landmarks} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Pliki punktów charakterystycznych i czasów klatek nagrania. \tabularnewline
+      \raggedright\texttt{videos} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zaanotowane zakresy klatek należące do nagrania. \tabularnewline
+      \raggedright\texttt{gesture\_classes} $\rightarrow$ \texttt{clips} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Klasa gestu (glosa) przypisana do klipu. \tabularnewline
+      \raggedright\texttt{videos} $\rightarrow$ \texttt{landmark\_jobs} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zlecenia ponownego wyznaczenia punktów charakterystycznych nagrania. \tabularnewline
+      \raggedright\texttt{import\_dataset\_\allowbreak jobs} $\rightarrow$ \texttt{import\_video\_\allowbreak jobs} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Zlecenia importu nagrań utworzone z archiwum ZIP; z nich wyznaczany jest postęp importu zbioru. \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{import\_dataset\_\allowbreak jobs} & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Zbiór utworzony przez import z archiwum. \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{export\_dataset\_\allowbreak jobs} & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Zlecenia eksportu zbioru; pozostają w historii po usunięciu zbioru. \tabularnewline
+      \raggedright\texttt{dc\_users} $\rightarrow$ \texttt{dc\_refresh\_\allowbreak tokens} & 1:N & \raggedright FK (\texttt{CASCADE}) & \raggedright Aktywne i unieważnione tokeny odświeżania sesji użytkownika. \tabularnewline
+      \raggedright\texttt{dc\_users} $\rightarrow$ zbiory, nagrania, klipy, zlecenia, eksporty & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Autor rekordu (\texttt{created\_by\_id}, dla klipów \texttt{owner\_id}); usunięcie konta nie usuwa danych. \tabularnewline
       \hline
-      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{videos} & 1:1 & \raggedright Logiczna (\texttt{video\_id}) & \raggedright Odniesienie do nagrania utworzonego po zakończeniu importu. \tabularnewline
-      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{datasets} & N:1 & \raggedright Logiczna (\texttt{dataset\_id}) & \raggedright Opcjonalny docelowy zbiór danych wskazany w zleceniu importu. \tabularnewline
-      \raggedright\texttt{export\_dataset\_\allowbreak jobs} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:1 & \raggedright Logiczna (\texttt{exported\_\allowbreak dataset\_id}) & \raggedright Powiązanie zakończonego zadania eksportu z wygenerowanym archiwum ZIP. \tabularnewline
-      \raggedright\texttt{datasets} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:N & \raggedright Logiczna (\texttt{original\_\allowbreak dataset\_id}) & \raggedright Historyczne migawki eksportów zachowujące zdenormalizowane metadane zbioru. \tabularnewline
+      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{videos} & 1:1 & \raggedright Logiczna (\texttt{video\_id}) & \raggedright Nagranie utworzone po zakończeniu importu. \tabularnewline
+      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{datasets}, \texttt{gesture\_classes} & N:1 & \raggedright Logiczna (\texttt{dataset\_id}, \texttt{gesture\_class\_id}) & \raggedright Docelowy zbiór oraz klasa gestu początkowego klipu wskazane w zleceniu. \tabularnewline
+      \raggedright\texttt{export\_dataset\_\allowbreak jobs} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:1 & \raggedright Logiczna (\texttt{exported\_\allowbreak dataset\_id}) & \raggedright Archiwum ZIP wygenerowane przez zakończone zlecenie eksportu. \tabularnewline
+      \raggedright\texttt{datasets} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:N & \raggedright Logiczna (\texttt{original\_\allowbreak dataset\_id}) & \raggedright Historyczne migawki eksportów z zdenormalizowanymi metadanymi zbioru. \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -435,22 +603,37 @@ w tabeli~\ref{tab:annotation-database-relations}.
 \begin{itemize}
   \item W relacji \texttt{datasets} $\rightarrow$ \texttt{videos} użyto
         \texttt{ON DELETE SET NULL}, dzięki czemu usunięcie zbioru danych nie
-        kasuje samych nagrań, lecz jedynie odpina je od zbioru. Dla encji
-        zależnych (\texttt{clips}, \texttt{landmarks},
-        \texttt{export\_dataset\_jobs}) zastosowano \texttt{ON DELETE CASCADE}.
-  \item Statusy zadań w \texttt{import\_video\_jobs} i
-        \texttt{export\_dataset\_jobs} przechowywane są jako typy \texttt{ENUM}
-        (\texttt{in\_queue}, \texttt{processing}, \texttt{done}, \texttt{error}),
-        a pola wynikowe (\texttt{video\_id}, \texttt{exported\_dataset\_id},
-        \texttt{error\_message}) dopuszczają \texttt{NULL} na czas realizacji
-        zadania.
+        musi kasować nagrań, które mogą zostać przypisane do innego zbioru.
+        Dla encji zależnych od nagrania (\texttt{clips}, \texttt{landmarks},
+        \texttt{landmark\_jobs}) zastosowano \texttt{ON DELETE CASCADE}.
+  \item Pola autora (\texttt{created\_by\_id}, \texttt{owner\_id}) mają
+        \texttt{ON DELETE SET NULL}: usunięcie konta nie usuwa zebranych przez
+        nie danych, a jedynie anonimizuje ich pochodzenie.
+  \item Nazwa zbioru jest unikalna bez względu na wielkość liter i spacje na
+        brzegach, co zapewnia indeks funkcyjny \texttt{UNIQUE} na wyrażeniu
+        \texttt{lower(trim(name))}. Ograniczenie w bazie, a nie tylko w API,
+        chroni przed duplikatami także przy równoległym tworzeniu zbiorów
+        (np.\ przez dwa importy archiwów ZIP).
+  \item Częściowy indeks unikalny na \texttt{landmark\_jobs(video\_id)},
+        obejmujący tylko zlecenia w stanach \texttt{in\_queue}
+        i \texttt{processing}, dopuszcza najwyżej jedno niezakończone
+        przeliczenie danego nagrania, zachowując jednocześnie historię
+        zakończonych zleceń.
+  \item Statusy zleceń, formaty eksportu i role użytkowników przechowywane są
+        jako typy \texttt{ENUM}, a pola wynikowe zleceń (\texttt{video\_id},
+        \texttt{dataset\_id}, \texttt{exported\_dataset\_id},
+        \texttt{error\_message}) dopuszczają \texttt{NULL} na czas ich realizacji.
   \item Tabela \texttt{exported\_datasets} kopiuje nazwę i opis zbioru
         w momencie eksportu (denormalizacja), dzięki czemu historyczna migawka
         pozostaje spójna nawet po późniejszej edycji lub usunięciu źródłowego
         zbioru.
-  \item Semantykę gestów rozdzielono na \texttt{gesture\_classes} (ogólne
-        etykiety) i \texttt{gesture\_types} (dodatkowa kategoryzacja); w bazie
-        nie stosuje się usuwania logicznego -- usunięcie encji jest fizyczne.
+  \item Tabela \texttt{dc\_refresh\_tokens} przechowuje wyłącznie skróty
+        SHA-256 tokenów odświeżania, a nie same tokeny, więc wyciek zawartości
+        bazy nie pozwala przejąć sesji użytkowników.
+  \item Rozmiary plików (\texttt{size\_bytes}) zapisywane są w bazie, aby
+        interfejs mógł je wyświetlać bez odpytywania magazynu S3. Przy usuwaniu
+        rekordów API najpierw zatwierdza zmiany w bazie, a dopiero potem usuwa
+        pliki z S3 -- i tylko te, z których nie korzysta już żaden inny rekord.
 \end{itemize}
 
 \subsection{Przegląd interfejsu użytkownika}

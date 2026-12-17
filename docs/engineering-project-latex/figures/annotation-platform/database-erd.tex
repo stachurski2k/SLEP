@@ -1,0 +1,140 @@
+%% Diagram ERD bazy platformy do anotacji (rysunek fig:annotation-database-erd).
+%% Styl i makra: figures/erd-style.tex. Typy gestów są pominięte (do usunięcia z aplikacji).
+%% Kolumny: A (x=0) importy i konta, B (x=5.4) zbiory i eksporty, C (x=10.8) nagrania.
+\begin{tikzpicture}[node distance=7mm]
+
+  % --- kolumna B: zbiory i eksporty ---
+  \node[dbtable] (datasets) at (5.4,0) {\dbtitle{datasets}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{name}{varchar UQ} \\
+    \dbcol{description}{varchar} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  \node[dbtable, below=of datasets.south west, anchor=north west] (exportjobs) {\dbtitle{export\_dataset\_jobs}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbfk{original\_dataset\_id}{int} \\
+    \dbcol{status}{enum} \\
+    \dbcol{format}{enum} \\
+    \dbcol{created\_at}{timestamp} \\
+    \dbcol{updated\_at}{timestamp} \\
+    \dbcol{error\_message}{varchar} \\
+    \dbcol{exported\_dataset\_id}{int} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  \node[dbtable, below=of exportjobs.south west, anchor=north west] (exported) {\dbtitle{exported\_datasets}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{filepath}{varchar} \\
+    \dbcol{size\_bytes}{bigint} \\
+    \dbcol{videos\_count}{int} \\
+    \dbcol{created\_at}{timestamp} \\
+    \dbcol{original\_dataset\_id}{int} \\
+    \dbcol{original\_dataset\_name}{varchar} \\
+    \dbcol{original\_dataset\_description}{varchar} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  % --- kolumna C: nagrania ---
+  \node[dbtable] (videos) at (10.8,0) {\dbtitle{videos}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{name}{varchar} \\
+    \dbcol{filepath}{varchar} \\
+    \dbcol{description}{varchar} \\
+    \dbcol{fps}{float} \\
+    \dbcol{total\_length\_seconds}{float} \\
+    \dbcol{normalized}{bool} \\
+    \dbcol{size\_bytes}{bigint} \\
+    \dbfk{dataset\_id}{int} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  \node[dbtable, below=of videos.south west, anchor=north west] (landmarks) {\dbtitle{landmarks}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{filepath}{varchar} \\
+    \dbcol{timestamps\_filepath}{varchar} \\
+    \dbcol{size\_bytes}{bigint} \\
+    \dbcol{landmark\_on\_video\_preview\_path}{varchar} \\
+    \dbfk{video\_id}{int} }};
+
+  \node[dbtable, below=of landmarks.south west, anchor=north west] (landmarkjobs) {\dbtitle{landmark\_jobs}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbfk{video\_id}{int} \\
+    \dbcol{status}{enum} \\
+    \dbcol{created\_at}{timestamp} \\
+    \dbcol{updated\_at}{timestamp} \\
+    \dbcol{error\_message}{varchar} }};
+
+  \node[dbtable, below=of landmarkjobs.south west, anchor=north west] (clips) {\dbtitle{clips}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{start\_frame\_index}{int} \\
+    \dbcol{end\_frame\_index}{int} \\
+    \dbfk{video\_id}{int} \\
+    \dbfk{gesture\_class\_id}{int} \\
+    \dbfk{owner\_id}{int} }};
+
+  % klasy gestów obok klipów, w kolumnie B
+  \node[dbtable] (classes) at (datasets.west |- clips.north) {\dbtitle{gesture\_classes}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{name}{varchar} }};
+
+  % --- kolumna A: importy i konta ---
+  \node[dbtable] (importdataset) at (0,0) {\dbtitle{import\_dataset\_jobs}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{status}{enum} \\
+    \dbcol{created\_at}{timestamp} \\
+    \dbcol{updated\_at}{timestamp} \\
+    \dbcol{archive\_filepath}{varchar} \\
+    \dbcol{archive\_name}{varchar} \\
+    \dbcol{dataset\_name}{varchar} \\
+    \dbcol{dataset\_description}{varchar} \\
+    \dbfk{dataset\_id}{int} \\
+    \dbcol{video\_count}{int} \\
+    \dbcol{created\_class\_count}{int} \\
+    \dbcol{error\_message}{varchar} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  \node[dbtable, below=of importdataset.south west, anchor=north west] (importvideo) {\dbtitle{import\_video\_jobs}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{status}{enum} \\
+    \dbcol{created\_at}{timestamp} \\
+    \dbcol{updated\_at}{timestamp} \\
+    \dbcol{video\_name}{varchar} \\
+    \dbcol{video\_filepath}{varchar} \\
+    \dbcol{video\_description}{varchar} \\
+    \dbcol{dataset\_id}{int} \\
+    \dbcol{gesture\_class\_id}{int} \\
+    \dbcol{clip\_start\_seconds}{float} \\
+    \dbcol{clip\_end\_seconds}{float} \\
+    \dbcol{error\_message}{varchar} \\
+    \dbcol{video\_id}{int} \\
+    \dbfk{import\_dataset\_job\_id}{int} \\
+    \dbfk{created\_by\_id}{int} }};
+
+  \node[dbtable, below=of importvideo.south west, anchor=north west] (users) {\dbtitle{dc\_users}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{email}{varchar UQ} \\
+    \dbcol{password\_hash}{varchar} \\
+    \dbcol{role}{enum} \\
+    \dbcol{created\_at}{timestamp} }};
+
+  \node[dbtable, below=of users.south west, anchor=north west] (tokens) {\dbtitle{dc\_refresh\_tokens}\nodepart{two}\dbrows{
+    \dbpk{id}{int} \\
+    \dbcol{token\_hash}{varchar UQ} \\
+    \dbfk{user\_id}{int} \\
+    \dbcol{expires\_at}{timestamp} \\
+    \dbcol{revoked\_at}{timestamp} }};
+
+  % --- relacje (klucze obce) ---
+  \draw[dbrel] (datasets.east) -- node[dbone]{1} node[dbmany]{N} (datasets.east -| videos.west);
+  \draw[dbrel] (datasets.west) -- node[dbone]{1} node[dbmany]{N} (datasets.west -| importdataset.east);
+  \draw[dbrel] (datasets.south) -- node[dbone, right]{1} node[dbmany, right]{N} (datasets.south |- exportjobs.north);
+  \draw[dbrel] (importdataset.south) -- node[dbone, right]{1} node[dbmany, right]{N} (importdataset.south |- importvideo.north);
+  \draw[dbrel] (users.south) -- node[dbone, right]{1} node[dbmany, right]{N} (users.south |- tokens.north);
+  \draw[dbrel] (videos.south) -- node[dbone, right]{1} node[dbmany, right]{N} (videos.south |- landmarks.north);
+  \draw[dbrel] (classes.east) -- node[dbone]{1} node[dbmany]{N} (classes.east -| clips.west);
+  % nagranie -> zlecenia przeliczenia i klipy: wspólna linia po prawej stronie kolumny C
+  \coordinate (bus) at ([xshift=3mm]videos.east);
+  \draw[dbrel] (videos.east) -- (bus) |- node[dbmany, pos=0.94]{N} (landmarkjobs.east);
+  \draw[dbrel] (bus) |- node[dbmany, pos=0.96]{N} (clips.east);
+  \node[font=\sffamily\tiny, text=erdline, above right, inner sep=1.5pt] at (videos.east) {1};
+
+  % --- relacje logiczne (bez klucza obcego) ---
+  \draw[dblogic] (exportjobs.south) -- node[dbone, right]{1} node[dbone, pos=0.88, right]{1} (exportjobs.south |- exported.north);
+\end{tikzpicture}

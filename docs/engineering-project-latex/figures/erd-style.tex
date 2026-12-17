@@ -1,0 +1,37 @@
+%% Wspólny styl diagramów ERD rysowanych w TikZ (wczytywany w preambule SLEP.tex).
+%%
+%% Tabela:   \node[dbtable] (videos) at (x,y) {\dbtitle{videos}\nodepart{two}\dbrows{
+%%             \dbpk{id}{int} \\ \dbcol{name}{varchar} \\ \dbfk{dataset\_id}{int} }};
+%% Relacja:  \draw[dbrel] (a) -- node[dbone]{1} node[dbmany]{N} (b);   % 1:N od a do b
+%%           styl dblogic rysuje relację logiczną (bez klucza obcego) linią przerywaną.
+
+\definecolor{erdhead}{HTML}{2F5F8F}
+\definecolor{erdline}{HTML}{5A6B7D}
+\definecolor{erdtype}{HTML}{7A8794}
+
+% Szerokość wszystkich tabel diagramu; zmieniaj przez \setlength przed tikzpicture.
+\newlength{\dbwidth}
+\setlength{\dbwidth}{4.5cm}
+
+\tikzset{
+  dbtable/.style={
+    rectangle split, rectangle split parts=2,
+    rectangle split part fill={erdhead,white},
+    draw=erdline, line width=0.5pt,
+    inner xsep=3pt, inner ysep=2pt,
+    font=\sffamily\scriptsize,
+    anchor=north west,
+  },
+  dbrel/.style={draw=erdline, line width=0.6pt},
+  dblogic/.style={dbrel, dashed},
+  dbone/.style={font=\sffamily\tiny, text=erdline, pos=0.12, above, inner sep=1.5pt},
+  dbmany/.style={font=\sffamily\tiny, text=erdline, pos=0.88, above, inner sep=1.5pt},
+}
+
+\newcommand{\dbtitle}[1]{\makebox[\dbwidth][l]{\textcolor{white}{\bfseries #1}}}
+\newcommand{\dbrows}[1]{%
+  \begin{tabular*}{\dbwidth}{@{}l@{\extracolsep{\fill}}r@{}}#1\end{tabular*}}
+% Kolumna zwykła, klucz główny (pogrubiony) i klucz obcy (kursywa); drugi argument to typ.
+\newcommand{\dbcol}[2]{#1 & \textcolor{erdtype}{#2}}
+\newcommand{\dbpk}[2]{\textbf{#1} & \textcolor{erdtype}{#2 \textbf{PK}}}
+\newcommand{\dbfk}[2]{\textit{#1} & \textcolor{erdtype}{#2 FK}}
