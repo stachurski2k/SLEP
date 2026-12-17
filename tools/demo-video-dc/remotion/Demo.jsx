@@ -12,7 +12,9 @@ const BG = '#0c121c'
 const ACCENT = '#3dd9b3'
 const BLUE = '#4b7bff'
 const MARK = '#F59E0B'
-const ZOOM_FRAMES = 22
+const ZOOM_FRAMES = 36
+// Przenikanie przy planszach tytułowych; między scenami ekranu jest zwykłe cięcie.
+const FADE_FRAMES = 24
 const MAX_ZOOM = 1.8
 const MUSIC = 0.22
 const MUSIC_UNDER_VOICE = 0.07
@@ -59,9 +61,10 @@ const Background = () => (
 const TitleCard = ({ scene }) => {
   const f = useCurrentFrame()
   const inP = interpolate(f, [0, 20], [0, 1], { extrapolateRight: 'clamp', easing: ease })
-  const out = interpolate(f, [scene.frames - 15, scene.frames], [1, 0], { extrapolateLeft: 'clamp' })
+  const opacity = interpolate(f, [0, FADE_FRAMES, scene.frames - FADE_FRAMES, scene.frames], [0, 1, 1, 0],
+    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   return (
-    <AbsoluteFill style={{ opacity: out }}>
+    <AbsoluteFill style={{ opacity }}>
       <Background />
       <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', fontFamily: FONT, color: '#f5f7fb' }}>
         <div style={{ opacity: inP, transform: `translateY(${(1 - inP) * 30}px)`, textAlign: 'center' }}>
@@ -80,22 +83,23 @@ const TitleCard = ({ scene }) => {
 
 const StepChip = ({ scene }) => {
   const f = useCurrentFrame()
-  const p = interpolate(f, [8, 26, 120, 140], [0, 1, 1, 0.85], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease })
+  // Wjeżdża z góry i zostaje do końca sceny.
+  const p = interpolate(f, [8, 26], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease })
   return (
     <div style={{
-      position: 'absolute', left: 48, bottom: 150, opacity: Math.min(1, p * 1.2),
-      transform: `translateX(${(1 - Math.min(1, p)) * -40}px)`,
-      display: 'flex', alignItems: 'center', gap: 18, padding: '16px 28px 16px 18px',
-      background: 'rgba(12,18,28,0.88)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 18,
-      boxShadow: '0 12px 40px rgba(0,0,0,0.45)', fontFamily: FONT, color: '#f5f7fb',
+      position: 'absolute', left: 24, top: 20, opacity: p,
+      transform: `translateY(${(1 - p) * -30}px)`,
+      display: 'flex', alignItems: 'center', gap: 14, padding: '10px 22px 10px 12px',
+      background: BG, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 14,
+      boxShadow: '0 10px 30px rgba(0,0,0,0.45)', fontFamily: FONT, color: '#f5f7fb',
     }}>
-      <div style={{ width: 54, height: 54, borderRadius: 14, display: 'grid', placeItems: 'center',
-        background: `linear-gradient(135deg, ${ACCENT}, ${BLUE})`, color: BG, fontSize: 28, fontWeight: 800 }}>
+      <div style={{ width: 40, height: 40, borderRadius: 11, display: 'grid', placeItems: 'center',
+        background: `linear-gradient(135deg, ${ACCENT}, ${BLUE})`, color: BG, fontSize: 22, fontWeight: 800 }}>
         {scene.step}
       </div>
       <div>
-        <div style={{ fontSize: 17, color: '#8fa0b8', letterSpacing: 2 }}>KROK {scene.step} / {scene.steps}</div>
-        <div style={{ fontSize: 32, fontWeight: 700 }}>{scene.title}</div>
+        <div style={{ fontSize: 14, color: '#8fa0b8', letterSpacing: 2 }}>KROK {scene.step} / {scene.steps}</div>
+        <div style={{ fontSize: 24, fontWeight: 700 }}>{scene.title}</div>
       </div>
     </div>
   )
@@ -127,10 +131,13 @@ const Subtitles = ({ voice }) => {
   )
 }
 
-const ScreenScene = ({ scene }) => {
+const ScreenScene = ({ scene, fadeIn, fadeOut }) => {
   const f = useCurrentFrame()
   const cam = cameraAt(f, scene.zooms)
-  const fade = interpolate(f, [0, 10, scene.frames - 10, scene.frames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  const a = fadeIn ? FADE_FRAMES : 0
+  const b = fadeOut ? FADE_FRAMES : 0
+  const fade = interpolate(f, [0, a + 0.001, scene.frames - b - 0.001, scene.frames], [fadeIn ? 0 : 1, 1, 1, fadeOut ? 0 : 1],
+    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   const fast = scene.segments.find((s) => s.rate > 1 && f >= s.start && f < s.start + s.frames)
   return (
     <AbsoluteFill style={{ backgroundColor: BG, opacity: fade }}>
@@ -161,9 +168,11 @@ export const Demo = ({ scenes, frames }) => {
   return (
     <AbsoluteFill style={{ backgroundColor: BG }}>
       <Audio src={staticFile('music.mp3')} loop volume={musicVolume} />
-      {scenes.map((scene) => (
+      {scenes.map((scene, i) => (
         <Sequence key={scene.id} from={scene.from} durationInFrames={scene.frames}>
-          {scene.kind === 'title' ? <TitleCard scene={scene} /> : <ScreenScene scene={scene} />}
+          {scene.kind === 'title' ? <TitleCard scene={scene} /> : (
+            <ScreenScene scene={scene} fadeIn={scenes[i - 1]?.kind === 'title'} fadeOut={scenes[i + 1]?.kind === 'title'} />
+          )}
           {scene.voice.map((v) => (
             <Sequence key={v.file} from={v.frame} durationInFrames={v.frames + 5}>
               <Audio src={staticFile(v.file)} />

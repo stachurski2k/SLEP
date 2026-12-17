@@ -4,7 +4,7 @@ Narzędzie nagrywa i montuje film demo DC bez udziału człowieka. Jak działa i
 
 ## Uruchamianie
 - Wszystko przez `./demo.sh <krok>` (`narrate`, `record`, `render`, `down`, bez argumentu całość). Na tej maszynie Docker wymaga `sg docker -c "..."`.
-- `record` trwa ok. 9 min, `render` ok. 4 min, więc uruchamiaj je w tle.
+- `record` trwa ok. 9 min, `render` ok. 5 min, więc uruchamiaj je w tle.
 - Po zmianie uruchamiaj tylko potrzebne kroki:
   - `scenario.yaml` → `narrate`, `record`, `render`;
   - `record.mjs` i `prepare.py` → `record`, `render`;
@@ -27,7 +27,7 @@ Narzędzie nagrywa i montuje film demo DC bez udziału człowieka. Jak działa i
 | inne nagranie na kamerze albo w archiwum | `prepare.py` (`CAMERA_SOURCE`, `ARCHIVE`, `NAMES`) i granice gestów `DZIEN` / `DOBRY` w `record.mjs`. Granice odczytaj z tabeli `clips` dla tego nagrania; bazę tylko czytaj. |
 
 ## Zasady
-- Liczba `say()` w funkcji sceny ma się zgadzać z liczbą zdań sceny w `scenario.yaml`. Stawiaj `say()` tuż przed akcją, którą zdanie opisuje.
+- Liczba `say()` w funkcji sceny ma się zgadzać z liczbą zdań sceny w `scenario.yaml`. Stawiaj `say()` tuż przed akcją, którą zdanie opisuje; akcja ruszy po `SAY_LEAD` s. Gdy zdanie opisuje to, co już widać, użyj `say({ lead: 0 })`.
 - Czekanie na zadanie w tle (import, przetwarzanie, eksport) zawsze w `fast(...)`, żeby film go nie przeciągał.
 - Lokatory w `record.mjs` piszesz po angielskich napisach UI (`getByRole` z nazwą, `getByLabel`). Przed nowym lokatorem sprawdź tekst w `src/data-collection-frontend/src`.
 - `CAMERA_HOLD` w `record.mjs` i `CAMERA_HOLD_START` w `prepare.py` mają tę samą wartość.

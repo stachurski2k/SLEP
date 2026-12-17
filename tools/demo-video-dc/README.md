@@ -14,7 +14,7 @@ Na hoście wystarczy Docker; wszystkie narzędzia są w obrazie `studio`.
 ./demo.sh down            # wyłącza środowisko demo
 ```
 
-Na tej maszynie Docker wymaga `sg docker -c "./demo.sh ..."`. Czasy: lektor ok. 1 min, nagranie ok. 9 min, montaż ok. 4 min. Wynik to `out/demo-dc.mp4`.
+Na tej maszynie Docker wymaga `sg docker -c "./demo.sh ..."`. Czasy: lektor ok. 1 min, nagranie ok. 9 min, montaż ok. 5 min. Wynik to `out/demo-dc.mp4` (ok. 16 MB; kompresję ustawiają `--crf` i `--x264-preset` w kroku `render` w `demo.sh`).
 
 Podgląd środowiska demo w czasie nagrania: https://localhost:4444 (admin@admin.pl / admin).
 
@@ -28,18 +28,20 @@ Cztery kroki; każdy czyta wyniki poprzedniego z `out/`.
    - Chromium działa w wirtualnym ekranie Xvfb: ekran 2560×1440, strona 1920×1080 w skali 4/3, dzięki czemu przybliżenia zostają ostre. Playwright klika w nim aplikację.
    - ffmpeg nagrywa każdą scenę do `out/raw/<scena>.mp4`.
    - Chromium dostaje plik `camera.mjpeg` jako kamerę, więc scena nagrywania „nagrywa” gest z pliku.
-   - Kursor i kliknięcia rysuje wstrzyknięty skrypt, bo Xvfb nie pokazuje kursora.
+   - Kursor i kliknięcia rysuje wstrzyknięty skrypt. Kursora systemowego ffmpeg nie nagrywa (`-draw_mouse 0`), bo Playwright go nie przesuwa. Przejazd kursora trwa stały czas, więc nie zwalnia, gdy komputer liczy coś w tle.
+   - Początek nagrania sceny to chwila pierwszej klatki (kodowanie bez bufora, `-tune zerolatency`); zapisane w `timeline.json` kliknięcia (`click`) pozwalają sprawdzić zgranie z obrazem.
    - W `out/raw/timeline.json` zapisują się długości scen, przybliżenia (prostokąt elementu w pikselach strony), chwile zdań lektora i przyspieszone fragmenty.
 4. **Montaż** (`build-props.mjs`, `remotion/`): `build-props.mjs` łączy scenariusz, lektora i oś nagrania w `out/props.json`. Remotion (filmy w React) renderuje z tego `out/demo-dc.mp4`:
-   - plansze tytułowe;
+   - plansze tytułowe z przenikaniem; między scenami ekranu jest zwykłe cięcie;
    - sceny z płynnymi przybliżeniami;
    - plakietkę „przyspieszone ×8” przy czekaniu na zadania w tle;
-   - etykietę kroku i napisy;
+   - etykietę kroku w lewym górnym rogu i napisy;
    - lektora oraz muzykę ściszaną pod głosem.
 
 ### Synchronizacja lektora z obrazem
 W funkcji sceny w `record.mjs` każde `await say()` zaczyna w tym miejscu kolejne zdanie sceny. Działa to tak:
 - `say()` czeka, aż skończy się poprzednie zdanie, więc zdania nie nachodzą na siebie.
+- Po rozpoczęciu zdania `say()` czeka jeszcze `SAY_LEAD` s (ok. 3–4 słowa), żeby widz najpierw usłyszał, co się stanie. `say({ lead: 0 })` pomija tę przerwę, gdy zdanie opisuje coś, co już widać.
 - `fast(...)` przed przyspieszeniem czeka na koniec bieżącego zdania, bo lektor nie gra na przyspieszonym fragmencie.
 - Na końcu sceny skrypt dogrywa zdania, dla których zabrakło `say()`, i czeka na koniec lektora.
 
@@ -67,7 +69,8 @@ Dokładność to kilka klatek: w filmie tego nie widać, ale do danych treningow
 | Nagranie na kamerze i granice jego gestów | `prepare.py`: `CAMERA_SOURCE`, `CAMERA_HOLD_START`; `record.mjs`: `CAMERA_HOLD` (ta sama wartość), `DZIEN`, `DOBRY` (klatki / fps) | `record`, `render` |
 | Nagrania w archiwum ZIP i ich nazwy | `prepare.py`: `ARCHIVE` (folder = klasa gestu), `NAMES` | `record`, `render` |
 | Kolory, czcionka, wygląd plansz, napisów i etykiety kroku | `remotion/Demo.jsx` (stałe na górze i komponenty) | `render` |
-| Siła i szybkość przybliżeń | `remotion/Demo.jsx`: `MAX_ZOOM`, `ZOOM_FRAMES` | `render` |
+| Siła i szybkość przybliżeń, długość przenikania | `remotion/Demo.jsx`: `MAX_ZOOM`, `ZOOM_FRAMES`, `FADE_FRAMES` | `render` |
+| Najkrótszy czas jednego przybliżenia | `record.mjs`: `ZOOM_MIN` | `record`, `render` |
 | Głośność muzyki (normalnie / pod lektorem) | `remotion/Demo.jsx`: `MUSIC`, `MUSIC_UNDER_VOICE` | `render` |
 | Przerwy na planszach tytułowych | `build-props.mjs`: `NARRATION_DELAY`, `GAP`, `TITLE_TAIL` | `render` |
 | Muzyka | plik `assets/music.mp3` | `render` |
@@ -76,7 +79,7 @@ Dokładność to kilka klatek: w filmie tego nie widać, ale do danych treningow
 
 W funkcjach scen są do dyspozycji:
 - `click`, `type`, `select` i `moveTo`: ruch kursora jak u człowieka;
-- `zoom(lokator, { pad, hold })` przybliża element, a `zoom(null)` wraca do całego ekranu;
+- `zoom(lokator, { pad, hold })` przybliża element, gdy jego prostokąt przestanie się zmieniać, i nie wcześniej niż `ZOOM_MIN` s po poprzednim przybliżeniu; `zoom(null)` wraca do całego ekranu;
 - `fast(() => czekanie, rate)` przyspiesza czekanie;
 - `say()` uruchamia kolejne zdanie lektora;
 - `nav('Dataset Manager')` to link w panelu bocznym.
@@ -99,7 +102,7 @@ Lokatory opierają się na angielskich napisach interfejsu, więc zmiana tekstu 
 
 Wejście, którego nie ma w repozytorium:
 - `assets/videos/<id>.mp4`: nagrania z DC, pobrane z MinIO po ścieżce `filepath` z tabeli `videos`. Na kamerę idzie nagranie 187, do archiwum 189, 191, 175, 160 i 138.
-- `assets/music.mp3`: obecnie Pixabay, „The Mountain – Product Demo”, licencja bez podawania autora.
+- `assets/music.mp3`: obecnie Pixabay, „Presentation Technology” (Paul Yudin), licencja Pixabay bez obowiązku podawania autora.
 
 ## Gdy coś się nie uda
 - **Scena się wysypała:** `out/raw/error.png` pokazuje ekran w chwili błędu, a log podaje lokator, który nie zadziałał.

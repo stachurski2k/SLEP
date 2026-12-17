@@ -18,7 +18,7 @@ studio() { ./studio.sh "$@"; }
 case $step in
   narrate) studio python3 narrate.py ;;
   record) reset; studio python3 prepare.py; studio node record.mjs ;;
-  render) studio sh -c 'node build-props.mjs && npx remotion render remotion/index.jsx Demo out/demo-dc.mp4 --public-dir=out --props=out/props.json' ;;
+  render) studio sh -c 'node build-props.mjs && npx remotion render remotion/index.jsx Demo out/demo-dc.mp4 --public-dir=out --props=out/props.json --crf=26 --x264-preset=slow --audio-bitrate=128k' ;;
   down) docker compose down --remove-orphans ;;
   all) "$0" narrate; "$0" record; "$0" render; "$0" down ;;
   *) echo "nieznany krok: $step" >&2; exit 1 ;;
