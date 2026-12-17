@@ -8,6 +8,7 @@ Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy prac
 - `src/data-collection-backend/AGENTS.md`: backend data-collection (warstwy, Celery, S3, testy);
 - `src/data-collection-frontend/AGENTS.md`: frontend data-collection;
 - `src/language-learning-backend/AGENTS.md`: backend language-learning (baza i migracje).
+- `tools/demo-video-dc/AGENTS.md`: automatyczny film demonstracyjny data-collection (scenariusz, nagranie, montaż).
 
 ## Części projektu
 - `src/data-collection-backend`: FastAPI + SQLAlchemy async + Alembic + Celery + MinIO + MediaPipe (Python 3.12, `uv`).
@@ -15,6 +16,7 @@ Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy prac
 - `src/language-learning-backend` i `src/language-learning-frontend`: aplikacja do nauki (https://localhost:3443).
 - `src/model-service`: rozpoznawanie gestów (FastAPI, PyTorch, MediaPipe, FAISS; :5001).
 - `research/`: eksperymenty i trening modeli.
+- `tools/demo-video-dc`: automatycznie nagrywany film demo data-collection (Playwright, edge-tts, Remotion; wszystko w Dockerze).
 - `docs/site`: dokumentacja projektu (http://localhost:8088); `docs/engineering-project-latex`: praca inżynierska.
 - Wspólne: `docker-compose.yml` (jeden PostgreSQL z osobnymi bazami `slep` dla data-collection i `language_learning` dla language-learning, Redis, MinIO), nakładka GPU `docker-compose.gpu.yml`, `scripts/`, `Makefile`.
 

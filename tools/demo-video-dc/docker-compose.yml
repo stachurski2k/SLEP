@@ -1,0 +1,72 @@
+# Osobne środowisko demo data-collection do nagrania filmu (README.md).
+# Czysta baza i MinIO w tmpfs: po `down` nie zostaje nic, a środowisko deweloperskie (projekt slep) jest nietknięte.
+# Nazwy usług api, s3 i frontendu są takie jak w głównym compose, bo nginx frontendu i backend ich oczekują.
+name: slep-demo-dc
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: slep
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d slep"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+
+  s3:
+    image: cgr.dev/chainguard/minio:latest
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    tmpfs: /data
+    command: server /data
+
+  data-collection-api:
+    build: ../../src/data-collection-backend
+    image: slep-demo-dc-backend
+    environment:
+      - UV_ENVIRONMENT=Development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: uvicorn app.main:app --host 0.0.0.0 --port 5000
+
+  data-collection-worker:
+    image: slep-demo-dc-backend
+    environment:
+      - UV_ENVIRONMENT=Development
+    depends_on:
+      - data-collection-api
+    command: celery -A app.workers.celery_app worker --loglevel=info
+
+  data-collection-frontend:
+    build: ../../src/data-collection-frontend
+    image: slep-demo-dc-frontend
+    depends_on:
+      - data-collection-api
+    # Podgląd z hosta (np. przez tunel SSH): https://localhost:4444
+    ports:
+      - 127.0.0.1:4444:443
+
+  # Nagrywanie i montaż: docker compose run --rm studio <polecenie> (README.md)
+  studio:
+    build: ./studio
+    image: slep-demo-dc-studio
+    profiles: [studio]
+    shm_size: 2gb
+    user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
+    environment:
+      HOME: /tmp/home
+      APP_URL: https://data-collection-frontend
+    working_dir: /work
+    volumes:
+      - ./:/work
