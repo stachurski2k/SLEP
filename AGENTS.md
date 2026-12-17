@@ -4,6 +4,7 @@ Projekt do zbierania i opisywania nagrań polskiego języka migowego, trenowania
 
 Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy pracujesz w danym katalogu:
 - `docs/AGENTS.md`: strony dokumentacji i diagramy architektury;
+- `docs/engineering-project-latex/AGENTS.md`: praca inżynierska (kompilacja, diagramy TikZ, tabele, drzewa katalogów, zrzuty ekranu w jednym stylu);
 - `src/data-collection-backend/AGENTS.md`: backend data-collection (warstwy, Celery, S3, testy);
 - `src/data-collection-frontend/AGENTS.md`: frontend data-collection;
 - `src/language-learning-backend/AGENTS.md`: backend language-learning (baza i migracje).
