@@ -8,6 +8,34 @@
 \setlength{\marginparwidth}{2cm}
 \usepackage[colorinlistoftodos]{todonotes}
 \usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{dirtree}
+\usetikzlibrary{positioning,shapes.multipart,calc,arrows.meta,fit,backgrounds}
+\input{figures/erd-style.tex}
+\input{figures/screenshot-markers.tex}
+% Klikalne odnośniki: spis treści, \ref, \cite, \url i zakładki PDF; ładowany jako ostatni.
+\setlength{\paperwidth}{210mm}  % klasa nie ustawia rozmiaru papieru, a hyperref go potrzebuje
+\setlength{\paperheight}{297mm}
+% Klasa nadpisuje \refstepcounter starą wersją bez kotwic, przez co wszystkie wpisy spisu
+% treści prowadziłyby do tego samego miejsca. Przywracamy definicję z jądra LaTeX-a.
+\makeatletter
+\def\refstepcounter#1{%
+  \UseSocket{refstepcounter}{%
+    \stepcounter{#1}%
+    \edef\reserved@a{#1}%
+    \ifx\reserved@a\ltx@star@counter\else
+      \let\@currentcounter\reserved@a
+    \fi
+    \protected@edef\@currentlabel
+       {\csname p@#1\expandafter\endcsname\csname the#1\endcsname}%
+     \UseSocket{refstepcounter/target}{#1}%
+     \UseTaggingSocket{recordtarget}%
+   }%
+}
+\makeatother
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+% Zakładki PDF bez kropki, którą klasa wstawia przed tytułem sekcji.
+\pdfstringdefDisableCommands{\def\kernsekcyjny{}\def\kernsubsekcyjny{}\def\kernsubsubsekcyjny{}}
 %\drukJednostronny
 
 %% tytuł promotor iautor (\title to komenda standardowa)
