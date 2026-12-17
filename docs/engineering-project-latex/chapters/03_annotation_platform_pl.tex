@@ -10,8 +10,9 @@ Liczba danych dla języka migowego odpowiednich do trenowania modeli opisanych
 w rozdziałach~\ref{chap:isolated-gloss-recognition} i~\ref{chap:text-translation}
 jest niewielka i pochodzi z wielu różnych źródeł, co uzasadniało stworzenie dedykowanej platformy do gromadzenia
 i oznaczania nagrań wideo. W niniejszym rozdziale opisano wymagania funkcjonalne,
-architekturę systemu, API backendu, asynchroniczne potoki przetwarzania wideo
-i eksportu, projekt bazy danych oraz interfejs użytkownika platformy. Kod
+architekturę systemu, uwierzytelnianie i API backendu, asynchroniczne potoki
+przetwarzania wideo, importu i eksportu, projekt bazy danych oraz interfejs
+użytkownika platformy. Kod
 źródłowy projektu jest publicznie dostępny w serwisie GitHub pod adresem
 \url{https://github.com/stachurski2k/SLEP}, gdzie znajduje się również tablica
 projektowa wykorzystywana do zarządzania pracami.
@@ -23,23 +24,30 @@ Główne cele prac programistycznych nad platformą do anotacji obejmowały:
 
 \begin{itemize}
   \item stworzenie aplikacji webowej do gromadzenia i katalogowania zbiorów
-        nagrań wideo w języku migowym;
-  \item zarządzanie zbiorami danych, nagraniami wideo, klipami oraz słownikami
-        klas i typów gestów;
+        nagrań wideo w języku migowym, dostępnej po zalogowaniu, z podziałem
+        uprawnień na użytkowników i administratorów oraz zapisem autora
+        każdego nagrania i klipu;
+  \item zarządzanie zbiorami danych, nagraniami wideo, klipami oraz słownikiem
+        klas gestów (glos);
   \item przechowywanie plików binarnych (nagrań wideo, macierzy punktów
-        charakterystycznych oraz archiwów eksportu) w magazynie obiektowym
-        zgodnym z S3 zamiast w bazie relacyjnej;
-  \item obsługę zarówno przesyłania gotowych nagrań przez podpisane adresy URL
-        do S3, jak i nagrywania gestów bezpośrednio z kamery w przeglądarce;
-  \item asynchroniczne przetwarzanie przesłanych nagrań w tle, tak aby
-        ekstrakcja punktów charakterystycznych ciała, twarzy i dłoni za pomocą
-        MediaPipe nie blokowała żądań HTTP;
+        charakterystycznych oraz archiwów importu i eksportu) w magazynie
+        obiektowym zgodnym z S3 zamiast w bazie relacyjnej;
+  \item obsługę przesyłania pojedynczych nagrań, nagrywania gestów
+        bezpośrednio z kamery w przeglądarce oraz importu całych zbiorów
+        z archiwów ZIP uporządkowanych według klas gestów;
+  \item sprowadzenie nagrań z różnych źródeł do jednego formatu z zachowaniem
+        rzeczywistych czasów klatek, tak aby granice anotacji odpowiadały
+        dokładnie obrazowi widzianemu przez anotatora;
+  \item asynchroniczne przetwarzanie nagrań w tle, tak aby normalizacja wideo
+        i ekstrakcja punktów charakterystycznych sylwetki i dłoni za pomocą
+        MediaPipe nie blokowały żądań HTTP, wraz z możliwością ponownego
+        wyznaczenia punktów bez utraty istniejących anotacji;
   \item udostępnienie przeglądarkowego edytora osi czasu do precyzyjnego
         wyznaczania zakresów klatek i przypisywania etykiet gestów;
-  \item asynchroniczny eksport zaanotowanych zbiorów danych do archiwów ZIP
-        gotowych do wykorzystania w potokach uczenia maszynowego;
-  \item uruchomienie całego środowiska deweloperskiego w kontenerach Docker
-        Compose.
+  \item asynchroniczny eksport zaanotowanych zbiorów danych do archiwów ZIP,
+        w tym w formacie wczytywanym bezpośrednio przez potok trenowania
+        modelu;
+  \item uruchomienie całego środowiska w kontenerach Docker Compose.
 \end{itemize}
 
 \subsection{Architektura systemu i stos technologiczny}
@@ -51,37 +59,44 @@ klient--serwer, podzielonej pomiędzy współpracujące kontenery Docker Compose
 
 \begin{itemize}
   \item \textbf{Frontend SPA (\texttt{data-collection-frontend}, porty
-        \texttt{3000}/\texttt{3444})} -- aplikacja React serwowana przez Nginx
-        (z obsługą HTTPS wymaganą do dostępu do kamery), komunikująca się
-        z backendem przez względne ścieżki HTTP;
+        \texttt{3000}/\texttt{3444})} -- aplikacja React serwowana przez
+        serwer Nginx z obsługą HTTPS, wymaganą przez przeglądarki do dostępu do
+        kamery. Nginx pełni też rolę bramy: żądania pod \texttt{/api/}
+        przekazuje do API, a pod \texttt{/slep-bucket/} do magazynu MinIO, dzięki
+        czemu przeglądarka pobiera i wysyła pliki przez podpisane adresy URL pod
+        tym samym adresem HTTPS co aplikacja;
   \item \textbf{Backend API (\texttt{data-collection-api}, port \texttt{5000})}
         -- asynchroniczny serwis FastAPI udostępniający punkty końcowe REST
-        pod prefiksem \texttt{/api/v1} dla zbiorów danych, nagrań, klipów,
-        słowników gestów, zadań importu i eksportu oraz podpisanych adresów URL
-        do S3;
+        pod prefiksem \texttt{/api/v1}; przy starcie aplikuje migracje
+        schematu bazy, a zadania w tle jedynie zleca;
   \item \textbf{Procesy robocze (\texttt{data-collection-worker}) i monitoring
         (\texttt{data-\allowbreak collection-\allowbreak flower}, port \texttt{5555})} -- zadania Celery
-        wykonujące kosztowną obliczeniowo analizę wideo i budowanie paczek
-        eksportowych poza cyklem żądanie--odpowiedź HTTP;
+        wykonujące normalizację wideo, ekstrakcję punktów charakterystycznych,
+        import archiwów i budowanie paczek eksportowych poza cyklem
+        żądanie--odpowiedź HTTP;
   \item \textbf{Broker kolejki (\texttt{redis}, port \texttt{6379})} --
-        kolejkowanie zadań pomiędzy API FastAPI a procesami roboczymi Celery;
+        kolejkowanie zadań pomiędzy API a procesami roboczymi Celery;
   \item \textbf{Relacyjna baza danych (\texttt{postgres}, PostgreSQL~17)} --
-        przechowywanie metadanych zbiorów, nagrań, klipów, plików punktów
-        charakterystycznych, słowników gestów oraz statusów zadań;
+        przechowywanie metadanych zbiorów, nagrań, klipów, kont użytkowników
+        oraz zleceń zadań;
   \item \textbf{Magazyn obiektowy (\texttt{s3} / \texttt{s3-dev}, MinIO, porty
         \texttt{9000}/\texttt{9001})} -- przechowywanie plików wideo, macierzy
-        punktów charakterystycznych \texttt{.npy} oraz archiwów ZIP eksportu.
+        punktów charakterystycznych \texttt{.npy} oraz archiwów ZIP; wariant
+        \texttt{s3-dev} trzyma dane w katalogu projektu, co ułatwia ich kopię
+        zapasową.
 \end{itemize}
 
 Rozdzielenie warstwy obsługi żądań HTTP od procesów roboczych Celery jest
-istotne ze względu na koszt obliczeniowy dekodowania wideo i ekstrakcji cech.
-Przesłanie nagrania i zlecenie zadania szybko zwraca odpowiedź aplikacji
-klienckiej, podczas gdy analiza klatek lub pakowanie zbioru odbywa się w tle.
+istotne ze względu na koszt obliczeniowy kodowania i dekodowania wideo oraz
+ekstrakcji cech. Przesłanie nagrania i zlecenie zadania szybko zwraca odpowiedź
+aplikacji klienckiej, podczas gdy przetwarzanie klatek lub pakowanie zbioru
+odbywa się w tle, a liczbę procesów roboczych można zwiększać niezależnie od
+API.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/annotation-platform/system-architecture.png}
-  \caption{Schemat architektury systemu platformy do anotacji.}
+  \resizebox{\textwidth}{!}{\input{figures/annotation-platform/system-architecture.tex}}
+  \caption{Schemat architektury systemu platformy do anotacji; strzałki wskazują stronę inicjującą połączenie.}
   \label{fig:system-architecture}
 \end{figure}
 
@@ -106,25 +121,29 @@ anotacji przedstawiono w tabeli~\ref{tab:annotation-tech-stack}.
       \hline
       \raggedright Obsługa multimediów (Web) & \raggedright HTML5 Video, MediaDevices / MediaRecorder API & \raggedright Odtwarzanie nagrań klatka po klatce oraz rejestracja wideo z kamery \tabularnewline
       \hline
-      \raggedright Język i środowisko backendu & \raggedright Python 3.12+, \texttt{uv} & \raggedright Środowisko uruchomieniowe i zarządzanie zależnościami \tabularnewline
+      \raggedright Język i środowisko backendu & \raggedright Python 3.12, \texttt{uv} & \raggedright Środowisko uruchomieniowe i zarządzanie zależnościami \tabularnewline
       \hline
       \raggedright Framework API & \raggedright FastAPI, Uvicorn (ASGI) & \raggedright Asynchroniczne punkty końcowe REST API (\texttt{/api/v1}) \tabularnewline
+      \hline
+      \raggedright Uwierzytelnianie & \raggedright PyJWT, \texttt{bcrypt} & \raggedright Tokeny dostępu JWT i skróty haseł \tabularnewline
       \hline
       \raggedright Walidacja i konfiguracja & \raggedright Pydantic v2, \texttt{pydantic-settings} & \raggedright Walidacja schematów żądań/odpowiedzi i konfiguracji \tabularnewline
       \hline
       \raggedright Warstwa ORM i migracje & \raggedright SQLAlchemy 2.0 Async, Alembic & \raggedright Asynchroniczny dostęp do danych (\texttt{AsyncSession}) i migracje schematu \tabularnewline
       \hline
-      \raggedright Sterownik i silnik DB & \raggedright \texttt{asyncpg}, \texttt{psycopg2-binary}, PostgreSQL 17 & \raggedright Relacyjna baza danych dla metadanych i zadań \tabularnewline
+      \raggedright Sterownik i silnik DB & \raggedright \texttt{asyncpg}, \texttt{psycopg2-binary}, PostgreSQL 17 & \raggedright Relacyjna baza danych dla metadanych i zleceń \tabularnewline
       \hline
-      \raggedright Przetwarzanie w tle & \raggedright Celery 5, Redis 7, Flower & \raggedright Kolejkowanie i wykonywanie zadań importu i eksportu w tle \tabularnewline
+      \raggedright Przetwarzanie w tle & \raggedright Celery 5, Redis 7, Flower & \raggedright Kolejkowanie i wykonywanie zadań importu, przeliczania i eksportu \tabularnewline
       \hline
-      \raggedright Magazyn obiektowy & \raggedright MinIO / S3, \texttt{boto3} & \raggedright Składowanie wideo, plików \texttt{.npy}, paczek ZIP i podpisane URL \tabularnewline
+      \raggedright Magazyn obiektowy & \raggedright MinIO / S3, \texttt{boto3} & \raggedright Składowanie wideo, plików \texttt{.npy}, archiwów ZIP i podpisane URL \tabularnewline
       \hline
-      \raggedright Analiza wideo i ekstrakcja & \raggedright MediaPipe Tasks, \texttt{imageio} (\texttt{ffmpeg}), NumPy & \raggedright Dekodowanie klatek, \texttt{HolisticLandmarker} i zapis macierzy \texttt{.npy} \tabularnewline
+      \raggedright Przetwarzanie wideo & \raggedright \texttt{ffmpeg} (\texttt{imageio-ffmpeg}), PyAV & \raggedright Normalizacja nagrań do H.264 oraz dekodowanie klatek wraz z ich czasami \tabularnewline
       \hline
-      \raggedright Testy i jakość kodu & \raggedright \texttt{pytest}, \texttt{httpx}, ESLint & \raggedright Testy jednostkowe/API backendu oraz statyczna analiza frontendu \tabularnewline
+      \raggedright Ekstrakcja cech & \raggedright MediaPipe Tasks, NumPy & \raggedright Modele \texttt{HandLandmarker} i \texttt{PoseLandmarker}, zapis macierzy \texttt{.npy} \tabularnewline
       \hline
-      \raggedright Infrastruktura & \raggedright Docker, Docker Compose, Nginx & \raggedright Konteneryzacja usług i serwowanie aplikacji klienckiej \tabularnewline
+      \raggedright Testy i jakość kodu & \raggedright \texttt{pytest}, \texttt{httpx}, ESLint & \raggedright Testy jednostkowe i API backendu (także na bazie PostgreSQL) oraz statyczna analiza frontendu \tabularnewline
+      \hline
+      \raggedright Infrastruktura & \raggedright Docker, Docker Compose, Nginx & \raggedright Konteneryzacja usług, serwowanie aplikacji klienckiej i przekazywanie ruchu do API i S3 \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -138,13 +157,19 @@ w klasycznej architekturze warstwowej (rysunek~\ref{fig:backend-structure}),
 rozdzielającej odpowiedzialności pomiędzy:
 \begin{itemize}
   \item \textbf{routery API (\texttt{app/api/v1/})} -- definicje punktów
-        końcowych FastAPI i walidację danych wejściowych Pydantic;
+        końcowych FastAPI, walidację danych wejściowych Pydantic oraz kontrolę
+        dostępu przez zależności \texttt{get\_current\_user}
+        i \texttt{require\_admin};
   \item \textbf{serwisy (\texttt{app/services/})} -- orkiestrację operacji
-        złożonych: \texttt{VideoService} (import i upload nagrań),
-        \texttt{ExportDatasetService} (zlecanie eksportu), \texttt{S3Service}
-        (integracja z MinIO/S3 i podpisywanie URL),
-        \texttt{Landmark\allowbreak Extraction\allowbreak Service} (ekstrakcja cech MediaPipe) oraz
-        moduł \texttt{task\_queue} (\texttt{commit\_and\_enqueue});
+        złożonych: \texttt{AuthService} (konta i tokeny),
+        \texttt{DatasetService} i \texttt{VideoService} (zbiory, nagrania,
+        import i usuwanie wraz z plikami), \texttt{ExportDatasetService}
+        (zlecanie eksportu), \texttt{S3Service} (integracja z MinIO/S3
+        i podpisywanie URL), \texttt{Landmark\allowbreak Extraction\allowbreak Service}
+        (ekstrakcja cech MediaPipe), a także moduły normalizacji wideo
+        (\texttt{video\_\allowbreak normalization}), odczytu archiwów zbiorów
+        (\texttt{dataset\_\allowbreak archive}) i kolejkowania zadań
+        (\texttt{task\_queue});
   \item \textbf{warstwę CRUD (\texttt{app/crud/})} -- operacje bazodanowe na
         asynchronicznej sesji \texttt{AsyncSession} (z pulą połączeń
         \texttt{pool\_size=10}, \texttt{max\_overflow=20});
@@ -152,13 +177,36 @@ rozdzielającej odpowiedzialności pomiędzy:
         \texttt{app/schemas/})} -- odwzorowanie tabel PostgreSQL (zarządzane
         przez migracje Alembic) oraz kontrakty odpowiedzi;
   \item \textbf{zadania asynchroniczne (\texttt{app/workers/})} -- konfigurację
-        Celery oraz zadania \texttt{process\_video} i
-        \texttt{export\_dataset\_task}.
+        Celery oraz zadania \texttt{process\_video},
+        \texttt{recompute\_landmarks}, \texttt{import\_dataset\_archive}
+        i \texttt{export\_dataset\_task}.
 \end{itemize}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.5\textwidth]{figures/annotation-platform/backend-structure.png}
+  \begin{minipage}{0.8\textwidth}
+    \footnotesize
+    \setlength{\DTbaselineskip}{12pt}
+    \DTsetlength{0.2em}{1em}{0.2em}{0.4pt}{1.6pt}
+    \dirtree{%
+      .1 \texttt{src/data-collection-backend/}.
+      .2 \texttt{app/}.
+      .3 \texttt{api/v1/}\DTcomment{routery: \texttt{auth}, \texttt{users}, \texttt{datasets}, \texttt{videos}, \ldots}.
+      .3 \texttt{core/}\DTcomment{konfiguracja i logowanie}.
+      .3 \texttt{crud/}\DTcomment{operacje bazodanowe}.
+      .3 \texttt{db/}\DTcomment{sesja bazy i migracje przy starcie}.
+      .3 \texttt{models/}\DTcomment{modele SQLAlchemy}.
+      .3 \texttt{schemas/}\DTcomment{schematy Pydantic}.
+      .3 \texttt{services/}\DTcomment{logika aplikacji, S3, MediaPipe, ffmpeg}.
+      .3 \texttt{workers/}\DTcomment{konfiguracja i zadania Celery}.
+      .3 \texttt{dependencies.py}\DTcomment{sesja, S3, zalogowany użytkownik}.
+      .3 \texttt{main.py}\DTcomment{aplikacja FastAPI i rejestracja routerów}.
+      .2 \texttt{alembic/versions/}\DTcomment{migracje schematu bazy}.
+      .2 \texttt{tests/}\DTcomment{testy \texttt{pytest}}.
+      .2 \texttt{Dockerfile}\DTcomment{obraz API i workera z modelami MediaPipe}.
+      .2 \texttt{pyproject.toml}\DTcomment{zależności (\texttt{uv})}.
+    }
+  \end{minipage}
   \caption{Struktura projektu backendu platformy do anotacji.}
   \label{fig:backend-structure}
 \end{figure}

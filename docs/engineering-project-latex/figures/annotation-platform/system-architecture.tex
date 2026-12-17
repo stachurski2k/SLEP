@@ -1,0 +1,51 @@
+%% Architektura systemu platformy do anotacji (rysunek fig:system-architecture).
+%% Kolory: figures/erd-style.tex. Strzałka wskazuje kierunek wywołania (kto inicjuje połączenie).
+\begin{tikzpicture}[
+    comp/.style={draw=erdline, line width=0.5pt, rounded corners=2pt, fill=#1,
+                 minimum width=2.7cm, minimum height=1.25cm, align=center,
+                 font=\sffamily\footnotesize, inner sep=3pt},
+    comp/.default=white,
+    sub/.style={font=\sffamily\scriptsize, text=erdtype},
+    call/.style={-{Stealth[length=2mm]}, draw=erdline, line width=0.6pt},
+    lbl/.style={font=\sffamily\scriptsize, text=erdline, inner sep=1.5pt},
+  ]
+  \colorlet{webfill}{erdhead!12}
+  \colorlet{appfill}{erdhead!22}
+  \colorlet{datafill}{erdtype!18}
+
+  % --- komponenty ---
+  \node[comp=white] (browser) at (-0.4,-2.6)
+    {\textbf{Przeglądarka}\\[1pt]\textcolor{erdtype}{\scriptsize SPA React}\\[-1pt]\textcolor{erdtype}{\scriptsize kamera, pliki}};
+  \node[comp=webfill] (nginx) at (3.5,-2.6)
+    {\textbf{nginx}\\[1pt]\textcolor{erdtype}{\scriptsize data-collection-}\\[-2pt]\textcolor{erdtype}{\scriptsize frontend, HTTPS}};
+  \node[comp=appfill] (api) at (7,-0.9)
+    {\textbf{API FastAPI}\\[1pt]\textcolor{erdtype}{\scriptsize data-collection-api}};
+  \node[comp=datafill] (s3) at (7,-4.3)
+    {\textbf{MinIO (S3)}\\[1pt]\textcolor{erdtype}{\scriptsize nagrania, \texttt{.npy}, ZIP}};
+  \node[comp=datafill] (db) at (10.5,-0.9)
+    {\textbf{PostgreSQL}\\[1pt]\textcolor{erdtype}{\scriptsize metadane, zlecenia}};
+  \node[comp=appfill] (worker) at (10.5,-4.3)
+    {\textbf{Worker Celery}\\[1pt]\textcolor{erdtype}{\scriptsize ffmpeg, PyAV,}\\[-2pt]\textcolor{erdtype}{\scriptsize MediaPipe}};
+  \node[comp=datafill] (redis) at (14,-2.6)
+    {\textbf{Redis}\\[1pt]\textcolor{erdtype}{\scriptsize kolejka zadań}};
+  \node[comp=webfill] (flower) at (14,-5.4)
+    {\textbf{Flower}\\[1pt]\textcolor{erdtype}{\scriptsize podgląd zadań}};
+
+  % --- połączenia ---
+  \draw[call] (browser) -- node[lbl, above] {HTTPS} (nginx);
+  \draw[call] (nginx.north) |- node[lbl, pos=0.75, above] {\texttt{/api/}} (api.west);
+  \draw[call] (nginx.south) |- node[lbl, pos=0.75, below] {\texttt{/slep-bucket/}} (s3.west);
+  \draw[call] (api) -- node[lbl, above] {SQL} (db);
+  \draw[call] (api) -- node[lbl, right, align=left] {pliki,\\podpisane URL} (s3);
+  \draw[call] (api.north) -- ++(0,0.55) -| node[lbl, pos=0.25, above] {publikacja zadań} (redis.north);
+  \draw[call] (worker) -- node[lbl, right] {SQL} (db);
+  \draw[call] (worker) -- node[lbl, above] {pliki} (s3);
+  \draw[call] (worker.east) -- ++(0.55,0) |- node[lbl, pos=0.3, right] {pobranie} (redis.west);
+  \draw[call] (flower) -- (redis);
+
+  % --- granica Docker Compose ---
+  \begin{scope}[on background layer]
+    \node[draw=erdline, dashed, rounded corners=4pt, inner sep=6mm, fit=(nginx) (api) (s3) (db) (worker) (redis) (flower)] (compose) {};
+  \end{scope}
+  \node[lbl, anchor=south west, font=\sffamily\scriptsize\bfseries] at (compose.north west) {Docker Compose};
+\end{tikzpicture}

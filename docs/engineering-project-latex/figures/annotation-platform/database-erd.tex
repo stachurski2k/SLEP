@@ -1,10 +1,10 @@
 %% Diagram ERD bazy platformy do anotacji (rysunek fig:annotation-database-erd).
 %% Styl i makra: figures/erd-style.tex. Typy gestów są pominięte (do usunięcia z aplikacji).
-%% Kolumny: A (x=0) importy i konta, B (x=5.4) zbiory i eksporty, C (x=10.8) nagrania.
+%% Kolumny: A (x=0) importy i konta, B (x=5.7) zbiory i eksporty, C (x=11.4) nagrania.
 \begin{tikzpicture}[node distance=7mm]
 
   % --- kolumna B: zbiory i eksporty ---
-  \node[dbtable] (datasets) at (5.4,0) {\dbtitle{datasets}\nodepart{two}\dbrows{
+  \node[dbtable] (datasets) at (5.7,0) {\dbtitle{datasets}\nodepart{two}\dbrows{
     \dbpk{id}{int} \\
     \dbcol{name}{varchar UQ} \\
     \dbcol{description}{varchar} \\
@@ -33,7 +33,7 @@
     \dbfk{created\_by\_id}{int} }};
 
   % --- kolumna C: nagrania ---
-  \node[dbtable] (videos) at (10.8,0) {\dbtitle{videos}\nodepart{two}\dbrows{
+  \node[dbtable] (videos) at (11.4,0) {\dbtitle{videos}\nodepart{two}\dbrows{
     \dbpk{id}{int} \\
     \dbcol{name}{varchar} \\
     \dbcol{filepath}{varchar} \\
