@@ -1,8 +1,8 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Rozdział 2: Przegląd literatury
+%% Rozdział 2: Podstawy teoretyczne i przegląd rozwiązań
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\section{Przegląd literatury}
+\section{Podstawy teoretyczne i przegląd rozwiązań}
 \label{chap:related-work}
 
 \subsection{Rozpoznawanie i tłumaczenie języka migowego (SLR/SLT)}
@@ -14,10 +14,10 @@ pośredniej reprezentacji glosowej, wprowadzonej w rozdziale~\ref{chap:introduct
 kierunkowych: \emph{wideo--glosy} i \emph{glosy--tekst} po stronie rozpoznawania
 oraz \emph{tekst--glosy} i \emph{glosy--wideo} z wykorzystaniem awatara po stronie
 generowania. Niniejszy projekt koncentruje się najpierw na etapie wideo--glosy
-(rozdział~\ref{chap:isolated-gloss-recognition}), a następnie obejmuje tłumaczenie
-między glosami a tekstem (rozdział~\ref{chap:text-translation}) oraz integrację
-obu komponentów w potok przetwarzania na poziomie zdań
-(rozdział~\ref{chap:sentence-level-translation}).
+(rozdział~\ref{chap:isolated-gloss-recognition}), a następnie obejmuje
+rozpoznawanie ciągłych sekwencji glos w czasie rzeczywistym
+(rozdział~\ref{chap:realtime-recognition}). Tłumaczenie między glosami a tekstem
+pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
 
 Rozpoznawanie glos na podstawie wideo jest nietrywialne nawet w wariancie
 izolowanym, w którym każde nagranie wejściowe zawiera pojedynczy, uprzednio
@@ -156,26 +156,6 @@ ograniczenie architektury modelu przyjętej
 w rozdziale~\ref{chap:isolated-gloss-recognition}; możliwość jego wprowadzenia
 ponownie omówiono w podrozdziale~\ref{sec:gloss-recognition-discussion} jako
 kierunek dalszych prac.
-
-\subsection{Modele NLP dla języka migowego}
-\label{sec:nlp-models-sign-language}
-
-Poza rozpoznawaniem wizualnym tłumaczenie glos na tekst i tekstu na glosy pozwala
-ująć przetwarzanie języka migowego jako problem NLP typu sekwencja--sekwencja.
-Zazwyczaj rozwiązuje się go za pomocą architektur enkoder--dekoder opartych
-na transformerach, operujących na sekwencjach tokenów glos, a nie wyłącznie
-na surowym tekście (zob. systemy tłumaczenia oparte na transformerach wspomniane
-w podrozdziale~\ref{sec:video-to-gloss-methods}
-\cite{review2024dlprocessing}).
-
-\todo{DO UZUPEŁNIENIA: Należy przedstawić przegląd modeli NLP stosowanych
-bezpośrednio do tłumaczenia glos na tekst i tekstu na glosy (gloss2text /
-text2gloss) -- np. modeli tłumaczenia języka migowego typu sekwencja--sekwencja
-oraz opartych na transformerach (Camgoz i in., Sign Language Transformers),
-dostrajania wstępnie wytrenowanych modeli językowych do tłumaczenia glos,
-tłumaczenia wstecznego oraz strategii augmentacji danych dla niewielkich korpusów
-glosowych. Ten podrozdział powinien stanowić uzasadnienie wyborów dotyczących
-modelowania dokonanych w rozdziale~\ref{chap:text-translation}.}
 
 \subsection{Istniejące systemy i benchmarki}
 \label{sec:existing-systems-benchmarks}

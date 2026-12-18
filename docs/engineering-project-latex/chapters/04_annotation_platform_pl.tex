@@ -1,13 +1,13 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Rozdział 3: Platforma do anotacji
+%% Rozdział 4: Platforma do zbierania i anotacji danych
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\section{Platforma do anotacji}
+\section{Platforma do zbierania i anotacji danych}
 \label{chap:annotation-platform}
 \emergencystretch=3em
 
 Liczba danych dla języka migowego odpowiednich do trenowania modeli opisanych
-w rozdziałach~\ref{chap:isolated-gloss-recognition} i~\ref{chap:text-translation}
+w rozdziałach~\ref{chap:isolated-gloss-recognition} i~\ref{chap:realtime-recognition}
 jest niewielka i pochodzi z wielu różnych źródeł, co uzasadniało stworzenie dedykowanej platformy do gromadzenia
 i oznaczania nagrań wideo. W niniejszym rozdziale opisano wymagania funkcjonalne,
 architekturę systemu, uwierzytelnianie i API backendu, asynchroniczne potoki
@@ -49,6 +49,11 @@ Główne cele prac programistycznych nad platformą do anotacji obejmowały:
         modelu;
   \item uruchomienie całego środowiska w kontenerach Docker Compose.
 \end{itemize}
+
+\subsection{Standard anotacji}
+\label{sec:annotation-standard}
+
+\todo[inline]{DO UZUPEŁNIENIA: standard oznaczania nagrań: słowa i litery alfabetu palcowego traktowane jako glosy, granice klipów, rola anotatora (punkt~2 formularza).}
 
 \subsection{Architektura systemu i stos technologiczny}
 \label{sec:annotation-system-architecture}
@@ -261,60 +266,16 @@ parę tokenów -- równoległe żądania czekają na to samo odświeżenie -- i 
 żądanie, a gdy odświeżenie się nie powiedzie, czyści sesję i wyświetla stronę
 logowania.
 
-\subsection{Zestawienie API}
+\subsection{Interfejs REST API}
 \label{sec:annotation-backend-api}
 
 Interfejs REST API obejmuje dziesięć grup zasobów zamontowanych pod wspólnym
 prefiksem \texttt{/api/v1}. Pełne zestawienie punktów końcowych przedstawiono
-w tabeli~\ref{tab:annotation-api-endpoints}; ścieżki podano w niej względem
+w tabeli~\ref{tab:annotation-api-endpoints} w dodatku~\ref{app:api}; ścieżki podano w niej względem
 prefiksu \texttt{/api/v1}, a gwiazdką ($^{\ast}$) oznaczono operacje dostępne
 tylko dla administratora. Listy zasobów są stronicowane
 (parametry \texttt{page} i \texttt{limit}), a lista nagrań zwraca dodatkowo
 łączną liczbę wyników w nagłówku \texttt{X-Total-Count}.
-
-\begin{center}
-  \begin{minipage}{\textwidth}
-    \centering
-    \linespread{1.05}\scriptsize
-    \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.12}
-    \captionof{table}{Zestawienie punktów końcowych REST API serwisu \texttt{data-collection-api}.}
-    \label{tab:annotation-api-endpoints}
-    \begin{tabular}{p{2.4cm}p{6.4cm}p{5.0cm}}
-      \hline
-      \textbf{Obszar} & \textbf{Metoda i ścieżka} & \textbf{Opis funkcjonalności} \tabularnewline
-      \hline
-      \texttt{auth} & \raggedright\texttt{POST /auth/\allowbreak register}, \texttt{POST /auth/\allowbreak login} & \raggedright Rejestracja i logowanie; zwracają parę tokenów \tabularnewline
-      \texttt{auth} & \raggedright\texttt{POST /auth/\allowbreak refresh}, \texttt{POST /auth/\allowbreak logout}, \texttt{GET /auth/\allowbreak me} & \raggedright Rotacja i unieważnienie tokenu, dane zalogowanego użytkownika \tabularnewline
-      \texttt{users} & \raggedright\texttt{GET /users/}$^{\ast}$, \texttt{PATCH /users/\allowbreak \{id\}/\allowbreak role}$^{\ast}$ & \raggedright Lista kont i zmiana roli \tabularnewline
-      \hline
-      \texttt{datasets} & \raggedright\texttt{GET, POST /datasets/} & \raggedright Lista i tworzenie zbioru (unikalna nazwa) \tabularnewline
-      \texttt{datasets} & \raggedright\texttt{GET, PATCH /datasets/\allowbreak \{id\}}, \texttt{DELETE /datasets/\allowbreak \{id\}}$^{\ast}$ & \raggedright Odczyt, edycja, usunięcie (opcjonalnie razem z nagraniami) \tabularnewline
-      \texttt{datasets} & \raggedright\texttt{GET /datasets/\allowbreak \{id\}/\allowbreak stats} & \raggedright Statystyki zbioru (m.in.\ liczba klipów w klasach) \tabularnewline
-      \texttt{datasets} & \raggedright\texttt{POST /datasets/\allowbreak \{id\}/\allowbreak videos} & \raggedright Przypisanie nagrań bez zbioru do zbioru \tabularnewline
-      \texttt{datasets} & \raggedright\texttt{POST /datasets/\allowbreak \{id\}/\allowbreak recompute-landmarks} & \raggedright Zlecenie przeliczenia punktów wszystkich nagrań zbioru \tabularnewline
-      \hline
-      \texttt{videos} & \raggedright\texttt{GET /videos/} & \raggedright Lista nagrań z filtrami: zbiór, brak zbioru, nazwa, klasa gestu, autor, brak klipów \tabularnewline
-      \texttt{videos} & \raggedright\texttt{GET, PATCH, DELETE /videos/\allowbreak \{id\}}, \texttt{POST /videos/\allowbreak bulk-delete} & \raggedright Szczegóły nagrania, edycja i usunięcie (pojedyncze lub wielu naraz) \tabularnewline
-      \texttt{videos} & \raggedright\texttt{POST /videos/\allowbreak recompute-landmarks} & \raggedright Zlecenie przeliczenia punktów wybranych nagrań \tabularnewline
-      \texttt{videos} & \raggedright\texttt{GET, POST /videos/\allowbreak \{id\}/\allowbreak clips}, \texttt{PATCH, DELETE /videos/\allowbreak clips/\allowbreak \{id\}} & \raggedright Lista, dodanie, edycja i usunięcie klipów nagrania \tabularnewline
-      \texttt{videos} & \raggedright\texttt{GET, POST /videos/\allowbreak \{id\}/\allowbreak landmarks}, \texttt{PATCH, DELETE /videos/\allowbreak landmarks/\allowbreak \{id\}} & \raggedright Rekordy plików punktów charakterystycznych nagrania \tabularnewline
-      \hline
-      \texttt{gesture-classes} & \raggedright\texttt{GET /gesture-classes/}, \texttt{GET /gesture-classes/\allowbreak \{id\}}, \texttt{POST}$^{\ast}$, \texttt{PATCH}$^{\ast}$, \texttt{DELETE}$^{\ast}$ & \raggedright Słownik klas gestów (glos) \tabularnewline
-      \hline
-      \texttt{import-video-\allowbreak jobs} & \raggedright\texttt{POST /import-video-jobs/}, \texttt{POST /import-video-jobs/\allowbreak upload} & \raggedright Import nagrania z klucza S3 albo bezpośredni upload (do 200~MB), opcjonalnie z klipem \tabularnewline
-      \texttt{import-video-\allowbreak jobs} & \raggedright\texttt{GET /import-video-jobs/}, \texttt{GET, DELETE /import-video-jobs/\allowbreak \{id\}} & \raggedright Lista, status i usunięcie zlecenia importu \tabularnewline
-      \texttt{import-dataset-\allowbreak jobs} & \raggedright\texttt{POST, GET /import-dataset-jobs/}, \texttt{GET /import-dataset-jobs/\allowbreak \{id\}} & \raggedright Import zbioru z archiwum ZIP, lista niezakończonych importów z postępem nagrań \tabularnewline
-      \hline
-      \texttt{export-dataset-\allowbreak jobs} & \raggedright\texttt{POST, GET /export-dataset-jobs/}, \texttt{GET /export-dataset-jobs/\allowbreak \{id\}}, \texttt{DELETE}$^{\ast}$ & \raggedright Zlecenie eksportu we wskazanym formacie, lista, status i usunięcie \tabularnewline
-      \texttt{export-dataset-\allowbreak jobs} & \raggedright\texttt{GET /export-dataset-jobs/\allowbreak \{id\}/\allowbreak download-url} & \raggedright Podpisany adres do pobrania archiwum ZIP \tabularnewline
-      \texttt{exported-\allowbreak datasets} & \raggedright\texttt{GET /exported-datasets/}, \texttt{GET /exported-datasets/\allowbreak \{id\}} & \raggedright Migawki wykonanych eksportów \tabularnewline
-      \hline
-      \texttt{s3} & \raggedright\texttt{POST /s3/\allowbreak upload-url}, \texttt{POST /s3/\allowbreak download-url} & \raggedright Podpisane adresy \texttt{PUT} i \texttt{GET} do przesłania i pobrania pliku \tabularnewline
-      \hline
-    \end{tabular}
-  \end{minipage}
-\end{center}
 
 \subsection{Asynchroniczne przetwarzanie wideo i format danych}
 \label{sec:annotation-data-format}
@@ -999,3 +960,8 @@ nadawać i odbierać rolę administratora.
   \caption{Zarządzanie kontami użytkowników (adresy e-mail zostały rozmyte).}
   \label{fig:ui-users}
 \end{figure}
+
+\subsection{Weryfikacja}
+\label{sec:annotation-verification}
+
+\todo[inline]{DO UZUPEŁNIENIA: opis testów backendu (\texttt{pytest}, testy z bazą danych) i tego, co obejmują.}

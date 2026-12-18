@@ -1,6 +1,6 @@
 # Praca inżynierska (`docs/engineering-project-latex`)
 
-Obowiązują też zasady z głównego `AGENTS.md`. Pracę pisze kilka osób, każda swój rozdział; te zasady trzymają rysunki, tabele i zrzuty w jednym stylu. Wzorem jest rozdział o platformie do anotacji (`chapters/03_annotation_platform_pl.tex`).
+Obowiązują też zasady z głównego `AGENTS.md`. Pracę pisze kilka osób, każda swój rozdział; te zasady trzymają rysunki, tabele i zrzuty w jednym stylu. Wzorem jest rozdział o platformie do zbierania i anotacji danych (`chapters/04_annotation_platform_pl.tex`).
 
 ## Struktura
 - `SLEP.tex`: preambuła i lista rozdziałów. Kompilowane są tylko rozdziały `chapters/*_pl.tex` i `chapters/09_bibliography.tex`; praca jest po polsku.
@@ -48,7 +48,7 @@ Pojedynczy diagram szybciej sprawdzisz w samodzielnym pliku `standalone` z tą s
 - Kolumny o stałej szerokości `p{...}` sumujące się do ok. 13,8 cm (szerokość tekstu to 15 cm), `\footnotesize` (duże zestawienia `\scriptsize`), `\setlength{\tabcolsep}{4pt}`, `\renewcommand{\arraystretch}{1.15}`.
 - Linie poziome `\hline` (nagłówek i grupy wierszy), bez linii pionowych; komórki tekstowe z `\raggedright`, koniec wiersza `\tabularnewline`.
 - Długie nazwy w `\texttt` łam przez `\allowbreak` po `_` lub `/`, np. `\texttt{import\_dataset\_\allowbreak jobs}`; nie zostawiaj wierszy wystających poza kolumnę.
-- Wzór: tabela API i tabele bazy w `chapters/03_annotation_platform_pl.tex`.
+- Wzór: tabela API w `chapters/10_appendices_pl.tex` i tabele bazy w `chapters/04_annotation_platform_pl.tex`.
 
 ## Struktura katalogów i plików
 - Zawsze `dirtree` w rysunku, nigdy `verbatim` ani obrazek:
@@ -81,4 +81,5 @@ Pojedynczy diagram szybciej sprawdzisz w samodzielnym pliku `standalone` z tą s
 - Etykiety z prefiksem: `sec:`, `fig:`, `tab:`; unikalne w całej pracy (duplikaty widać w logu jako `multiply defined`).
 - Odwołania z twardą spacją: `rysunek~\ref{...}`, `tabela~\ref{...}`, `podrozdział~\ref{...}`.
 - Nazwy z kodu w `\texttt` z `\_`; ścieżki z `\allowbreak` po `/`.
-- Opisuj stan kodu na gałęzi głównej; przed opisem funkcji sprawdź ją w kodzie i w dokumentacji `docs/site/`. Ograniczenia i dalsze prace wszystkich części trafiają do rozdziału „Wnioski” (`08_conclusions_pl.tex`), nie do rozdziałów opisowych.
+- Opisuj stan kodu na gałęzi głównej; przed opisem funkcji sprawdź ją w kodzie i w dokumentacji `docs/site/`. Ograniczenia i dalsze prace wszystkich części trafiają do rozdziału „Podsumowanie” (`08_conclusions_pl.tex`), nie do rozdziałów opisowych.
+- Brakującą treść oznaczaj `\todo[inline]{DO UZUPEŁNIENIA: …}` (pakiet `todonotes`): co trzeba napisać i, jeśli dotyczy, który punkt formularza tematu pracy to pokrywa. Przed oddaniem w pracy nie może zostać żaden `\todo`.

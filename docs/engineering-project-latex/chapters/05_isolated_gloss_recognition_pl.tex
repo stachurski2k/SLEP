@@ -1,8 +1,8 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Rozdział 4: Rozpoznawanie izolowanych glos (video2gloss)
+%% Rozdział 5: Rozpoznawanie izolowanych glos
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\section{Rozpoznawanie izolowanych glos (video2gloss)}
+\section{Rozpoznawanie izolowanych glos}
 \label{chap:isolated-gloss-recognition}
 
 W celu realizacji zadania przekształcania obrazu wideo na glosę, wprowadzonego w
@@ -377,10 +377,10 @@ Pooling zapewnia stały rozmiar embeddingu i agreguje informację z całej sekwe
     \centering
     \includegraphics[width=\linewidth]{figures/train-results/val-class-no-pool.png}
     \caption{Trening bez poolingu}
-    \label{fig:class_no_aug}
+    \label{fig:class_no_pool}
   \end{subfigure}
   \caption{Porówniane wpływu metod treningu na wizualizacji t-SNE}
-  \label{fig:training-ema-comparison}
+  \label{fig:tsne-training-comparison}
 \end{figure}
 
 Trening wykorzystuje optymalizator Adam z początkowym współczynnikiem uczenia
@@ -504,6 +504,16 @@ prowadzona wyłącznie z wykorzystaniem enkodera Transformer.
 odległości par pozytywnych/negatywnych oraz marginesu odległości dla enkoderów
 LSTM, BiLSTM, GRU i BiGRU (w raporcie źródłowym dostępna była jedynie wartość
 90.75\% dokładności Transformera), aby uzupełnić tabelę porównawczą.}
+
+\subsection{Wyniki na zbiorze PJM}
+\label{sec:gloss-recognition-pjm}
+
+\todo[inline]{DO UZUPEŁNIENIA: własny zbiór PJM zebrany na platformie (7 glos, 250 nagrań) i wyniki modelu wytrenowanego na tym zbiorze.}
+
+\subsection{Transfer z ASL do PJM}
+\label{sec:gloss-recognition-transfer}
+
+\todo[inline]{DO UZUPEŁNIENIA: skuteczność modelu wytrenowanego na ASL dla glos PJM: dokładność k-NN, wizualizacja przestrzeni cech, porównanie z modelem trenowanym na PJM.}
 
 \subsection{Analiza i dyskusja}
 \label{sec:gloss-recognition-discussion}
@@ -657,7 +667,7 @@ sekwencje według znaczników czasu niezależnie od wartości cech, DTW wyrównu
 je na podstawie zawartości. Mechanizm jest obecnie dostępny w benchmarku jako
 drugi etap po wybraniu kandydatów przez FAISS; tryb rozpoznawania na żywo
 wykorzystuje bezpośrednie wyszukiwanie FAISS oraz stabilizację predykcji
-opisaną w Rozdziale~\ref{chap:sentence-level-translation}. Aby odległości
+opisaną w Rozdziale~\ref{chap:realtime-recognition}. Aby odległości
 wyrównania wyznaczane przez DTW były znaczące, porównywane sekwencje muszą
 znajdować się we wspólnej, geometrycznie spójnej przestrzeni. Jest to rolą
 dekodera rekonstrukcyjnego wprowadzonego w tym rozdziale, który ogranicza
@@ -745,4 +755,4 @@ obsługuje wyłącznie rozpoznawanie izolowane: każda sekwencja wejściowa
 odpowiada pojedynczej, wstępnie wysegmentowanej glosie. Rozszerzenie
 w kierunku ciągłych, niesegmentowanych sekwencji migania -- w których
 granice pomiędzy glosami są nieznane i muszą być wyznaczane jednocześnie
-z tożsamością glosy -- jest przedmiotem Rozdziału~\ref{chap:sentence-level-translation}.
+z tożsamością glosy -- jest przedmiotem Rozdziału~\ref{chap:realtime-recognition}.

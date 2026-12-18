@@ -1,8 +1,9 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Rozdział 1: Wprowadzenie
+%% Rozdział 1: Wstęp
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\section{Wprowadzenie}
+%% Nagłówek „Wstęp” wstawia klasa (makro \wstep po spisie treści);
+%% etykieta wskazuje ten rozdział.
 \label{chap:introduction}
 
 \subsection{Motywacja i kontekst}
@@ -87,22 +88,20 @@ izolowane, uprzednio wyodrębnione znaki).}
 \label{sec:thesis-structure}
 
 Dalsza część pracy ma następującą strukturę.
-Rozdział~\ref{chap:related-work} zawiera przegląd dotychczasowych badań nad
-rozpoznawaniem i tłumaczeniem języka migowego, obejmujący metody przekształcania
-wideo w glosy, modele przetwarzania języka naturalnego (NLP) stosowane do języka
-migowego oraz istniejące systemy i benchmarki.
-Rozdział~\ref{chap:annotation-platform} opisuje platformę do anotacji stworzoną
-w celu gromadzenia i oznaczania zbiorów nagrań wideo wykorzystywanych w pracy.
+Rozdział~\ref{chap:related-work} przedstawia podstawy teoretyczne oraz przegląd
+dotychczasowych badań i istniejących rozwiązań w zakresie rozpoznawania języka
+migowego.
+Rozdział~\ref{chap:system-concept} opisuje koncepcję całego systemu: wymagania,
+architekturę, przepływ danych i najważniejsze decyzje projektowe.
+Rozdział~\ref{chap:annotation-platform} opisuje platformę stworzoną w celu
+gromadzenia i oznaczania nagrań wideo wykorzystywanych w pracy.
 Rozdział~\ref{chap:isolated-gloss-recognition} przedstawia model rozpoznawania
 izolowanych glos (wideo--glosy), w tym zbiór danych, potok przetwarzania wstępnego,
 architekturę modelu i wyniki eksperymentów.
-Rozdział~\ref{chap:text-translation} dotyczy tłumaczenia między sekwencjami glos
-a tekstem w języku naturalnym.
-Rozdział~\ref{chap:sentence-level-translation} opisuje integrację komponentów
-z rozdziałów~\ref{chap:isolated-gloss-recognition} i~\ref{chap:text-translation}
-w całościowy potok przetwarzania wideo na tekst na poziomie zdań.
+Rozdział~\ref{chap:realtime-recognition} opisuje rozpoznawanie sekwencji glos
+w strumieniu z kamery w czasie rzeczywistym.
 Rozdział~\ref{chap:educational-platform} przedstawia platformę edukacyjną
-prezentującą opracowane modele użytkownikom końcowym.
+udostępniającą opracowane modele użytkownikom końcowym.
 Na zakończenie rozdział~\ref{chap:conclusions} podsumowuje realizację wskazanych
 wyżej celów, omawia ograniczenia opracowanego systemu i nakreśla kierunki
 dalszych prac.
