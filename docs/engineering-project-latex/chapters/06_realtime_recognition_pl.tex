@@ -3,7 +3,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \section{Rozpoznawanie sekwencji gestów w czasie rzeczywistym}
-\label{chap:sentence-level-translation}
+\label{chap:realtime-recognition}
 
 Rozdział~\ref{chap:isolated-gloss-recognition} opisuje model, który
 przekształca sekwencję punktów charakterystycznych w embedding i wyszukuje
@@ -16,7 +16,7 @@ gestów rozdzielonych pauzą oraz ciągłe rozpoznawanie z wykorzystaniem okna
 przesuwnego.
 
 \subsection{Całościowy potok przetwarzania}
-\label{sec:sentence-level-pipeline}
+\label{sec:realtime-pipeline}
 
 Każda klatka strumienia kamery jest analizowana przez MediaPipe Hands i
 MediaPipe Pose, a wynik jest zapisywany jako 144-wymiarowy wektor punktów
@@ -52,18 +52,18 @@ wymaga trzech stabilnych predykcji nowej klasy. Dodatkowo stosowany jest
 trzyklatkowy okres chłodzenia. Po trzech kolejnych klatkach bez wykrytej dłoni
 bufory są czyszczone, a system wraca do stanu oczekiwania.
 
-\subsection{Integracja modułów z rozdziałów~\ref{chap:isolated-gloss-recognition} i~\ref{chap:text-translation}}
-\label{sec:sentence-level-integration}
+\subsection{Integracja z modelem z rozdziału~\ref{chap:isolated-gloss-recognition}}
+\label{sec:realtime-integration}
 
 Zaakceptowane glosy są dopisywane do pamięci bieżącej sekwencji i wyświetlane
 w interfejsie użytkownika. Użytkownik może wyczyścić całą sekwencję lub usunąć
 ostatnią glosę. Pamięć ta stanowi interfejs dla planowanego modułu gloss2text
-opisanego w Rozdziale~\ref{chap:text-translation}, lecz aktualna wersja nie
+(podrozdział~\ref{sec:conclusions-future-work}), lecz aktualna wersja nie
 generuje jeszcze zdań języka naturalnego. Zaimplementowano więc ciągłe
 rozpoznawanie sekwencji glos, a nie pełny potok video2text.
 
 \subsection{Eksperymenty i wyniki}
-\label{sec:sentence-level-experiments}
+\label{sec:realtime-experiments}
 
 Implementacja udostępnia tryb diagnostyczny. Dla każdej próby zapisywane są
 prawdziwa i przewidziana etykieta, poprawność predykcji, podobieństwo oraz

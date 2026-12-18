@@ -31,8 +31,8 @@ na podzbiorze ASL Citizen obejmującym 32 glosy. Enkoder Transformer osiągnął
 dokładność 1-NN wynoszącą 90,75\% oraz czułość dla każdej klasy przekraczającą
 0,75 dla wszystkich ocenianych glos.
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:text-translation},
-\ref{chap:sentence-level-translation} i~\ref{chap:educational-platform} należy
+\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
+i~\ref{chap:educational-platform} należy
 podsumować, w jaki sposób i w jakim stopniu osiągnięto każdy z pozostałych celów
 -- tłumaczenie między glosami a tekstem w obu kierunkach, całościowe tłumaczenie
 na poziomie zdań oraz stworzenie edukacyjnej platformy demonstracyjnej --
@@ -83,8 +83,8 @@ eksport zbioru, lecz ma kilka znanych ograniczeń:
         natomiast frontend sprawdzany jest jedynie analizą statyczną.
 \end{itemize}
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:text-translation},
-\ref{chap:sentence-level-translation} i~\ref{chap:educational-platform} należy
+\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
+i~\ref{chap:educational-platform} należy
 dodać właściwe im ograniczenia (np.\ wielkość i zakres korpusu glos i tekstu,
 propagację błędów między etapami rozpoznawania i tłumaczenia w całościowym potoku
 przetwarzania, ograniczenia użyteczności platformy edukacyjnej).}
@@ -105,7 +105,7 @@ polegania na spłaszczonych wektorach punktów charakterystycznych; ocenę sieci
 LSTM operujących na kwaternionach do kodowania zależności czasowych
 z uwzględnieniem rotacji; oraz rozszerzenie systemu z rozpoznawania izolowanego
 na ciągłe za pomocą CTC, stanowiące podstawę potoku przetwarzania na poziomie
-zdań opisanego w rozdziale~\ref{chap:sentence-level-translation}. Wdrożone
+zdań opisanego w rozdziale~\ref{chap:realtime-recognition}. Wdrożone
 wyszukiwanie FAISS wspiera także elastyczne zmienianie słownika przez
 przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
 rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
@@ -122,6 +122,6 @@ wspomagana modelem: wytrenowany model rozpoznawania glos mógłby proponować
 granice i klasy klipów, które anotator jedynie zatwierdza lub poprawia, co
 przyspieszyłoby budowę kolejnych zbiorów danych.
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:text-translation},
-\ref{chap:sentence-level-translation} i~\ref{chap:educational-platform} należy
+\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
+i~\ref{chap:educational-platform} należy
 dodać właściwe im kierunki dalszych prac.}
