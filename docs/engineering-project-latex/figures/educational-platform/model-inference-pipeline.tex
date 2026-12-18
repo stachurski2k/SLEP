@@ -1,0 +1,16 @@
+%% Potok rozpoznawania gestu i weryfikacji odpowiedzi.
+\begin{tikzpicture}
+  \node[box=fillfront] (camera) at (0,0) {\boxtitle{Przeglądarka}{klatki JPEG lub wideo}};
+  \node[box=fillapp] (landmarks) at (3.8,0) {\boxtitle{MediaPipe}{punkty dłoni i pozy}};
+  \node[box=fillapp] (prep) at (7.6,0) {\boxtitle{Przetwarzanie}{60 klatek, 144 cechy}};
+  \node[box=fillapp] (encoder) at (11.4,0) {\boxtitle{Transformer}{wektor 64-elementowy}};
+  \node[box=filldata] (faiss) at (11.4,-2.25) {\boxtitle{FAISS}{etykieta i podobieństwo}};
+  \node[box=fillfront] (client) at (7.6,-2.25) {\boxtitle{Przeglądarka}{odbiór predykcji}};
+  \node[box=fillapp] (api) at (3.8,-2.25) {\boxtitle{API lekcji}{weryfikacja odpowiedzi}};
+  \draw[call] (camera) -- (landmarks);
+  \draw[call] (landmarks) -- (prep);
+  \draw[call] (prep) -- (encoder);
+  \draw[call] (encoder) -- (faiss);
+  \draw[call] (faiss) -- (client);
+  \draw[call] (client) -- (api);
+\end{tikzpicture}

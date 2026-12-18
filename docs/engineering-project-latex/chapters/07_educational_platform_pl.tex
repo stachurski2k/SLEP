@@ -12,9 +12,8 @@ do trenowania modeli, projekt dostarcza platformę edukacyjną udostępniającą
 wytrenowane modele rozpoznawania i tłumaczenia
 (rozdziały~\ref{chap:isolated-gloss-recognition}
 i~\ref{chap:sentence-level-translation}) użytkownikom końcowym za pośrednictwem
-przystępnego interfejsu. Celem platformy jest umożliwienie interaktywnej nauki
-Amerykańskiego Języka Migowego (AJM) w praktyce,
-w której osoba ucząca się wykonuje gesty przed kamerą internetową i otrzymuje
+przystępnego interfejsu. Celem platformy jest interaktywna nauka języka
+migowego. Osoba ucząca się wykonuje gesty przed kamerą internetową i otrzymuje
 natychmiastową informację zwrotną o poprawności wykonania znaku.
 
 \subsection{Cele projektowe i wymagania funkcjonalne}
@@ -72,7 +71,7 @@ serwerowego (rysunek~\ref{fig:edu-system-architecture}):
         oraz wyświetlania statystyk;
   \item \textbf{Mikroserwis wnioskowania ML (\texttt{model-service},
         port \texttt{5001})} -- niezależny serwis obliczeniowy odpowiedzialny
-        za analizę przesłanych nagrań wideo z gestami, ekstrakcję punktów
+        za analizę klatek przesyłanych z kamery lub plików wideo, ekstrakcję punktów
         charakterystycznych ciała i dłoni, przetwarzanie wstępne sekwencji
         oraz predykcję klasy gestu z wykorzystaniem modelu głębokiego uczenia
         i bazy wektorowej FAISS;
@@ -120,7 +119,7 @@ edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
       \hline
       Routing i stylizacja UI & React Router 7, Tailwind CSS 4, Sonner & Nawigacja po widokach, ochrona ścieżek, ciemny motyw i powiadomienia \\
       \hline
-      Obsługa multimediów (Web) & MediaDevices / MediaRecorder API & Przechwytywanie obrazu z kamery i nagrywanie próbek wideo (\texttt{video/webm}) \\
+      Obsługa multimediów (Web) & MediaDevices / WebSocket & Przechwytywanie obrazu z kamery i przesyłanie klatek JPEG \\
       \hline
       Język i środowisko backendu & Python 3.12+, \texttt{uv} & Środowisko uruchomieniowe i zarządzanie zależnościami \\
       \hline
@@ -140,7 +139,7 @@ edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
       \hline
       Przetwarzanie sygnału & NumPy, SciPy, OpenCV & Dekodowanie wideo, interpolacja, filtr Savitzky'ego-Golaya \\
       \hline
-      Model głębokiego uczenia & PyTorch (CUDA / CPU) & Wnioskowanie enkodera sekwencji (\texttt{SequenceEncoder}) \\
+      Model głębokiego uczenia & PyTorch (CUDA / CPU) & Wnioskowanie enkodera sekwencji (\texttt{TransformerEncoder}) \\
       \hline
       Wyszukiwanie wektorowe & FAISS (\texttt{faiss-cpu}) & Wyszukiwanie najbliższych sąsiadów (\texttt{IndexFlatIP}) \\
       \hline
@@ -374,12 +373,13 @@ zainstalowanych pod wspólnym prefiksem \texttt{/api/v1} w pliku
 z nich.
 
 \subsubsection{Warstwa współdzielona (\texttt{shared})}
-Pakiet \texttt{shared/database.py} odpowiada za konfigurację asynchronicznego
-silnika bazy danych SQLAlchemy (\texttt{create\_async\_engine}) z pulą połączeń
-(\texttt{pool\_size=10}, \texttt{max\_overflow=20}, \texttt{pool\_pre\_ping=True}),
-fabrykę sesji \texttt{AsyncSessionLocal} (\texttt{expire\_on\_commit=False})
-oraz bazową klasę deklaratywną \texttt{Base}. Udostępnia również generator
-zależności \texttt{get\_db()}, który zarządza transakcją dla każdego żądania
+Plik \texttt{shared/database.py} tworzy asynchroniczny silnik bazy danych
+SQLAlchemy (\texttt{create\_async\_engine}). Kod nie ustawia jawnie parametrów
+\texttt{pool\_size}, \texttt{max\_overflow} ani \texttt{pool\_pre\_ping}.
+Plik udostępnia
+również fabrykę sesji \texttt{AsyncSessionLocal}
+(\texttt{expire\_on\_commit=False}), bazową klasę deklaratywną \texttt{Base}
+oraz generator zależności \texttt{get\_db()}, który zarządza transakcją dla każdego żądania
 HTTP: automatycznie zatwierdza transakcję (\texttt{session.commit()}) po
 pomyślnym wykonaniu operacji lub wycofuje zmiany (\texttt{session.rollback()})
 w przypadku wystąpienia wyjątku.
@@ -431,9 +431,11 @@ FastAPI (\texttt{get\_current\_user\_id}, \texttt{get\_current\_user\_role}
 oraz \texttt{require\_admin}), które przechwytują nagłówek
 \texttt{Authorization: Bearer}, dekodują token dostępu i przekazują zweryfikowany
 identyfikator \texttt{UUID} użytkownika do kontrolerów pozostałych modułów.
-Podczas uruchamiania aplikacji moduł (\texttt{lifespan}) wykonuje również
-procedurę \texttt{ensure\_auth\_schema\_and\_default\_admin}, gwarantującą
-istnienie domyślnego konta administratora.
+Podczas uruchamiania aplikacji funkcja \texttt{lifespan} wywołuje
+\texttt{upgrade\_database}, która stosuje brakujące migracje Alembic.
+Niepowodzenie migracji zatrzymuje uruchamianie API. Po migracjach funkcja
+\texttt{ensure\_default\_admin} zapewnia istnienie domyślnego konta
+administratora.
 
 \subsubsection{Moduł zarządzania użytkownikami (\texttt{users})}
 Moduł \texttt{users} odpowiada za zarządzanie profilowymi danymi konta
@@ -663,93 +665,84 @@ pomiędzy kolejnymi klatkami i wymaga, aby przekazywane znaczniki czasu
 (\texttt{timestamp\_ms}) były ściśle rosnące. Pojedyncza instancja detektora nie
 jest bezpieczna wątkowo i nie może przetwarzać równolegle dwóch nagrań.
 
-Aby umożliwić obsługę współbieżnych żądań od wielu uczniów bez konieczności
-kosztownego tworzenia detektorów od zera przy każdym zapytaniu, w klasie
-\texttt{LandmarkerPool} (\texttt{app/inference.py}) zaimplementowano
-asynchroniczną pulę obiektów opartą na kolejce \texttt{asyncio.Queue}
-(domyślnie utrzymującą \texttt{pool\_size = 2} rozgrzane pary detektorów
-\texttt{Hand + Pose}). Każda para przechowuje własny, monotonicznie rosnący
-licznik przesunięcia czasowego (\texttt{timestamp\_offset\_ms}). Po odebraniu
-nagrania wątek roboczy wypożycza wolną parę detektorów z puli, przetwarza
-kolejne klatki z rosnącymi znacznikami czasu, przesuwa offset o czas trwania
-nagrania, a po zakończeniu zwraca parę z powrotem do puli.
+Dla żądań zawierających plik wideo klasa \texttt{LandmarkerPool}
+(\texttt{app/inference.py}) utrzymuje domyślnie dwie pary detektorów dłoni
+i pozy. Pula korzysta z kolejki \texttt{queue.Queue}. Wątek obsługujący
+nagranie pobiera wolną parę, przekazuje kolejne klatki z rosnącymi znacznikami
+czasu, a po zakończeniu zwraca parę do puli. Każda para zachowuje przesunięcie
+znaczników czasu dla następnego nagrania. Po przekroczeniu czasu oczekiwania
+na wolną parę żądanie otrzymuje odpowiedź HTTP~503.
+
+Strumień z kamery jest obsługiwany przez WebSocket. Każde połączenie otrzymuje
+własną parę detektorów oraz stan okna przesuwnego, które są zwalniane po
+zamknięciu połączenia. Pula wykorzystywana do plików wideo działa niezależnie
+od tych sesji.
 
 \subsubsection{Potok przetwarzania nagrania i wnioskowania}
-Pełny przebieg weryfikacji gestu pomiędzy przeglądarką, serwisem
-\texttt{model-service} oraz backendem \texttt{language-learning-api}
-przedstawiono na rysunku~\ref{fig:edu-model-inference-pipeline}.
+Przebieg rozpoznawania gestu i przekazania etykiety do API lekcji przedstawiono
+na rysunku~\ref{fig:edu-model-inference-pipeline}. W sesji ćwiczeniowej
+przeglądarka przesyła klatki JPEG przez \texttt{/api/v1/frames/stream}.
+Serwis zwraca potwierdzenia odbioru klatek i, gdy rozpoznanie jest stabilne,
+wynik zawierający etykietę oraz miary podobieństwa. Serwis udostępnia też
+\texttt{POST /api/v1/predict} do analizy pliku wideo przesłanego jako
+\texttt{multipart/form-data}.
 
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    %\includegraphics[width=0.9\textwidth]{figures/educational-platform/model-inference-pipeline.png}
-    \todo[inline]{PLACEHOLDER GRAFIKI: Diagram sekwencji / potoku inferencji (Nagranie 3s WebM z kamery $\rightarrow$ POST /api/v1/predict $\rightarrow$ LandmarkerPool MediaPipe $\rightarrow$ Preprocessing i ekstrakcja 60x423 $\rightarrow$ Transformer SequenceEncoder 256-D $\rightarrow$ FAISS IndexFlatIP $\rightarrow$ Predykcja \{label, score, margin\} $\rightarrow$ POST /api/v1/exercises/\{id\}/validate $\rightarrow$ Aktualizacja progresu i XP).}
-    \captionof{figure}{Przebieg potoku wnioskowania w \texttt{model-service} oraz weryfikacji zadania w \texttt{language-learning-api}.}
+    \resizebox{\textwidth}{!}{\input{figures/educational-platform/model-inference-pipeline.tex}}
+    \captionof{figure}{Etapy rozpoznawania gestu i przekazania etykiety do weryfikacji ćwiczenia.}
     \label{fig:edu-model-inference-pipeline}
   \end{minipage}
 \end{center}
 
-Gdy użytkownik wykonuje ćwiczenie w lekcji, przeglądarka nagrywa 3-sekundowy
-klip wideo (\texttt{video/webm}) i przesyła go w żądaniu
-\texttt{ multipart/form-data} do punktu końcowego
-\texttt{POST /api/v1/predict} w \texttt{model-service}. Proces wnioskowania
-wykonywany jest w puli wątków (\texttt{asyncio.to\_thread}), aby nie blokować
-pętli zdarzeń ASGI, i składa się z następujących etapów:
-
 \begin{enumerate}
-  \item \textbf{Dekodowanie i ekstrakcja punktów charakterystycznych} -- plik
-        wideo jest odczytywany klatka po klatce przez OpenCV. Dla każdej klatki
-        detektory MediaPipe wyznaczają 21 punktów lewej dłoni, 21 punktów
-        prawej dłoni oraz 25 punktów górnej części sylwetki (łącznie 67 punktów
-        w przestrzeni trójwymiarowej, czyli 201 współrzędnych na klatkę);
-  \item \textbf{Przycinanie ciszy i kontrola jakości} -- funkcja
-        \texttt{trim\_silence} odrzuca początkowe i końcowe klatki, w których
-        nie wykryto żadnej dłoni. Jeżeli po przycięciu sekwencja zawiera mniej
-        niż \texttt{min\_gesture\_frames = 8} aktywnych klatek, serwis zwraca
-        kod HTTP \texttt{422 Unprocessable Entity} z informacją o braku
-        wykrytego gestu;
-  \item \textbf{Interpolacja, wygładzanie i normalizacja przestrzenna} --
-        krótkotrwałe zaniki detekcji są uzupełniane interpolacją liniową
-        (\texttt{interpolate\_missing}), trajektorie ruchu są wygładzane filtrem
-        Savitzky'ego-Golaya (okno o długości 5, wielomian stopnia 2), a
-        współrzędne są centrowane względem środka barków i skalowane przez
-        szerokość ramion (\texttt{normalize\_landmarks}), co uniezależnia
-        predykcję od odległości osoby migającej od kamery;
-  \item \textbf{Resampling i inżynieria cech (423 cechy na klatkę)} --
-        sekwencja jest przeskalowywana na osi czasu do stałej długości
-        $T = 60$ klatek (\texttt{resample\_sequence}). Następnie funkcja
-        \texttt{extract\_features} konstruuje dla każdej klatki wektor o
-        rozmiarze \textbf{423 cech}, obejmujący:
-        \begin{itemize}
-          \item 201 znormalizowanych współrzędnych przestrzennych ($67 \times 3$),
-          \item 201 prędkości międzyklatkowych ($\Delta x, \Delta y, \Delta z$),
-          \item 10 odległości czubków palców od nadgarstka (po 5 dla każdej dłoni),
-          \item 10 odległości pomiędzy odpowiadającymi sobie czubkami palców obu dłoni,
-          \item 1 binarną flagę jednoczesnej obecności obu dłoni w kadrze;
-        \end{itemize}
-  \item \textbf{Projekcja przez enkoder Transformer (\texttt{SequenceEncoder})}
-        -- macierz cech o wymiarach $[1, 60, 423]$ przekazywana jest do sieci
-        \texttt{SequenceEncoder} (\texttt{d\_model=256}, \texttt{nhead=8},
-        \texttt{num\_layers=4}, \texttt{dim\_feedforward=512}) z warstwą
-        agregacji uwagi (\texttt{AttentionPooling}) oraz głowicą projekcyjną.
-        Na wyjściu uzyskiwany jest znormalizowany w normie $L_2$ wektor
-        osadzenia (\emph{embedding}) o wymiarze 256;
-  \item \textbf{Wyszukiwanie najbliższych sąsiadów w FAISS} -- ponieważ
-        enkoder był trenowany metodami uczenia metrycznego (\emph{metric
-        learning}), klasyfikacja odbywa się poprzez przeszukanie indeksu
-        iloczynu skalarnego \texttt{faiss.IndexFlatIP} zawierającego
-        znormalizowane wektory treningowe ($k = 5$ najbliższych sąsiadów).
-        Serwis zwraca obiekt JSON \texttt{\{label, score, margin\}}, gdzie
-        \texttt{label} to przewidziana glosa, \texttt{score} to podobieństwo
-        cosinusowe najlepszego dopasowania, a \texttt{margin} to różnica
-        podobieństwa względem kolejnej, odmiennej klasy;
-  \item \textbf{Integracja ze słownikiem panelu administratora} -- serwis
-        udostępnia również punkty końcowe \texttt{GET /api/v1/classes}
-        (oraz alias \texttt{/api/v1/poses}), które zwracają pełną listę etykiet
-        klas zapisanych w pliku \texttt{train\_embeddings.npz}, oraz
-        \texttt{GET /api/v1/health} raportujący urządzenie obliczeniowe
-        (\texttt{cuda}/\texttt{cpu}), liczbę klas i rozmiar indeksu FAISS.
+  \item \textbf{Ekstrakcja punktów charakterystycznych} -- MediaPipe wyznacza
+        do 21 punktów każdej dłoni i sześć wybranych punktów pozy
+        (barki, łokcie i nadgarstki). Współrzędne $x$, $y$, $z$ tworzą
+        wektor 144 wartości na klatkę. Brakujące punkty są oznaczane jako
+        \texttt{NaN}. Plik wideo jest dekodowany przez OpenCV, a klatki JPEG
+        są dekodowane po odebraniu ich przez WebSocket.
+  \item \textbf{Przetwarzanie wstępne} -- gdy dłoń wykryto w mniej niż 15\% klatek,
+        funkcja \texttt{hands\_activity} zastępuje jej punkty położeniem
+        odpowiedniego barku. Następnie brakujące współrzędne są interpolowane liniowo.
+        Funkcja \texttt{remove\_static\_frames} może usunąć klatki o niewielkiej
+        zmianie położenia. Filtr Savitzky'ego-Golaya wygładza sekwencję
+        z oknem długości 5 i wielomianem stopnia 2. Normalizacja centruje
+        współrzędne względem środka barków i skaluje je przez ich rozstaw.
+        Sekwencja jest resamplowana do 60 klatek przy ustawieniach domyślnych.
+  \item \textbf{Kodowanie sekwencji} -- \texttt{TransformerEncoder} przyjmuje
+        macierz cech, przetwarza ją warstwami Transformera i uśrednia wynik
+        po osi czasu. Głowica projekcyjna zwraca wektor osadzenia o wymiarze
+        64. Parametry warstw są odczytywane z zapisanego modelu.
+  \item \textbf{Wyszukiwanie w FAISS} -- indeks \texttt{IndexFlatIP} zawiera
+        wektory treningowe znormalizowane w normie $L_2$. Przed wyszukiwaniem
+        normalizowany jest również wektor zapytania. Najbliższy sąsiad wyznacza
+        etykietę i wynik \texttt{score}, a \texttt{margin} jest różnicą
+        podobieństwa względem pierwszego znalezionego sąsiada innej klasy.
+        Liczba przeszukiwanych sąsiadów zależy od liczby klas, ustawienia
+        \texttt{faiss\_search\_k} i rozmiaru indeksu. Wynik zawiera pola
+        \texttt{label}, \texttt{score} i \texttt{margin}.
+  \item \textbf{Stabilizacja strumienia} -- sesja przechowuje domyślnie okno
+        pięciu klatek z wykrytą dłonią i sprawdza kolejne predykcje co dwie
+        takie klatki. Odrzuca wyniki o \texttt{score} poniżej 0,75 lub
+        \texttt{margin} poniżej 0,03. Etykieta jest zwracana po uzyskaniu
+        co najmniej dwóch zgodnych wyników w buforze głosów. Trzy kolejne
+        klatki bez wykrytej dłoni zerują stan okna.
+  \item \textbf{Integracja z lekcją} -- przeglądarka przekazuje rozpoznaną
+        etykietę do \texttt{POST /api/v1/exercises/\allowbreak\{id\}/validate}.
+        Po ukończeniu wszystkich ćwiczeń wywołuje osobny punkt końcowy
+        zapisujący ukończenie lekcji.
 \end{enumerate}
+
+Dla plików wideo ustawienie \texttt{min\_gesture\_frames} ma domyślnie
+wartość 8. Gdy sekwencja nie powstanie lub ma mniej klatek, punkt
+\texttt{POST /api/v1/predict} zwraca HTTP~422.
+
+Serwis udostępnia także \texttt{GET /api/v1/classes} i jego alias
+\texttt{/api/v1/poses}, zwracające listę etykiet klas, oraz
+\texttt{GET /api/v1/health}, który podaje urządzenie obliczeniowe,
+liczbę klas i rozmiar indeksu FAISS.
 
 \subsection{Projekt bazy danych i schemat relacji}
 \label{sec:edu-platform-database}
@@ -762,7 +755,7 @@ pomocą \texttt{uuid4}) jako klucze główne, co zapobiega kolizjom przy
 rozproszonym generowaniu encji w warstwie domeny oraz utrudnia enumerację
 zasobów w publicznych adresach URL API.
 
-Pełny diagram związków encji (ERD) bazy danych platformy edukacyjnej
+Diagram związków encji (ERD) bazy danych platformy edukacyjnej
 przedstawiono na rysunku~\ref{fig:edu-database-erd}, zestawienie tabel wraz z
 ich kolumnami w tabeli~\ref{tab:edu-database-tables}, natomiast wykaz relacji
 pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
@@ -770,7 +763,14 @@ pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{figures/educational-platform/db_diagram.png}
+    \resizebox{\textwidth}{!}{\input{figures/educational-platform/database-erd.tex}}
+    \par\smallskip
+    {\sffamily\scriptsize
+      \tikz[baseline=-0.5ex]{\draw[draw=diagline,line width=0.9pt] (0,0) -- (7mm,0);}
+      \, klucz obcy \qquad
+      \tikz[baseline=-0.5ex]{\draw[draw=diaghead,line width=0.9pt,dash pattern=on 3pt off 2pt] (0,0) -- (7mm,0);}
+      \, powiązanie logiczne
+    }
     \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy edukacyjnej.}
     \label{fig:edu-database-erd}
   \end{minipage}
@@ -852,9 +852,11 @@ pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
         (\texttt{user\_progress}, \texttt{lesson\_progress},
         \texttt{daily\_activities}), a także \texttt{refresh\_tokens} i
         \texttt{external\_identities}, przechowują indeksowane \texttt{user\_id}
-        bez klucza obcego do \texttt{users}. Pozwala to tworzyć rekord w
-        \texttt{users} dopiero przy pierwszym wejściu w ustawienia konta, bez
-        blokowania zapisu postępów zaraz po rejestracji.
+        bez klucza obcego do \texttt{users}. Dzięki temu zapis postępów
+        jest możliwy zaraz po rejestracji. Po zalogowaniu aplikacja kliencka
+        pobiera dane konta. Serwer wywołuje wtedy \texttt{getOrProvisionAccount}
+        i w razie potrzeby tworzy rekord w \texttt{users} wraz z profilem
+        i preferencjami.
   \item W tabeli \texttt{user\_credentials} kolumna \texttt{password\_hash}
         dopuszcza wartość \texttt{NULL}, co pozwala obsługiwać konta założone
         wyłącznie przez Google OAuth~2.0 bez przechowywania hasła.
@@ -966,8 +968,9 @@ ukończenia lekcji oraz w widoku statystyk.
 
 Komponent \texttt{LessonPage} wczytuje wybraną lekcję i prezentuje kolejne
 ćwiczenia. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz numer
-bieżącego zadania. Poniżej wyświetlane są tytuł lekcji, polecenie, oczekiwany
-znak i liczba punktów możliwych do zdobycia. Centralnym elementem widoku
+bieżącego zadania. Poniżej wyświetlane są tytuł lekcji, polecenie i liczba
+punktów możliwych do zdobycia. Lekcje demonstracyjne pokazują też oczekiwaną
+etykietę. Centralnym elementem widoku
 jest lustrzany podgląd obrazu z kamery
 (rysunek~\ref{fig:edu-ui-session}).
 
@@ -982,45 +985,39 @@ wykonanie znaku przed podjęciem próby.
 
 Przebieg interakcji obejmuje następujące kroki:
 \begin{enumerate}
-  \item Użytkownik wybiera \emph{Start recording}. Przy pierwszej próbie
-        przeglądarka prosi o zgodę na dostęp do kamery. Aplikacja pobiera
-        obraz bez dźwięku za pomocą \texttt{getUserMedia}.
-  \item \texttt{MediaRecorder} rejestruje trzysekundowy klip WebM.
-        Na podglądzie pojawia się wskaźnik trwającego nagrywania.
-  \item Nagrywanie kończy się automatycznie, a klip jest przesyłany do
-        serwisu modelu w celu rozpoznania gestu. W czasie oczekiwania na
-        odpowiedź interfejs wyświetla wskaźnik sprawdzania znaku.
-  \item W przypadku ćwiczeń pobranych z API rozpoznana etykieta jest
-        przesyłana do punktu końcowego walidacji odpowiedzi. Ćwiczenia
-        demonstracyjne porównują ją lokalnie z oczekiwaną etykietą;
-        takie porównanie jest również rozwiązaniem zastępczym przy błędzie
-        walidacji przez API.
-  \item Zielony symbol zatwierdzenia lub czerwony krzyżyk jest wyświetlany
-        na podglądzie przez dwie sekundy. Poprawna odpowiedź dodaje punkty
-        za ćwiczenie i przenosi do kolejnego zadania, natomiast błędna
-        pozostawia to samo ćwiczenie do ponownego wykonania.
+  \item Po wybraniu \emph{Start recording} aplikacja pobiera obraz z kamery
+        bez dźwięku przez \texttt{getUserMedia}. Przeglądarka może poprosić
+        użytkownika o zgodę na dostęp do kamery.
+  \item Komponent \texttt{useFrameStream} otwiera połączenie WebSocket
+        z serwisem modelu. Po potwierdzeniu gotowości obraz z podglądu jest
+        zapisywany na płótnie i przesyłany jako klatki JPEG o rozmiarze
+        $640 \times 360$ pikseli.
+  \item Po odpowiedzi serwisu przeglądarka planuje wysłanie kolejnej klatki.
+        Serwis może dołączyć stabilną predykcję do potwierdzenia odbioru.
+        Dla ćwiczenia pobranego z API etykieta jest przesyłana do punktu
+        walidacji odpowiedzi. Ćwiczenia demonstracyjne porównują etykiety
+        lokalnie.
+  \item Poprawna odpowiedź kończy próbę i wyświetla zielony symbol przez
+        dwie sekundy. Następnie aplikacja przechodzi do kolejnego ćwiczenia
+        lub kończy lekcję. Niezgodna etykieta pozostawia próbę w toku.
+        Po 30 sekundach bez poprawnego wyniku aplikacja pokazuje czerwony
+        symbol przez dwie sekundy i umożliwia ponowienie próby.
 \end{enumerate}
 
-Taki przebieg zapewnia informację zwrotną po każdej zarejestrowanej próbie.
-Prezentowany wynik określa zgodność rozpoznanej etykiety z oczekiwaną
-odpowiedzią. Rysunek~\ref{fig:edu-ui-answer-feedback} zestawia oba możliwe
-wyniki oceny. Poprawną odpowiedź oznacza zielony symbol zatwierdzenia,
-natomiast próbę odrzuconą w ćwiczeniu dotyczącym glosy \emph{NIGHT}
-sygnalizują czerwony krzyżyk i czerwone zabarwienie podglądu
-(rysunek~\ref{fig:edu-ui-incorrect}). W drugim przypadku aplikacja
-nie przyznaje punktów, a numer bieżącego zadania pozostaje bez zmian.
-Po dwusekundowej prezentacji wyniku użytkownik może ponownie nagrać
-próbę wykonania tego samego znaku.
-Błędy dostępu do kamery, nagrywania lub rozpoznawania są
-zgłaszane w powiadomieniach, aby użytkownik mógł ponowić próbę.
-Strumień z kamery jest zatrzymywany po zakończeniu lekcji oraz przy
-opuszczeniu sesji.
+Podczas analizy na podglądzie widoczny jest wskaźnik \emph{Live analysis}.
+Zrzuty sesji i informacji zwrotnej przedstawiają wcześniejszy wariant
+interfejsu ze wskaźnikiem \emph{Recording}.
+Rysunek~\ref{fig:edu-ui-answer-feedback} zestawia komunikaty poprawnej
+i nieudanej próby. Po nieudanej próbie użytkownik pozostaje przy tym samym
+ćwiczeniu. Błędy dostępu do kamery i połączenia są sygnalizowane
+w powiadomieniach. Strumień kamery jest zatrzymywany po zakończeniu lekcji
+oraz przy opuszczeniu sesji.
 
 \begin{figure}[htbp]
   \centering
   % Kadry obejmują polecenie, pasek postępu oraz podgląd kamery.
   \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio,trim={671.25bp 300bp 498.75bp 67.5bp},clip]{figures/educational-platform/ui-recording.jpg}
-  \caption{Sesja ćwiczeniowa podczas nagrywania znaku odpowiadającego glosie \emph{MORNING}.}
+  \caption{Podgląd kamery podczas ćwiczenia dotyczącego glosy \emph{MORNING}.}
   \label{fig:edu-ui-session}
   \label{fig:edu-ui-recording}
 \end{figure}
@@ -1038,7 +1035,7 @@ opuszczeniu sesji.
   \begin{subfigure}{\textwidth}
     \centering
     \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 497.25bp 67.5bp},clip]{figures/educational-platform/ui-incorrect.jpg}
-    \caption{Błędna odpowiedź w ćwiczeniu dotyczącym glosy \emph{NIGHT}; użytkownik pozostaje przy zadaniu 2 z 3.}
+    \caption{Przykład wyglądu komunikatu nieudanej próby dla glosy \emph{NIGHT}.}
     \label{fig:edu-ui-incorrect}
   \end{subfigure}
   \caption{Informacja zwrotna po rozpoznaniu: akceptacja poprawnego znaku i odrzucenie błędnej odpowiedzi.}
@@ -1061,6 +1058,7 @@ od zgromadzonych na koncie punktów XP.
   \caption{Podsumowanie ukończenia lekcji z punktami sesji i liczbą XP na koncie.}
   \label{fig:edu-ui-completion}
 \end{figure}
+
 
 \subsubsection{Statystyki nauki i ustawienia konta}
 
@@ -1092,24 +1090,38 @@ i stosuje wybrany motyw w aplikacji. Rysunek~\ref{fig:edu-ui-settings}
 przedstawia formularz ustawień w obu wariantach kolorystycznych,
 z zachowaniem tego samego układu i elementów sterowania.
 
-\begin{figure}[htbp]
-  \centering
-  % Kadr obejmuje formularze profilu i preferencji oraz przyciski zapisu i anulowania.
-  \begin{subfigure}[b]{0.48\textwidth}
+\begin{center}
+  \begin{minipage}{\textwidth}
     \centering
-    \includegraphics[width=\linewidth,trim={742.5bp 416.25bp 558bp 67.5bp},clip]{figures/educational-platform/ui-settings.jpg}
-    \caption{Motyw ciemny.}
-    \label{fig:edu-ui-settings-dark}
-  \end{subfigure}\hfill
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth,trim={742.5bp 414bp 563.25bp 67.5bp},clip]{figures/educational-platform/ui-settings-light.jpg}
-    \caption{Motyw jasny.}
-    \label{fig:edu-ui-settings-light}
-  \end{subfigure}
-  \caption{Ustawienia konta obejmujące dane profilu, wygląd i preferencje nauki w motywie ciemnym i jasnym.}
-  \label{fig:edu-ui-settings}
-\end{figure}
+    \captionsetup{type=figure}
+    % Kadr obejmuje formularze profilu i preferencji oraz przyciski zapisu i anulowania.
+    \begin{subfigure}[b]{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,trim={742.5bp 416.25bp 558bp 67.5bp},clip]{figures/educational-platform/ui-settings.jpg}
+      \caption{Motyw ciemny.}
+      \label{fig:edu-ui-settings-dark}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,trim={742.5bp 414bp 563.25bp 67.5bp},clip]{figures/educational-platform/ui-settings-light.jpg}
+      \caption{Motyw jasny.}
+      \label{fig:edu-ui-settings-light}
+    \end{subfigure}
+    \caption{Ustawienia konta obejmujące dane profilu, wygląd i preferencje nauki w motywie ciemnym i jasnym.}
+    \label{fig:edu-ui-settings}
+  \end{minipage}
+\end{center}
+
+\subsubsection{Podgląd gestów w widoku \texttt{Playground}}
+
+Widok \texttt{PlaygroundPage}, dostępny pod adresem \texttt{/playground},
+umożliwia swobodne sprawdzanie rozpoznawania gestów przed kamerą. Po wejściu
+widok prosi o dostęp do kamery i uruchamia analizę obrazu. Panel bieżącej
+analizy pokazuje liczbę przesłanych klatek, informację o wykryciu dłoni oraz
+ostatnią stabilną predykcję wraz z wartościami \texttt{score} i \texttt{margin}.
+Drugi panel przechowuje listę rozpoznanych gestów. Użytkownik może usunąć
+ostatni wpis lub wyczyścić całą listę. Po opuszczeniu widoku aplikacja
+zatrzymuje strumień kamery.
 
 \subsubsection{Zarządzanie treścią kursu}
 

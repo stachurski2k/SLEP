@@ -1,0 +1,127 @@
+%% Diagram ERD bazy platformy edukacyjnej (rysunek fig:edu-database-erd).
+%% Linie ciągłe oznaczają klucze obce, przerywane powiązania logiczne.
+\begin{tikzpicture}[node distance=9mm]
+  \setlength{\dbwidth}{4.65cm}
+  \tikzset{
+    dbrel/.append style={line width=0.9pt},
+    dblogic/.style={draw=diaghead, line width=0.9pt, dash pattern=on 3pt off 2pt},
+    edumark/.style={font=\sffamily\scriptsize, text=black, fill=white, inner sep=0.6pt}
+  }
+
+  % Konta, tożsamość i aktywność.
+  \node[dbtable] (credentials) at (0,0) {\dbtitle{user\_credentials}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{email}{varchar(255) UK} \\
+    \dbcol{password\_hash}{varchar(255) NULL} \\
+    \dbcol{role}{varchar(50)} \\
+    \dbcol{created\_at}{timestamptz} }};
+  \node[dbtable, below=of credentials.south west, anchor=north west] (tokens) {\dbtitle{refresh\_tokens}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{user\_id}{uuid} \\
+    \dbcol{token}{varchar(500) UK} \\
+    \dbcol{expires\_at}{timestamptz} \\
+    \dbcol{is\_revoked}{boolean} \\
+    \dbcol{created\_at}{timestamptz} }};
+  \node[dbtable, below=of tokens.south west, anchor=north west] (identities) {\dbtitle{external\_identities}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{user\_id}{uuid} \\
+    \dbcol{provider}{varchar(50)} \\
+    \dbcol{provider\_user\_id}{varchar(255)} }};
+  \node[dbtable, below=of identities.south west, anchor=north west] (progress) {\dbtitle{user\_progress}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{user\_id}{uuid UK} \\
+    \dbcol{xp}{integer} \\
+    \dbcol{created\_at}{timestamptz} \\
+    \dbcol{updated\_at}{timestamptz} }};
+  \node[dbtable, below=of progress.south west, anchor=north west] (activity) {\dbtitle{daily\_activities}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{user\_id}{uuid UK2} \\
+    \dbcol{activity\_date}{date UK2} \\
+    \dbcol{xp\_earned}{integer} \\
+    \dbcol{lessons\_completed}{integer} \\
+    \dbcol{created\_at}{timestamptz} \\
+    \dbcol{updated\_at}{timestamptz} }};
+
+  % Profile i postępy poszczególnych lekcji.
+  \node[dbtable] (users) at (5.95,0) {\dbtitle{users}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{email}{varchar(255) UK} \\
+    \dbcol{username}{varchar(50) UK} \\
+    \dbcol{role}{varchar(20)} \\
+    \dbcol{created\_at}{timestamptz} }};
+  \node[dbtable, below=of users.south west, anchor=north west] (profiles) {\dbtitle{user\_profiles}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbfk{user\_id}{uuid UK} \\
+    \dbcol{display\_name}{varchar(100)} \\
+    \dbcol{country}{varchar(10) NULL} }};
+  \node[dbtable, below=of profiles.south west, anchor=north west] (preferences) {\dbtitle{user\_preferences}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbfk{user\_id}{uuid UK} \\
+    \dbcol{notifications\_enabled}{boolean} \\
+    \dbcol{theme}{varchar(20)} \\
+    \dbcol{daily\_goal}{integer} }};
+  \node[dbtable, below=of preferences.south west, anchor=north west] (lessonprogress) {\dbtitle{lesson\_progress}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{user\_id}{uuid UK1} \\
+    \dbfk{lesson\_id}{uuid UK1} \\
+    \dbcol{completed}{boolean} \\
+    \dbcol{attempts}{integer} \\
+    \dbcol{completed\_at}{timestamptz NULL} \\
+    \dbcol{last\_attempt\_at}{timestamptz NULL} }};
+
+  % Hierarchia treści dydaktycznych.
+  \node[dbtable] (units) at (12.1,0) {\dbtitle{units}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbcol{title}{varchar(200)} \\
+    \dbcol{order\_no}{integer} }};
+  \node[dbtable, below=of units.south west, anchor=north west] (lessons) {\dbtitle{lessons}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbfk{unit\_id}{uuid} \\
+    \dbcol{title}{varchar(200)} \\
+    \dbcol{description}{text} \\
+    \dbcol{order\_no}{integer} \\
+    \dbcol{status}{varchar(20)} }};
+  \node[dbtable, below=of lessons.south west, anchor=north west] (exercises) {\dbtitle{exercises}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbfk{lesson\_id}{uuid} \\
+    \dbcol{type}{varchar(20)} \\
+    \dbcol{difficulty}{varchar(20)} \\
+    \dbcol{points}{integer} \\
+    \dbcol{content}{text} \\
+    \dbcol{answer}{text} }};
+  \node[dbtable, below=of exercises.south west, anchor=north west] (media) {\dbtitle{exercise\_media}\nodepart{two}\dbrows{
+    \dbpk{id}{uuid} \\
+    \dbfk{exercise\_id}{uuid} \\
+    \dbcol{type}{varchar(20)} \\
+    \dbcol{url}{varchar(500)} }};
+
+  % Klucze obce.
+  \draw[dbrel] (users.south) -- node[edumark,right,pos=.18]{1}
+    node[edumark,right,pos=.82]{0..1} (profiles.north);
+  \coordinate (userrail) at ([xshift=4.4mm]users.east);
+  \draw[dbrel] (users.east) -- (userrail) -- (userrail |- preferences.east) -- (preferences.east);
+  \node[edumark,above] at ($(users.east)!0.5!(userrail)$) {1};
+  \node[edumark,above] at ($(userrail |- preferences.east)!0.5!(preferences.east)$) {0..1};
+  \draw[dbrel] (units.south) -- node[edumark,right,pos=.18]{1}
+    node[edumark,right,pos=.82]{N} (lessons.north);
+  \draw[dbrel] (lessons.south) -- node[edumark,right,pos=.18]{1}
+    node[edumark,right,pos=.82]{N} (exercises.north);
+  \draw[dbrel] (exercises.south) -- node[edumark,right,pos=.18]{1}
+    node[edumark,right,pos=.82]{N} (media.north);
+  \coordinate (lessonrail) at ([xshift=-4.5mm]lessons.west);
+  \draw[dbrel] (lessons.west) -- (lessonrail) -- (lessonrail |- lessonprogress.east) -- (lessonprogress.east);
+  \node[edumark,above] at ($(lessons.west)!0.5!(lessonrail)$) {1};
+  \node[edumark,above] at ($(lessonrail |- lessonprogress.east)!0.5!(lessonprogress.east)$) {N};
+
+  % Powiązania logiczne przez identyfikator użytkownika.
+  \draw[dblogic] (credentials.west) -- ++(-7mm,0) coordinate (authleft) |- (activity.west);
+  \node[edumark,above] at ($(credentials.west)!0.5!(authleft)$) {1};
+  \draw[dblogic] (authleft |- tokens.west) -- node[edumark,above]{N} (tokens.west);
+  \draw[dblogic] (authleft |- identities.west) -- node[edumark,above]{N} (identities.west);
+  \draw[dblogic] (authleft |- progress.west) -- node[edumark,above]{0..1} (progress.west);
+  \node[edumark,above] at ($(authleft |- activity.west)!0.5!(activity.west)$) {N};
+  \draw[dblogic] (credentials.east) -- ++(6.5mm,0) coordinate (authright) |- (lessonprogress.west);
+  \node[edumark,above] at ($(credentials.east)!0.5!(authright)$) {1};
+  \draw[dblogic] (authright |- users.west) -- node[edumark,above]{0..1} (users.west);
+  \node[edumark,above] at ($(authright |- lessonprogress.west)!0.5!(lessonprogress.west)$) {N};
+\end{tikzpicture}
