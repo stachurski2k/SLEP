@@ -41,48 +41,106 @@ tekstu w glosy i glos w wideo z wykorzystaniem awatara po stronie generowania.
 Zadania te oraz miejsce niniejszego projektu wśród nich omówiono bardziej
 szczegółowo w rozdziale~\ref{chap:related-work}.
 
-Ze względu na ograniczoną dostępność anotowanych danych do badań nad językami
-migowymi oraz praktyczną potrzebę narzędzi do ich gromadzenia i oznaczania projekt
-łączy prace badawcze z pracami programistycznymi. Część badawcza koncentruje się
-na rozpoznawaniu glos na podstawie wideo oraz rozszerzeniu tego podejścia
-w kierunku tłumaczenia ciągłych wypowiedzi na poziomie zdań. Część programistyczna
-obejmuje budowę wspierającej infrastruktury oprogramowania -- platformy do
-anotacji danych oraz edukacyjnej platformy demonstracyjnej -- niezbędnej do
-gromadzenia danych treningowych i prezentowania opracowanych modeli użytkownikom
-końcowym.
+Dostępność danych jest nierówna między językami migowymi. Najwięcej
+opisanych nagrań i gotowych modeli powstało dla ASL i DGS, natomiast dla PJM
+publicznie dostępnych nagrań opisanych glosami jest niewiele. Brak danych
+utrudnia zarówno trenowanie modeli rozpoznawania, jak i budowę narzędzi,
+które mogłyby z nich korzystać, na przykład aplikacji wspierających naukę
+języka migowego przez osoby słyszące.
 
-\subsection{Cele i zakres}
+\subsection{Problem i cel pracy}
 \label{sec:goals-scope}
 
-Głównym celem projektu jest zbadanie, opracowanie i wdrożenie metod tłumaczenia
-języka migowego na język pisany lub mowę, a także stworzenie towarzyszących im
-systemów informatycznych, które zapewnią odtwarzalność badań i umożliwią
-praktyczne wykorzystanie ich wyników. Ze względu na ograniczone zasoby danych
-dostępne na rynku projekt koncentruje się zarówno na samym problemie badawczym,
-jak i na stworzeniu kompleksowego systemu o wymiernej wartości praktycznej
-i naukowej. W szczególności projekt zakłada realizację następujących celów:
+Problemem rozwiązywanym w pracy jest rozpoznawanie znaków PJM na podstawie
+obrazu z kamery w sytuacji, gdy dostępnych nagrań jest niewiele. Problem ten
+ma trzy części: dane trzeba zebrać i opisać, model musi działać przy małej
+liczbie przykładów na znak, a rozpoznawanie musi odbywać się na bieżąco,
+na strumieniu z kamery, a nie tylko na uprzednio wyciętych nagraniach.
+
+Celem pracy jest zaprojektowanie i wykonanie systemu, który obejmuje cały
+ten cykl. W szczególności system ma:
 
 \begin{itemize}
-  \item zaprojektowanie i wdrożenie zdecentralizowanej platformy do anotacji
-        danych, służącej do gromadzenia i oznaczania zbiorów nagrań wideo
-        w języku migowym;
-  \item opracowanie i ocena modelu rozpoznawania izolowanych znaków migowych
-        na podstawie wideo (wideo--glosy), z porównaniem wielu architektur
-        enkoderów czasowych w identycznych warunkach eksperymentalnych;
-  \item zbadanie tłumaczenia między sekwencjami glos a tekstem w języku
-        naturalnym w obu kierunkach (glosy--tekst i tekst--glosy);
-  \item integrację komponentów rozpoznawania izolowanych znaków i tłumaczenia
-        w całościowy potok przetwarzania wideo na tekst na poziomie zdań;
-  \item dostarczenie platformy edukacyjnej prezentującej wytrenowane modele
-        użytkownikom końcowym za pośrednictwem przystępnego interfejsu.
+  \item gromadzić nagrania języka migowego z kamery i z plików oraz umożliwiać
+        ich opisywanie glosami w przeglądarce;
+  \item rozpoznawać izolowane glosy na podstawie punktów charakterystycznych
+        dłoni i sylwetki, przy niewielkiej liczbie nagrań na klasę;
+  \item rozpoznawać sekwencje glos ze strumienia kamery w czasie zbliżonym
+        do rzeczywistego;
+  \item udostępniać rozpoznawanie osobom uczącym się języka migowego
+        w aplikacji z lekcjami i ćwiczeniami z kamerą.
 \end{itemize}
 
-\todo{DO UZUPEŁNIENIA: Należy precyzyjnie określić granice zakresu pracy -- jakie
-języki migowe i zbiory danych są objęte badaniami, co wyraźnie wykracza poza
-zakres pracy (np. tłumaczenie ciągłe lub w czasie rzeczywistym, wdrożenie
-obsługujące wiele osób migających, generowanie wypowiedzi z wykorzystaniem
-awatara) oraz jakie ograniczenia wynikają z danych źródłowych (np. wyłącznie
-izolowane, uprzednio wyodrębnione znaki).}
+Tytułowe \emph{tłumaczenie} rozumiane jest w pracy jako przekształcenie
+nagrania albo strumienia wideo w sekwencję glos. Przekształcenie sekwencji
+glos w poprawne zdanie języka polskiego wymaga osobnego modelu językowego
+i danych w postaci par glosy--zdanie, dlatego zostało pozostawione jako
+kierunek dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+
+\subsection{Zakres pracy}
+\label{sec:scope}
+
+Zakres pracy wynika z formularza zatwierdzenia tematu, który dzieli go na
+opracowanie założeń, realizację i testy. Tabela~\ref{tab:form-scope}
+przypisuje każdy punkt formularza do miejsca w pracy, w którym został
+opisany; stopień realizacji poszczególnych punktów oceniono
+w rozdziale~\ref{chap:conclusions}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Punkty zakresu pracy z formularza zatwierdzenia tematu i ich miejsce w pracy.}
+    \label{tab:form-scope}
+    \begin{tabular}{p{0.6cm}p{8.4cm}p{4.8cm}}
+      \hline
+      \textbf{Nr} & \textbf{Punkt zakresu pracy} & \textbf{Miejsce w pracy} \tabularnewline
+      \hline
+      \multicolumn{3}{l}{\textit{Opracowanie założeń}} \tabularnewline
+      \hline
+      \raggedright 1 & \raggedright Analiza wymagań funkcjonalnych dla systemu interpretacji języka migowego & \raggedright podrozdz.~\ref{sec:concept-requirements} \tabularnewline
+      \raggedright 2 & \raggedright Opracowanie standardów anotacji (metodologia etykietowania słów i liter) & \raggedright podrozdz.~\ref{sec:annotation-standard} \tabularnewline
+      \raggedright 3 & \raggedright Wybór architektur sieci neuronowych i technologii do badań nad rozpoznawaniem i segmentacją & \raggedright podrozdz.~\ref{sec:concept-decisions}, \ref{sec:concept-technology}, \ref{sec:gloss-recognition-model} \tabularnewline
+      \raggedright 4 & \raggedright Określenie specyfikacji technicznej dla modułów zbierania danych (formaty wideo i zdjęć, wymagania sprzętowe) & \raggedright podrozdz.~\ref{sec:concept-technology}, \ref{sec:annotation-data-format} \tabularnewline
+      \hline
+      \multicolumn{3}{l}{\textit{Realizacja}} \tabularnewline
+      \hline
+      \raggedright 5 & \raggedright Implementacja modułu zbierania danych (wideo i zdjęcia) & \raggedright rozdz.~\ref{chap:annotation-platform} \tabularnewline
+      \raggedright 6 & \raggedright Implementacja modułu przetwarzania i anotacji danych (etykietowanie słów migowych w wideo, detekcja aktywności migowej) & \raggedright rozdz.~\ref{chap:annotation-platform}, podrozdz.~\ref{sec:realtime-segmentation} \tabularnewline
+      \raggedright 7 & \raggedright Badania nad algorytmami rozpoznawania liter i słów migowych & \raggedright rozdz.~\ref{chap:isolated-gloss-recognition} \tabularnewline
+      \raggedright 8 & \raggedright Badania nad detekcją i segmentacją aktywności migowej & \raggedright podrozdz.~\ref{sec:realtime-segmentation} \tabularnewline
+      \raggedright 9 & \raggedright Badania nad modelami translacji ciągłych sekwencji wideo na tekst & \raggedright rozdz.~\ref{chap:realtime-recognition} \tabularnewline
+      \raggedright 10 & \raggedright Opracowanie i wdrożenie kompleksowego systemu (platformy) nauki języka migowego & \raggedright rozdz.~\ref{chap:educational-platform} \tabularnewline
+      \hline
+      \multicolumn{3}{l}{\textit{Testy}} \tabularnewline
+      \hline
+      \raggedright 11 & \raggedright Walidacja skuteczności modeli rozpoznawania liter i słów & \raggedright podrozdz.~\ref{sec:gloss-recognition-experiments}, \ref{sec:gloss-recognition-pjm} \tabularnewline
+      \raggedright 12 & \raggedright Testy wydajnościowe algorytmów detekcji i segmentacji w czasie rzeczywistym & \raggedright podrozdz.~\ref{sec:realtime-experiments}, \ref{sec:realtime-performance} \tabularnewline
+      \raggedright 13 & \raggedright Testy integracyjne platformy (komunikacja między modułami AI a interfejsem użytkownika) & \raggedright podrozdz.~\ref{sec:edu-platform-verification} \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Trzy punkty formularza wymagają doprecyzowania. Litery alfabetu palcowego
+i słowa są w pracy traktowane jednakowo, jako glosy: oba rodzaje znaków
+opisuje się zakresem klatek nagrania i rozpoznaje tą samą metodą. Moduł
+zbierania danych przyjmuje wyłącznie nagrania wideo, ponieważ każda klatka
+nagrania pełni rolę zdjęcia, a znaczenie większości znaków niesie ruch
+(podrozdział~\ref{sec:concept-decisions}). Wynikiem rozpoznawania ciągłych
+sekwencji wideo jest, zgodnie z przyjętą definicją tłumaczenia, sekwencja
+glos.
+
+Badania prowadzono na dwóch zbiorach danych. Architektury i procedurę
+treningu dobrano na podzbiorze 32 glos publicznego zbioru amerykańskiego
+języka migowego ASL Citizen, a następnie model wytrenowano i przetestowano
+na własnym zbiorze PJM, zebranym w opracowanej platformie i obejmującym
+7 glos oraz 250 nagrań. Poza zakresem pracy pozostają: generowanie języka
+migowego z tekstu (np. za pomocą awatara), tłumaczenie sekwencji glos na
+zdania, wykładniki niemanualne, takie jak mimika, oraz rozpoznawanie kilku
+osób migających jednocześnie.
 
 \subsection{Struktura pracy}
 \label{sec:thesis-structure}
@@ -96,10 +154,10 @@ architekturę, przepływ danych i najważniejsze decyzje projektowe.
 Rozdział~\ref{chap:annotation-platform} opisuje platformę stworzoną w celu
 gromadzenia i oznaczania nagrań wideo wykorzystywanych w pracy.
 Rozdział~\ref{chap:isolated-gloss-recognition} przedstawia model rozpoznawania
-izolowanych glos (wideo--glosy), w tym zbiór danych, potok przetwarzania wstępnego,
+izolowanych glos, w tym zbiory danych ASL i PJM, przetwarzanie wstępne,
 architekturę modelu i wyniki eksperymentów.
 Rozdział~\ref{chap:realtime-recognition} opisuje rozpoznawanie sekwencji glos
-w strumieniu z kamery w czasie rzeczywistym.
+w strumieniu z kamery oraz wyniki jego testów praktycznych.
 Rozdział~\ref{chap:educational-platform} przedstawia platformę edukacyjną
 udostępniającą opracowane modele użytkownikom końcowym.
 Na zakończenie rozdział~\ref{chap:conclusions} podsumowuje realizację wskazanych
