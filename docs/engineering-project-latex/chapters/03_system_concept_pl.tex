@@ -5,22 +5,257 @@
 \section{Koncepcja i projekt systemu}
 \label{chap:system-concept}
 
+Przegląd przedstawiony w rozdziale~\ref{chap:related-work} pokazuje, że
+rozpoznawanie języka migowego wymaga dużej liczby opisanych nagrań, a dla
+polskiego języka migowego (PJM) takich danych brakuje. Dlatego system nie
+ogranicza się do modelu rozpoznawania. Obejmuje cały cykl: zebranie i opisanie
+nagrań, wytrenowanie modelu, rozpoznawanie gestów z kamery oraz wykorzystanie
+tego rozpoznawania w aplikacji do nauki. W tym rozdziale opisano wymagania
+wobec całego systemu, podział na części i przepływ danych między nimi,
+najważniejsze decyzje projektowe wraz z odrzuconymi wariantami oraz wspólne
+technologie i środowisko sprzętowe. Szczegóły poszczególnych części
+przedstawiono w rozdziałach~\ref{chap:annotation-platform}--\ref{chap:educational-platform}.
+
 \subsection{Wymagania wobec całego systemu}
 \label{sec:concept-requirements}
 
-\todo[inline]{DO UZUPEŁNIENIA: wymagania funkcjonalne i niefunkcjonalne całego systemu, wspólne dla obu aplikacji i usługi rozpoznawania (punkt~1 formularza).}
+System ma trzy grupy użytkowników: zespół przygotowujący dane (nagrywający
+i opisujący gesty), osoby uczące się języka migowego oraz administratorów
+treści kursu. Wymagania przedstawione w tabeli~\ref{tab:concept-requirements}
+dotyczą systemu jako całości; wymagania szczegółowe obu aplikacji opisano
+w podrozdziałach~\ref{sec:annotation-functional-requirements}
+i~\ref{sec:edu-platform-functional-requirements}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Wymagania wobec całego systemu i miejsce ich realizacji.}
+    \label{tab:concept-requirements}
+    \begin{tabular}{p{0.9cm}p{8.1cm}p{4.8cm}}
+      \hline
+      \textbf{Id} & \textbf{Wymaganie} & \textbf{Realizacja} \tabularnewline
+      \hline
+      \multicolumn{3}{l}{\textit{Wymagania funkcjonalne}} \tabularnewline
+      \hline
+      \raggedright W1 & \raggedright Gromadzenie nagrań gestów z kamery w przeglądarce, z plików i z całych zbiorów, z wielu źródeł sprowadzonych do jednego formatu & \raggedright data-collection, rozdz.~\ref{chap:annotation-platform} \tabularnewline
+      \raggedright W2 & \raggedright Oznaczanie zakresów klatek glosami (słowa i litery alfabetu palcowego) według jednego standardu anotacji & \raggedright data-collection, podrozdz.~\ref{sec:annotation-standard} \tabularnewline
+      \raggedright W3 & \raggedright Ekstrakcja punktów charakterystycznych i eksport opisanych klipów w formacie wczytywanym przez trening bez konwersji & \raggedright data-collection, tabela~\ref{tab:export-formats} \tabularnewline
+      \raggedright W4 & \raggedright Rozpoznawanie izolowanych glos przy niewielkiej liczbie nagrań na klasę, z miarą pewności wyniku & \raggedright model, rozdz.~\ref{chap:isolated-gloss-recognition} \tabularnewline
+      \raggedright W5 & \raggedright Rozpoznawanie gestów ze strumienia kamery i składanie rozpoznanych glos w sekwencję & \raggedright \texttt{model-service}, rozdz.~\ref{chap:realtime-recognition} \tabularnewline
+      \raggedright W6 & \raggedright Nauka języka migowego: lekcje, ćwiczenia z kamerą z informacją zwrotną, śledzenie postępów & \raggedright language-learning, rozdz.~\ref{chap:educational-platform} \tabularnewline
+      \hline
+      \multicolumn{3}{l}{\textit{Wymagania niefunkcjonalne}} \tabularnewline
+      \hline
+      \raggedright N1 & \raggedright Obsługa z przeglądarki, bez instalowania oprogramowania po stronie użytkownika; dostęp do kamery wymaga połączenia HTTPS & \raggedright obie aplikacje, podrozdz.~\ref{sec:concept-technology} \tabularnewline
+      \raggedright N2 & \raggedright Informacja zwrotna o rozpoznanym geście w trakcie ćwiczenia, a nie po jego zakończeniu & \raggedright okno przesuwne, podrozdz.~\ref{sec:realtime-performance} \tabularnewline
+      \raggedright N3 & \raggedright Identyczne przetwarzanie punktów charakterystycznych w treningu i podczas rozpoznawania & \raggedright wspólny format cech, podrozdz.~\ref{sec:concept-architecture} \tabularnewline
+      \raggedright N4 & \raggedright Długie operacje (normalizacja wideo, ekstrakcja punktów, import i eksport) wykonywane w tle, bez blokowania interfejsu & \raggedright zadania Celery, podrozdz.~\ref{sec:annotation-data-format} \tabularnewline
+      \raggedright N5 & \raggedright Uruchomienie całego systemu jedną komendą, na komputerze bez karty graficznej; GPU tylko jako przyspieszenie & \raggedright Docker Compose, podrozdz.~\ref{sec:concept-technology} \tabularnewline
+      \raggedright N6 & \raggedright Niezależne wdrażanie i rozwijanie części systemu: osobne bazy danych, konta i migracje & \raggedright podrozdz.~\ref{sec:concept-decisions} \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
 
 \subsection{Architektura i przepływ danych}
 \label{sec:concept-architecture}
 
-\todo[inline]{DO UZUPEŁNIENIA: diagram TikZ cyklu życia modelu: zbieranie i anotacja danych, eksport, trening, model i indeks FAISS, \texttt{model-service}, platforma edukacyjna.}
+System składa się z trzech aplikacji i jednego projektu badawczego,
+przechowywanych w jednym repozytorium:
+
+\begin{itemize}
+  \item \textbf{data-collection} (rozdział~\ref{chap:annotation-platform}) --
+        aplikacja webowa do nagrywania, importu i opisywania nagrań, która
+        w tle wyznacza punkty charakterystyczne i eksportuje zbiory danych;
+  \item \textbf{projekt badawczy} (\texttt{research/\allowbreak test\_version},
+        rozdział~\ref{chap:isolated-gloss-recognition}) -- skrypty
+        przetwarzania wstępnego i treningu enkodera sekwencji oraz prototypy
+        rozpoznawania z kamery i narzędzia diagnostyczne;
+  \item \textbf{model-service} (rozdziały~\ref{chap:realtime-recognition}
+        i~\ref{chap:educational-platform}) -- usługa rozpoznawania gestów
+        z przesłanego nagrania albo ze strumienia klatek z kamery;
+  \item \textbf{language-learning} (rozdział~\ref{chap:educational-platform}) --
+        aplikacja do nauki z lekcjami, ćwiczeniami z kamerą i statystykami
+        postępów.
+\end{itemize}
+
+Części łączy cykl życia modelu przedstawiony na
+rysunku~\ref{fig:model-lifecycle}. W etapie przygotowania nagrania z kamery,
+z plików albo z archiwów ZIP trafiają do platformy data-collection, gdzie
+są sprowadzane do jednego formatu, opisywane glosami i przetwarzane przez
+MediaPipe. Eksport w formacie treningowym zapisuje każdy klip jako macierz
+$[F \times 144]$ w katalogu nazwanym nazwą glosy
+(tabela~\ref{tab:export-formats}). Ten sam układ katalogów wczytuje skrypt
+treningowy projektu badawczego, który oprócz własnych nagrań korzysta
+z publicznego zbioru ASL Citizen
+(podrozdział~\ref{sec:gloss-recognition-dataset}). Wynikiem treningu są dwa
+artefakty: checkpoint enkodera (\texttt{best\_encoder.pt}) oraz embeddingi
+nagrań treningowych (\texttt{train\_embeddings.npz}), z których powstaje baza
+referencyjna.
+
+W etapie użycia \texttt{model-service} przy starcie wczytuje enkoder, buduje
+z embeddingów indeks FAISS i tworzy detektory MediaPipe. Aplikacja kliencka
+platformy language-learning przesyła do usługi klatki z kamery przez
+połączenie WebSocket i otrzymuje rozpoznane glosy, które porównuje
+z oczekiwaną odpowiedzią w ćwiczeniu. Przeniesienie archiwum eksportu do
+treningu oraz publikacja artefaktów modelu dla usługi są obecnie
+wykonywane ręcznie (linie przerywane na rysunku).
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/system-concept/model-lifecycle.tex}}
+  \caption{Cykl życia modelu w systemie: od nagrań do informacji zwrotnej dla osoby uczącej się; strzałki pokazują przepływ danych, linie przerywane to kroki wykonywane ręcznie.}
+  \label{fig:model-lifecycle}
+\end{figure}
+
+Kontraktem między częściami jest reprezentacja gestu. Każda klatka to
+144 wartości: współrzędne $(x,y,z)$ sześciu punktów pozy (barki, łokcie
+i nadgarstki) oraz 21 punktów każdej dłoni. Zarówno skrypt treningowy, jak
+i \texttt{model-service} wykonują na tej reprezentacji to samo przetwarzanie
+wstępne (podrozdział~\ref{sec:gloss-recognition-preprocessing}) i sprowadzają
+sekwencję do 60 klatek. Kod przetwarzania przeniesiono do usługi
+z projektu badawczego zamiast go importować, dlatego każda zmiana kroku
+przetwarzania, kolejności cech albo długości sekwencji musi zostać
+wprowadzona w obu miejscach (wymaganie N3).
+
+W czasie działania każda aplikacja webowa jest serwowana przez własny serwer
+Nginx z HTTPS, który przekazuje żądania do jej backendu. Platforma
+language-learning przekazuje dodatkowo ścieżkę \texttt{/model-service/} do
+usługi rozpoznawania, dzięki czemu przeglądarka łączy się z nią pod tym samym
+adresem co aplikacja, a backend platformy nie pośredniczy w przesyłaniu
+klatek. Architekturę obu aplikacji przedstawiono na
+rysunkach~\ref{fig:system-architecture} i~\ref{fig:edu-system-architecture}.
 
 \subsection{Decyzje projektowe}
 \label{sec:concept-decisions}
 
-\todo[inline]{DO UZUPEŁNIENIA: decyzje z uzasadnieniem i odrzuconymi wariantami: wyłącznie wideo zamiast wideo i zdjęć, punkty charakterystyczne zamiast pikseli, uczenie metryczne zamiast klasyfikatora, wspólny \texttt{model-service}, osobne bazy danych (punkty~3 i~5).}
+Poniżej opisano decyzje, które wpływają na więcej niż jedną część systemu.
+Dla każdej podano rozważane warianty i uzasadnienie wyboru. Decyzje dotyczące
+wyłącznie jednej aplikacji opisano w jej rozdziale.
+
+\textbf{Wyłącznie nagrania wideo.} Formularz tematu pracy przewiduje
+zbieranie nagrań wideo i zdjęć. Przyjęto jeden format: wideo. Znaki języka
+migowego niosą znaczenie w ruchu, więc pojedyncze zdjęcie nie wystarcza do
+rozpoznania większości glos. Litery alfabetu palcowego, które są statyczne,
+nic nie tracą, gdy zostaną zapisane jako krótkie nagranie, a każda klatka
+nagrania odpowiada zdjęciu. Jeden format upraszcza anotację (zawsze zakres
+klatek), ekstrakcję punktów charakterystycznych i eksport, a nagrania
+z różnych źródeł są sprowadzane do H.264 z zachowaniem rzeczywistych czasów
+klatek (podrozdział~\ref{sec:annotation-data-format}).
+
+\textbf{Punkty charakterystyczne zamiast pikseli.} Modele rozpoznające gesty
+bezpośrednio z obrazu (np. sieci splotowe 3D) wymagają dużych zbiorów
+i obliczeń na GPU, a uczą się także cech nieistotnych dla znaku: tła,
+oświetlenia i wyglądu osoby. Przyjęto reprezentację z punktów MediaPipe
+Hands i Pose. Wektor 144 wartości na klatkę jest o kilka rzędów wielkości
+mniejszy od obrazu, nie zależy od tła ani wyglądu, a jego wyznaczenie
+działa na procesorze. Zbiór treningowy nie zawiera przy tym obrazu osób
+nagrywanych. Ceną tej decyzji jest pominięcie mimiki i ruchu ust, które
+w języku migowym również niosą znaczenie, oraz zależność od jakości detekcji
+dłoni przez MediaPipe.
+
+\textbf{Uczenie metryczne i wyszukiwanie najbliższych sąsiadów.} Klasyfikator
+z warstwą softmax wymaga wielu przykładów na klasę, a dodanie nowej glosy
+wymaga zmiany warstwy wyjściowej i ponownego treningu. Przyjęto enkoder
+uczony metrycznie, który odwzorowuje sekwencję w 64-wymiarowy embedding,
+oraz wyszukiwanie najbliższego nagrania referencyjnego w indeksie FAISS
+(rozdział~\ref{chap:isolated-gloss-recognition}). Nowa glosa wymaga dopisania
+embeddingów jej nagrań do bazy referencyjnej, a nie zmiany architektury.
+Wyszukiwanie zwraca też podobieństwo (\texttt{score}) i margines względem
+najbliższej innej klasy (\texttt{margin}), które pozwalają odrzucać niepewne
+wyniki podczas rozpoznawania ze strumienia
+(podrozdział~\ref{sec:realtime-segmentation}).
+
+\textbf{Zbiór ASL do badań wstępnych, własny zbiór PJM.} Publicznie dostępnych
+nagrań PJM opisanych glosami jest za mało do trenowania i porównywania
+modeli. Architektury i procedurę treningu dobrano więc na podzbiorze
+amerykańskiego zbioru ASL Citizen. Równolegle zespół zebrał w platformie
+data-collection własny zbiór PJM, na którym wytrenowano i przetestowano
+model (podrozdziały~\ref{sec:gloss-recognition-pjm}
+i~\ref{sec:gloss-recognition-transfer}).
+
+\textbf{Osobna usługa rozpoznawania.} Rozpoznawanie można było umieścić
+w backendzie platformy language-learning. Zostało jednak wydzielone do
+osobnej usługi, \texttt{model-service}. Backend aplikacji wykonuje lekkie
+operacje na bazie danych, a rozpoznawanie jest kosztowne obliczeniowo i może
+korzystać z GPU. Usługa nie ma bazy danych ani stanu między restartami:
+model i baza referencyjna są wczytywane z plików przy starcie. Dzięki temu
+można ją uruchamiać, aktualizować i skalować niezależnie od aplikacji, a model
+wymienić przez podmianę artefaktów.
+
+\textbf{Okno przesuwne we wdrożonym rozpoznawaniu.} Prototyp badawczy
+zawiera dwa tryby rozpoznawania ze strumienia: segmentację gestów
+rozdzielonych pauzą oraz okno przesuwne
+(podrozdział~\ref{sec:realtime-segmentation}). W testach praktycznych
+segmentacja rozpoznała poprawnie wszystkie próby, a okno przesuwne
+85,71\%~z~nich (tabela~\ref{tab:realtime-test-results}). We wdrożonej usłudze
+przyjęto mimo to okno przesuwne, ponieważ nie wymaga ono zatrzymywania się
+po każdym geście i pozwala dopisywać kolejne glosy podczas płynnego migania.
+Niższą skuteczność ograniczają progi \texttt{score} i \texttt{margin} oraz
+stabilizacja wyniku przez kilka kolejnych okien.
+
+\textbf{Osobne bazy danych w jednym serwerze PostgreSQL.} Obie aplikacje mają
+różnych użytkowników i niezależny cykl rozwoju. Każda ma więc własną bazę
+(\texttt{slep} i \texttt{language\_learning}), własne konta i własne migracje
+Alembic stosowane przy starcie API. Wspólna baza wiązałaby schematy obu
+aplikacji, a osobne serwery baz zwiększałyby liczbę usług do utrzymania bez
+korzyści przy obecnej skali. Obie bazy działają więc w jednym kontenerze
+PostgreSQL.
 
 \subsection{Dobór technologii i środowisko sprzętowe}
 \label{sec:concept-technology}
 
-\todo[inline]{DO UZUPEŁNIENIA: wspólny stos technologiczny oraz wymagania sprzętowe: kamera, przeglądarka z MediaRecorder przez HTTPS, serwer z Docker Compose, MediaPipe na CPU, opcjonalne GPU (punkty~3 i~4).}
+Technologie wspólne dla kilku części systemu zestawiono
+w tabeli~\ref{tab:concept-technology}. Pełne zestawienia technologii obu
+aplikacji zawierają tabele~\ref{tab:annotation-tech-stack}
+i~\ref{tab:edu-backend-tech-stack}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Technologie wspólne dla części systemu.}
+    \label{tab:concept-technology}
+    \begin{tabular}{p{3.2cm}p{3.6cm}p{7.0cm}}
+      \hline
+      \textbf{Technologia} & \textbf{Części systemu} & \textbf{Uzasadnienie wyboru} \tabularnewline
+      \hline
+      \raggedright Python 3.12, FastAPI & \raggedright oba backendy, \texttt{model-service} & \raggedright Jeden język dla aplikacji i uczenia maszynowego; przetwarzanie punktów z projektu badawczego działa w usłudze bez przepisywania \tabularnewline
+      \hline
+      \raggedright React 19, TypeScript, Vite, Tailwind CSS & \raggedright obie aplikacje klienckie & \raggedright Wspólny wygląd i elementy interfejsu obu aplikacji, statyczne typowanie kontraktów API \tabularnewline
+      \hline
+      \raggedright MediaPipe Tasks (Hands, Pose) & \raggedright data-collection, trening, \texttt{model-service} & \raggedright Detekcja punktów dłoni i sylwetki na procesorze, ta sama biblioteka w zbieraniu danych i w rozpoznawaniu \tabularnewline
+      \hline
+      \raggedright PyTorch, FAISS & \raggedright trening, \texttt{model-service} & \raggedright Trening enkodera i dokładne wyszukiwanie najbliższych sąsiadów w bazie referencyjnej \tabularnewline
+      \hline
+      \raggedright PostgreSQL 17, SQLAlchemy, Alembic & \raggedright oba backendy & \raggedright Jeden serwer z osobnymi bazami, migracje schematu stosowane automatycznie \tabularnewline
+      \hline
+      \raggedright Docker Compose, Nginx & \raggedright cały system & \raggedright Uruchomienie wszystkich usług jedną komendą, HTTPS i przekazywanie ruchu do usług \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\textbf{Strona użytkownika.} Do korzystania z obu aplikacji wystarcza
+przeglądarka internetowa i kamera internetowa. Nagrywanie w data-collection
+korzysta z interfejsów MediaDevices i MediaRecorder, a ćwiczenia
+w language-learning przesyłają klatki JPEG przez WebSocket. Przeglądarki
+udostępniają kamerę tylko stronom otwartym przez HTTPS, dlatego obie
+aplikacje są serwowane przez Nginx z certyfikatem; w środowisku
+deweloperskim jest to certyfikat samopodpisany. Nie przyjęto minimalnej
+rozdzielczości nagrań, ponieważ model korzysta z punktów charakterystycznych,
+a nie z obrazu.
+
+\textbf{Strona serwera.} Wszystkie usługi uruchamia Docker Compose
+(\texttt{make up} w systemie Linux, \texttt{start.ps1} w systemie Windows).
+Konfiguracja domyślna działa bez karty graficznej: MediaPipe i FAISS liczą
+na procesorze, podobnie jak enkoder. Nakładka \texttt{docker-compose.gpu.yml}
+przydziela usłudze \texttt{model-service} kartę NVIDIA, na której działa
+wtedy enkoder; pozostałe usługi nie wymagają GPU.
+
+\todo[inline]{DO UZUPEŁNIENIA: sprzęt użyty do treningu modeli (GPU, czas treningu) oraz sprzęt, na którym mierzono wydajność rozpoznawania (punkt~4 formularza).}
