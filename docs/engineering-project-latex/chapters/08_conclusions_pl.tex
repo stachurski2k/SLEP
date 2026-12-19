@@ -8,35 +8,65 @@
 \subsection{Realizacja celów pracy}
 \label{sec:conclusions-goals}
 
-W podrozdziale~\ref{sec:goals-scope} określono pięć celów projektu. Dwa z nich
-zostały w pełni zrealizowane w ramach prac przedstawionych w niniejszej pracy,
-a trzy pozostają niezrealizowane w chwili jej pisania.
+Celem pracy było zaprojektowanie i wykonanie systemu obejmującego cały cykl
+rozpoznawania PJM: od zebrania nagrań, przez model rozpoznawania, po
+rozpoznawanie ze strumienia kamery w aplikacji do nauki
+(podrozdział~\ref{sec:goals-scope}). Wszystkie cztery części systemu zostały
+zbudowane i działają razem:
 
-Cel dotyczący platformy do anotacji został osiągnięty dzięki systemowi opisanemu
-w rozdziale~\ref{chap:annotation-platform}: działającej, zdecentralizowanej
-aplikacji do gromadzenia danych z kontami użytkowników i rolami, która
-obsługuje zarządzanie zbiorami danych, nagraniami wideo i słownikiem klas
-gestów, nagrywanie z kamery w przeglądarce oraz import całych zbiorów
-z archiwów ZIP. Nagrania są normalizowane z zachowaniem rzeczywistych czasów
-klatek, punkty charakterystyczne sylwetki i dłoni wyznaczane są asynchronicznie
-z wykorzystaniem MediaPipe, a zaanotowane w przeglądarkowym edytorze klipy można
-wyeksportować w formacie wczytywanym bezpośrednio przez potok trenowania modelu
-rozpoznawania glos. Całość można uruchomić lokalnie za pomocą Docker Compose.
+\begin{itemize}
+  \item platforma data-collection (rozdział~\ref{chap:annotation-platform})
+        gromadzi nagrania z kamery, plików i archiwów ZIP, sprowadza je do
+        jednego formatu, wyznacza punkty charakterystyczne i eksportuje
+        opisane klipy w formacie wczytywanym bezpośrednio przez trening;
+  \item enkoder Transformer uczony metrycznie, porównany z czterema
+        enkoderami rekurencyjnymi, osiągnął 91,11\% dokładności
+        wyszukiwania 1-NN na podzbiorze 32 glos zbioru ASL Citizen, a każda
+        klasa uzyskała czułość powyżej 0,75
+        (rozdział~\ref{chap:isolated-gloss-recognition});
+  \item rozpoznawanie ze strumienia kamery na nowych nagraniach 7 glos PJM
+        rozpoznało poprawnie 21 z 21 prób w trybie segmentacji i 18 z 21 prób
+        w trybie okna przesuwnego (rozdział~\ref{chap:realtime-recognition});
+  \item platforma language-learning (rozdział~\ref{chap:educational-platform})
+        udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
+        rozpoznawana z kamery przez usługę \texttt{model-service}.
+\end{itemize}
 
-Cel dotyczący rozpoznawania izolowanych znaków w procesie wideo--glosy został
-osiągnięty dzięki systemowi opisanemu
-w rozdziale~\ref{chap:isolated-gloss-recognition}: wielocelowej architekturze
-opartej na wyszukiwaniu, ocenionej z wykorzystaniem pięciu enkoderów czasowych
-na podzbiorze ASL Citizen obejmującym 32 glosy. Enkoder Transformer osiągnął
-dokładność 1-NN wynoszącą 90,75\% oraz czułość dla każdej klasy przekraczającą
-0,75 dla wszystkich ocenianych glos.
+Stopień realizacji poszczególnych punktów zakresu pracy z formularza
+zatwierdzenia tematu (tabela~\ref{tab:form-scope}) przedstawiono
+w tabeli~\ref{tab:form-status}.
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
-i~\ref{chap:educational-platform} należy
-podsumować, w jaki sposób i w jakim stopniu osiągnięto każdy z pozostałych celów
--- tłumaczenie między glosami a tekstem w obu kierunkach, całościowe tłumaczenie
-na poziomie zdań oraz stworzenie edukacyjnej platformy demonstracyjnej --
-z odwołaniem do odpowiednich podrozdziałów prezentujących wyniki.}
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Stopień realizacji punktów zakresu pracy.}
+    \label{tab:form-status}
+    \begin{tabular}{p{0.6cm}p{4.4cm}p{2.4cm}p{6.4cm}}
+      \hline
+      \textbf{Nr} & \textbf{Punkt zakresu pracy} & \textbf{Stan} & \textbf{Uwagi} \tabularnewline
+      \hline
+      \raggedright 1 & \raggedright Wymagania funkcjonalne systemu & \raggedright zrealizowany & \raggedright Wymagania całego systemu (tabela~\ref{tab:concept-requirements}) i obu aplikacji \tabularnewline
+      \raggedright 2 & \raggedright Standard anotacji słów i liter & \raggedright zrealizowany & \raggedright Klip jako jednostka anotacji, litery traktowane jak glosy \tabularnewline
+      \raggedright 3 & \raggedright Wybór architektur i technologii & \raggedright zrealizowany & \raggedright Decyzje z odrzuconymi wariantami, porównanie pięciu enkoderów \tabularnewline
+      \raggedright 4 & \raggedright Specyfikacja modułów zbierania danych & \raggedright zrealizowany & \raggedright Format wideo H.264 z czasami klatek, wymagania sprzętowe \tabularnewline
+      \raggedright 5 & \raggedright Moduł zbierania danych (wideo i zdjęcia) & \raggedright zrealizowany & \raggedright Wyłącznie wideo, z uzasadnieniem w podrozdziale~\ref{sec:concept-decisions} \tabularnewline
+      \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Anotację zrealizowano w data-collection; automatyczna detekcja aktywności działa w rozpoznawaniu ze strumienia, a nie w module anotacji \tabularnewline
+      \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
+      \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Segmentacja po pauzie, 21 z 21 poprawnych prób \tabularnewline
+      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright częściowo & \raggedright Wynikiem jest sekwencja glos (okno przesuwne, 18 z 21 prób); tłumaczenie glos na zdania pozostaje kierunkiem dalszych prac \tabularnewline
+      \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
+      \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
+      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright częściowo & \raggedright Zmierzono skuteczność obu trybów; brak pomiarów opóźnienia i liczby klatek na sekundę \tabularnewline
+      \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright niezrealizowany & \raggedright Testy obejmują backendy aplikacji; brak testów komunikacji interfejsu z \texttt{model-service} \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+\todo[inline]{DO UZUPEŁNIENIA: po dodaniu wyników PJM (podrozdziały~\ref{sec:gloss-recognition-pjm} i~\ref{sec:gloss-recognition-transfer}), pomiarów wydajności (podrozdział~\ref{sec:realtime-performance}) i testów integracyjnych (podrozdział~\ref{sec:edu-platform-verification}) zaktualizować punkty 7, 12 i 13 tabeli oraz listę wyników powyżej.}
 
 \subsection{Ograniczenia}
 \label{sec:conclusions-limitations}
@@ -83,11 +113,26 @@ eksport zbioru, lecz ma kilka znanych ograniczeń:
         natomiast frontend sprawdzany jest jedynie analizą statyczną.
 \end{itemize}
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
-i~\ref{chap:educational-platform} należy
-dodać właściwe im ograniczenia (np.\ wielkość i zakres korpusu glos i tekstu,
-propagację błędów między etapami rozpoznawania i tłumaczenia w całościowym potoku
-przetwarzania, ograniczenia użyteczności platformy edukacyjnej).}
+Ograniczenia rozpoznawania ze strumienia kamery
+(rozdział~\ref{chap:realtime-recognition}) i całego systemu:
+\begin{itemize}
+  \item testy praktyczne objęły 21 prób i 7 glos, więc pokazują działanie
+        prototypu, ale nie pozwalają na ocenę statystyczną; okno przesuwne
+        myliło podobne ruchowo znaki (\texttt{PRZEPRASZAM} i \texttt{PROSZĘ}
+        rozpoznane jako \texttt{DZIĘKUJĘ});
+  \item wdrożona usługa korzysta z okna przesuwnego, które w testach było
+        mniej skuteczne niż segmentacja, i nie stosuje okresu chłodzenia
+        obecnego w prototypie;
+  \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
+        niemanualne, takie jak mimika i ruch ust;
+  \item przeniesienie eksportu do treningu i publikacja artefaktów modelu dla
+        \texttt{model-service} są wykonywane ręcznie, a usługa obsługuje
+        jeden model (enkoder Transformer) i jeden słownik glos naraz;
+  \item etykiety gestów w lekcjach platformy language-learning muszą być
+        ręcznie zgodne z listą klas modelu;
+  \item \texttt{model-service} nie ma uwierzytelniania, a ochrona strumienia
+        ogranicza się do sprawdzania nagłówka \texttt{Origin}.
+\end{itemize}
 
 \subsection{Kierunki dalszych prac}
 \label{sec:conclusions-future-work}
@@ -104,8 +149,9 @@ sieci splotowych w celu jawnego kodowania topologii grafu szkieletu zamiast
 polegania na spłaszczonych wektorach punktów charakterystycznych; ocenę sieci
 LSTM operujących na kwaternionach do kodowania zależności czasowych
 z uwzględnieniem rotacji; oraz rozszerzenie systemu z rozpoznawania izolowanego
-na ciągłe za pomocą CTC, stanowiące podstawę potoku przetwarzania na poziomie
-zdań opisanego w rozdziale~\ref{chap:realtime-recognition}. Wdrożone
+na ciągłe za pomocą CTC, które pozwoliłoby rozpoznawać wypowiedzi bez
+segmentacji i okna przesuwnego opisanych
+w rozdziale~\ref{chap:realtime-recognition}. Wdrożone
 wyszukiwanie FAISS wspiera także elastyczne zmienianie słownika przez
 przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
 rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
@@ -122,6 +168,21 @@ wspomagana modelem: wytrenowany model rozpoznawania glos mógłby proponować
 granice i klasy klipów, które anotator jedynie zatwierdza lub poprawia, co
 przyspieszyłoby budowę kolejnych zbiorów danych.
 
-\todo{DO UZUPEŁNIENIA: Po ukończeniu rozdziałów~\ref{chap:realtime-recognition}
-i~\ref{chap:educational-platform} należy
-dodać właściwe im kierunki dalszych prac.}
+Najważniejszym kierunkiem rozwoju całego systemu jest uzupełnienie
+tłumaczenia o etap przekształcania sekwencji glos w zdania języka polskiego.
+Wymaga to zebrania par sekwencja glos--zdanie oraz modelu językowego, który
+uzupełni pominięte w zapisie glosowym elementy gramatyczne; wynik mógłby być
+następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
+\begin{itemize}
+  \item powiększenie zbioru PJM o kolejne glosy i osoby migające oraz
+        uwzględnienie punktów twarzy, aby objąć wykładniki niemanualne;
+  \item automatyzacja cyklu życia modelu: uruchamianie treningu z poziomu
+        platformy data-collection oraz wgrywanie i wybór modeli w platformie
+        language-learning, co pozwoliłoby obsługiwać więcej niż jeden język
+        migowy;
+  \item lekcje wprowadzające nowe znaki przed ćwiczeniem, z nagraniem
+        wzorcowym wykonania gestu;
+  \item pomiary i optymalizacja opóźnienia rozpoznawania, w tym uruchomienie
+        MediaPipe na GPU, oraz testy integracyjne interfejsu z usługą
+        \texttt{model-service}.
+\end{itemize}
