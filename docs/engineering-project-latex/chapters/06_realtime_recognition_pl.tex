@@ -1,5 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Rozdział 6: Rozpoznawanie sekwencji gestów w czasie rzeczywistym
+%% Rozdział 6: Rozpoznawanie sekwencji gestów
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \section{Rozpoznawanie sekwencji gestów w czasie rzeczywistym}
@@ -10,74 +10,172 @@ przekształca sekwencję punktów charakterystycznych w embedding i wyszukuje
 podobne nagrania referencyjne w bazie FAISS. W praktycznej aplikacji dane
 pochodzą jednak z nieprzerwanego strumienia kamery. System musi więc
 decydować, które fragmenty strumienia przekazywać do modelu i kiedy uznać
-predykcję za wystarczająco stabilną. W tym rozdziale opisano dwa
-zaimplementowane tryby rozpoznawania w czasie rzeczywistym: segmentację
-gestów rozdzielonych pauzą oraz ciągłe rozpoznawanie z wykorzystaniem okna
-przesuwnego.
+predykcję za wystarczająco stabilną. Prototyp badawczy udostępnia dwa tryby:
+segmentację gestów rozdzielonych pauzą oraz ciągłe rozpoznawanie z użyciem
+okna przesuwnego. Wdrożony strumień WebSocket w \texttt{model-service}
+korzysta z okna przesuwnego; predykcja przesłanego pliku wideo analizuje
+natomiast cały klip.
 
 \subsection{Całościowy potok przetwarzania}
 \label{sec:realtime-pipeline}
 
 Każda klatka strumienia kamery jest analizowana przez MediaPipe Hands i
-MediaPipe Pose, a wynik jest zapisywany jako 144-wymiarowy wektor punktów
-charakterystycznych. Wybrany fragment sekwencji przechodzi identyczne
+MediaPipe Pose. Reprezentację klatki tworzy 144 wartości: współrzędne
+$(x,y,z)$ sześciu punktów pozy (barki, łokcie i nadgarstki; 18 wartości)
+oraz 21 punktów każdej dłoni (126 wartości). Wybrany fragment sekwencji
+przechodzi identyczne
 przetwarzanie wstępne jak dane treningowe: interpolację braków, usunięcie
 klatek statycznych, wygładzanie, normalizację przestrzenną oraz resampling
-do 60 klatek. Enkoder neuronowy tworzy następnie 64-wymiarowy embedding,
-który jest porównywany z embeddingami referencyjnymi w indeksie FAISS.
+do 60 klatek, więc wejście enkodera ma wymiar $[1,60,144]$. Enkoder
+Transformer tworzy następnie znormalizowany 64-wymiarowy embedding, który
+jest porównywany z embeddingami referencyjnymi w indeksie FAISS.
 
 \subsection{Wykrywanie aktywności i segmentacja}
 \label{sec:realtime-segmentation}
 
-W trybie segmentacji rozpoznawanie rozpoczyna się po trzech kolejnych klatkach
-z wykrytą dłonią. Punkty są gromadzone w buforze o maksymalnej długości
-150 klatek, a segment zostaje zamknięty po dziesięciu kolejnych klatkach bez
-wykrytej dłoni albo po zapełnieniu bufora. Sekwencje krótsze niż osiem klatek
-są odrzucane. Tryb ten jest przeznaczony dla gestów rozdzielonych wyraźną pauzą.
+W trybie segmentacji prototypu badawczego rejestrowanie rozpoczyna się po
+trzech kolejnych klatkach z wykrytą dłonią. Klatki są gromadzone w buforze
+o maksymalnej długości 150; segment jest zamykany po dziesięciu kolejnych
+klatkach bez wykrytej dłoni albo po zapełnieniu bufora. Sekwencje krótsze niż
+osiem klatek są odrzucane. Tryb ten jest przeznaczony dla gestów rozdzielonych
+wyraźną pauzą. Limit 150 klatek dotyczy bufora przed przetworzeniem; przy
+wnioskowaniu sekwencja jest następnie resamplowana do 60 klatek.
 
-Tryb ciągły wykorzystuje okno przesuwne. Po wykryciu aktywności dłoni system
-rozpoczyna rejestrowanie po jednej aktywnej klatce i utrzymuje bufor pięciu
-najnowszych klatek. Po jego zapełnieniu wnioskowanie jest wykonywane co dwie
-nowe klatki, dlatego kolejne okna częściowo się pokrywają. Do modelu trafia
-zawsze sekwencja po resamplingu do 60 klatek, zgodna z formatem treningowym.
-Predykcja jest rozważana tylko wtedy, gdy dłoń wykryto w co najmniej $60\%$
-klatek okna.
+Prototypowy tryb ciągły rozpoczyna rejestrowanie po jednej aktywnej klatce,
+utrzymuje okno pięciu klatek i wykonuje wnioskowanie co dwie nowe klatki.
+Predykcja jest rozważana, gdy dłoń występuje w co najmniej $60\%$ klatek
+okna. Wykorzystywana konfiguracja wymaga \texttt{score} co najmniej $0.75$
+i \texttt{margin} co najmniej $0.03$ dla bazy podstawowej albo \texttt{score}
+co najmniej $0.1$ i marginesu $0.03$ dla bazy własnych nagrań. Stabilizator
+ocenia trzy ostatnie pewne wyniki i akceptuje klasę, gdy co najmniej dwa
+wskazują tę samą etykietę, a najnowszy wynik również ją wskazuje. Po
+zaakceptowaniu klasy kolejne wskazanie tej samej etykiety nie jest ponownie
+emitowane; zmianę etykiety potwierdzają trzy zgodne wyniki. Prototyp stosuje
+też trzyklatkowy okres chłodzenia. Trzy kolejne klatki bez wykrytej dłoni
+czyszczą bufory i przywracają stan oczekiwania.
 
-Wyszukiwanie FAISS zwraca etykietę, podobieństwo \emph{score} oraz margines
-\emph{margin} względem najlepszej klasy konkurencyjnej. Dla bazy podstawowej
-akceptowane są wyniki o $score \geq 0.90$ i $margin \geq 0.03$; dla bazy
-utworzonej z własnych nagrań stosowany jest próg $score \geq 0.75$ przy tym
-samym minimalnym marginesie. Aby ograniczyć migotanie wyniku, system analizuje
-trzy ostatnie pewne predykcje i akceptuje glosę, gdy co najmniej dwie z nich
-wskazują tę samą etykietę, a ostatnia predykcja również ma tę etykietę.
-Po zaakceptowaniu glosa jest blokowana przed ponownym dodaniem; zmiana etykiety
-wymaga trzech stabilnych predykcji nowej klasy. Dodatkowo stosowany jest
-trzyklatkowy okres chłodzenia. Po trzech kolejnych klatkach bez wykrytej dłoni
-bufory są czyszczone, a system wraca do stanu oczekiwania.
+Wdrożony strumień \texttt{model-service} ma własną konfigurację okna
+przesuwnego: pięć klatek, krok dwóch klatek, co najmniej $60\%$ klatek
+z wykrytą dłonią oraz progi \texttt{score} $0.75$ i \texttt{margin}
+$0.03$. Wymaga dwóch zgodnych wyników do pierwszej akceptacji etykiety,
+a jej zmianę potwierdzają trzy wyniki. Trzy kolejne klatki bez dłoni resetują
+stan sesji. Konfiguracja serwisu nie stosuje osobnego okresu chłodzenia.
 
-\subsection{Integracja z modelem z rozdziału~\ref{chap:isolated-gloss-recognition}}
+\subsection{Obsługa sekwencji rozpoznanych glos}
 \label{sec:realtime-integration}
 
 Zaakceptowane glosy są dopisywane do pamięci bieżącej sekwencji i wyświetlane
 w interfejsie użytkownika. Użytkownik może wyczyścić całą sekwencję lub usunąć
-ostatnią glosę. Pamięć ta stanowi interfejs dla planowanego modułu gloss2text
-(podrozdział~\ref{sec:conclusions-future-work}), lecz aktualna wersja nie
-generuje jeszcze zdań języka naturalnego. Zaimplementowano więc ciągłe
-rozpoznawanie sekwencji glos, a nie pełny potok video2text.
+ostatnią glosę. W ten sposób system umożliwia obserwowanie i korygowanie
+ciągu gestów rozpoznanych podczas bieżącej sesji.
 
 \subsection{Eksperymenty i wyniki}
 \label{sec:realtime-experiments}
-
-\todo[inline]{DO UZUPEŁNIENIA: wyniki rozpoznawania sekwencji z trybu diagnostycznego (okno przesuwne: 16 z 18 prób, 88,89\%; punkt~9 formularza).}
 
 Implementacja udostępnia tryb diagnostyczny. Dla każdej próby zapisywane są
 prawdziwa i przewidziana etykieta, poprawność predykcji, podobieństwo oraz
 margines. Pozwala to analizować nie tylko dokładność rozpoznania, lecz również
 pewność decyzji podejmowanych przez wyszukiwanie FAISS i stabilizator.
 
-Pełna ocena tłumaczenia video2text wymaga jeszcze modułu gloss2text oraz
-nagrań ciągłych z referencyjnymi zdaniami. Po jego dodaniu należy rozdzielić
-błędy rozpoznania glos od błędów tłumaczenia sekwencji glos na tekst.
+\subsubsection{Wyniki testów praktycznych}
+
+Testy wykonano na nagraniach, które nie uczestniczyły w treningu modelu.
+Każdy tryb oceniono na 21 próbach obejmujących po trzy przykłady siedmiu
+glos: \texttt{DO}, \texttt{DOBRY}, \texttt{DZIĘKUJĘ}, \texttt{DZIEŃ},
+\texttt{PROSZĘ}, \texttt{PRZEPRASZAM} i \texttt{WIDZIEĆ}. Jest to
+niewielka próba praktyczna, pokazująca działanie prototypu na nowych
+nagraniach, a nie szeroka ocena statystyczna jego jakości.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/practice-test/practice-diagnostic.png}
+  \caption{Kadr z testu praktycznego z nakładką punktów charakterystycznych i informacją diagnostyczną.}
+  \label{fig:realtime-diagnostic-frame}
+\end{figure}
+
+W trybie segmentacji, w którym gest zamykany jest po wykryciu przerwy
+w obecności dłoni, wszystkie 21 prób rozpoznano poprawnie (100\%). Średni
+wynik podobieństwa wyniósł 0{,}91, a średni margines 0{,}17. W trybie okna
+przesuwnego poprawnych było 18 z 21 prób (85{,}71\%), przy średnim wyniku
+podobieństwa 0{,}92 i marginesie 0{,}14. W tej próbce skuteczność okna
+przesuwnego była niższa o 14{,}29 punktu procentowego. Nieco wyższe średnie
+podobieństwo w tym trybie nie oznaczało lepszej klasyfikacji: część błędnych
+predykcji również miała wysokie podobieństwo, a wynik zależy także od różnicy
+względem konkurencyjnej klasy i stabilności kolejnych wskazań.
+
+Macierze pomyłek pokazują, że błędy okna przesuwnego dotyczyły podobnych
+gestów: dwa przykłady \texttt{PRZEPRASZAM} rozpoznano jako
+\texttt{DZIĘKUJĘ}, a jeden przykład \texttt{PROSZĘ} jako
+\texttt{DZIĘKUJĘ}. Pozostałe klasy rozpoznano poprawnie. W tym teście okno
+przesuwne uzyskało więc wynik niższy od segmentacji, a jednocześnie pozwalało
+rozpoznawać gesty wykonywane bez wyraźnych pauz. Daje to większą swobodę
+w płynnym dopisywaniu kolejnych glos i tworzeniu sekwencji gestów.
+
+Rysunki~\ref{fig:realtime-segmentation-result} i
+\ref{fig:realtime-sliding-window-result} przedstawiają zestawienia prób,
+natomiast macierze pomyłek oraz wykresy podobieństwa i marginesu pozwalają
+porównać zachowanie obu trybów w podziale na klasy.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/practice-test/seg-result.png}
+  \caption{Wyniki 21 prób rozpoznawania w trybie segmentacji na nagraniach nieuwzględnionych w treningu.}
+  \label{fig:realtime-segmentation-result}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/practice-test/sw-result.png}
+  \caption{Wyniki 21 prób rozpoznawania w trybie okna przesuwnego na nagraniach nieuwzględnionych w treningu.}
+  \label{fig:realtime-sliding-window-result}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/practice-test/seg-cm.png}
+    \caption{Segmentacja.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/practice-test/sw-cm.png}
+    \caption{Okno przesuwne.}
+  \end{subfigure}
+  \caption{Macierze pomyłek dla 21 prób obejmujących siedem klas gestów.}
+  \label{fig:realtime-confusion-matrices}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/practice-test/seq-score.png}
+    \caption{Segmentacja.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/practice-test/sw-score.png}
+    \caption{Okno przesuwne.}
+  \end{subfigure}
+  \caption{Średnie podobieństwo najlepszej klasy i margines względem klasy konkurencyjnej w podziale na glosy.}
+  \label{fig:realtime-score-margins}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Porównanie wyników testów praktycznych na nowych nagraniach.}
+  \label{tab:realtime-test-results}
+  \begin{tabular}{lccccc}
+    \hline
+    \textbf{Tryb} & \textbf{Próby} & \textbf{Poprawne} &
+    \textbf{Skuteczność} & \textbf{Śr. score} & \textbf{Śr. margines} \\
+    \hline
+    Segmentacja & 21 & 21 & 100\% & 0{,}91 & 0{,}17 \\
+    Okno przesuwne & 21 & 18 & 85{,}71\% & 0{,}92 & 0{,}14 \\
+    \hline
+  \end{tabular}
+\end{table}
 
 \subsection{Wydajność w czasie rzeczywistym}
 \label{sec:realtime-performance}
