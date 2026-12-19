@@ -6,13 +6,17 @@
 \label{chap:annotation-platform}
 \emergencystretch=3em
 
-Liczba danych dla języka migowego odpowiednich do trenowania modeli opisanych
-w rozdziałach~\ref{chap:isolated-gloss-recognition} i~\ref{chap:realtime-recognition}
-jest niewielka i pochodzi z wielu różnych źródeł, co uzasadniało stworzenie dedykowanej platformy do gromadzenia
-i oznaczania nagrań wideo. W niniejszym rozdziale opisano wymagania funkcjonalne,
-architekturę systemu, uwierzytelnianie i API backendu, asynchroniczne potoki
-przetwarzania wideo, importu i eksportu, projekt bazy danych oraz interfejs
-użytkownika platformy. Kod
+Pierwszym etapem cyklu życia modelu (rysunek~\ref{fig:model-lifecycle}) jest
+zebranie i opisanie nagrań. Dostępnych nagrań PJM opisanych glosami jest
+niewiele, a nagrania z różnych źródeł mają różne formaty i liczby klatek na
+sekundę, dlatego zespół zbudował własną platformę do gromadzenia i oznaczania
+nagrań wideo. Jej wynikiem jest zbiór danych w formacie wczytywanym
+bezpośrednio przez trening modeli opisanych
+w rozdziałach~\ref{chap:isolated-gloss-recognition}
+i~\ref{chap:realtime-recognition}. W niniejszym rozdziale opisano wymagania
+funkcjonalne platformy, standard anotacji, architekturę, uwierzytelnianie
+i API backendu, asynchroniczne potoki przetwarzania wideo, importu i eksportu,
+projekt bazy danych, interfejs użytkownika oraz weryfikację. Kod
 źródłowy projektu jest publicznie dostępny w serwisie GitHub pod adresem
 \url{https://github.com/stachurski2k/SLEP}, gdzie znajduje się również tablica
 projektowa wykorzystywana do zarządzania pracami.
@@ -53,7 +57,47 @@ Główne cele prac programistycznych nad platformą do anotacji obejmowały:
 \subsection{Standard anotacji}
 \label{sec:annotation-standard}
 
-\todo[inline]{DO UZUPEŁNIENIA: standard oznaczania nagrań: słowa i litery alfabetu palcowego traktowane jako glosy, granice klipów, rola anotatora (punkt~2 formularza).}
+Anotacja polega na wskazaniu w nagraniu fragmentów, w których wykonywany
+jest znak, i przypisaniu im glosy. Przyjęto następujące zasady:
+
+\begin{itemize}
+  \item \textbf{Jednostka anotacji.} Jednostką jest \emph{klip}: ciągły
+        zakres klatek jednego nagrania, od klatki początkowej do końcowej
+        włącznie, z przypisaną dokładnie jedną klasą gestu. Jeden klip
+        odpowiada jednemu wykonaniu jednego znaku. Nagranie może zawierać
+        wiele klipów, również różnych klas, a fragmenty bez znaków pozostają
+        nieoznaczone.
+  \item \textbf{Klasa gestu jako glosa.} Klasa gestu to glosa, zapisywana
+        wielkimi literami zgodnie z konwencją zapisu glosowego, np.
+        \texttt{DZIĘKUJĘ}. Klasy są wspólne dla wszystkich zbiorów danych,
+        dzięki czemu ten sam znak ma jedną nazwę niezależnie od źródła
+        nagrania.
+  \item \textbf{Słowa i litery.} Litery alfabetu palcowego są traktowane tak
+        samo jak słowa: każda litera to osobna klasa gestu nazwana tą literą.
+        Część liter PJM wymaga ruchu dłoni, a litery statyczne wymagają
+        utrzymania układu dłoni, dlatego również literę oznacza się zakresem
+        klatek, a nie pojedynczą klatką.
+  \item \textbf{Granice klipu.} Klip zaczyna się w klatce, w której dłoń
+        rozpoczyna ruch należący do znaku, i kończy w ostatniej klatce przed
+        powrotem dłoni do pozycji spoczynkowej albo przejściem do kolejnego
+        znaku. Klipy w jednym nagraniu nie nachodzą na siebie. Granice
+        zapisywane są jako indeksy klatek, a nie czasy, więc odpowiadają
+        dokładnie obrazowi widzianemu przez anotatora
+        (podrozdział~\ref{sec:annotation-data-format}).
+  \item \textbf{Rola anotatora.} Klipy tworzy i poprawia zalogowany
+        użytkownik w edytorze osi czasu; każdy klip zapisuje osobę, która go
+        utworzyła lub ostatnio zmieniła
+        (podrozdział~\ref{sec:annotation-auth}). Nagranie importowane
+        z podaną klasą gestu albo z archiwum ZIP uporządkowanego według klas
+        otrzymuje klip obejmujący całe nagranie, który anotator może potem
+        zawęzić.
+\end{itemize}
+
+Platforma nie wykrywa automatycznie aktywności migowej: granice klipów
+wyznacza anotator, wspomagany nakładką punktów charakterystycznych
+w edytorze. Automatyczne wykrywanie aktywności na podstawie obecności dłoni
+w kadrze zrealizowano w module rozpoznawania ze strumienia kamery
+(podrozdział~\ref{sec:realtime-segmentation}).
 
 \subsection{Architektura systemu i stos technologiczny}
 \label{sec:annotation-system-architecture}
@@ -964,4 +1008,49 @@ nadawać i odbierać rolę administratora.
 \subsection{Weryfikacja}
 \label{sec:annotation-verification}
 
-\todo[inline]{DO UZUPEŁNIENIA: opis testów backendu (\texttt{pytest}, testy z bazą danych) i tego, co obejmują.}
+Poprawność backendu platformy sprawdzają testy automatyczne
+\texttt{pytest} w katalogu \texttt{src/\allowbreak data-collection-backend/\allowbreak tests}.
+Obejmują one 15 plików i 122 funkcje testowe, które po rozwinięciu parametrów dają 143 przypadki. Część testów sprawdza
+pojedyncze funkcje bez infrastruktury, a część działa na prawdziwej bazie
+PostgreSQL, wskazanej zmienną \texttt{TEST\_DATABASE\_URL} i przygotowanej
+migracjami Alembic; bez tej zmiennej testy bazodanowe są pomijane. Obszary
+objęte testami zestawiono w tabeli~\ref{tab:annotation-tests}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Testy automatyczne backendu platformy do anotacji.}
+    \label{tab:annotation-tests}
+    \begin{tabular}{p{3.2cm}p{4.6cm}p{6.0cm}}
+      \hline
+      \textbf{Obszar} & \textbf{Pliki testów} & \textbf{Co sprawdzają} \tabularnewline
+      \hline
+      \raggedright Konta i role & \raggedright\texttt{test\_auth} & \raggedright Rejestracja, logowanie, uprawnienia ról i zapis autora rekordów \tabularnewline
+      \hline
+      \raggedright Nagrania i klatki & \raggedright\texttt{test\_video\_\allowbreak normalization}, \texttt{test\_frame\_\allowbreak range}, \texttt{test\_upload\_\allowbreak import\_video\_job} & \raggedright Normalizacja do H.264 z zachowaniem czasów klatek, przeliczanie granic klipów z sekund na klatki, walidacja przesyłanych plików \tabularnewline
+      \hline
+      \raggedright Punkty charakterystyczne & \raggedright\texttt{test\_landmark\_\allowbreak layout}, \texttt{test\_landmark\_\allowbreak recompute} & \raggedright Układ macierzy i wektora treningowego, przypisanie dłoni do strony ciała, ponowne wyznaczanie punktów z przesunięciem granic klipów \tabularnewline
+      \hline
+      \raggedright Import zbiorów & \raggedright\texttt{test\_dataset\_\allowbreak archive}, \texttt{test\_dataset\_\allowbreak import}, \texttt{test\_import\_\allowbreak rollback} & \raggedright Format archiwum ZIP, import do nowego zbioru, wycofanie zmian i usunięcie plików po błędzie \tabularnewline
+      \hline
+      \raggedright Eksport zbiorów & \raggedright\texttt{test\_export\_\allowbreak formats}, \texttt{test\_export\_\allowbreak jobs} & \raggedright Zawartość archiwum w obu formatach, pobieranie i usuwanie eksportów \tabularnewline
+      \hline
+      \raggedright Kolejka zadań & \raggedright\texttt{test\_task\_\allowbreak queue} & \raggedright Kolejność zapisu zlecenia i publikacji zadania, ponawianie błędów przejściowych, brak ponowień błędów trwałych \tabularnewline
+      \hline
+      \raggedright Dane i wyszukiwanie & \raggedright\texttt{test\_entity\_\allowbreak deletes}, \texttt{test\_dataset\_\allowbreak stats}, \texttt{test\_video\_\allowbreak search} & \raggedright Kaskadowe usuwanie rekordów i plików, statystyki zbioru, filtrowanie listy nagrań \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Na wersji opisanej w pracy wszystkie 143 przypadki zakończyły się
+powodzeniem, łącznie z testami bazodanowymi uruchomionymi na jednorazowym
+kontenerze PostgreSQL~17.
+
+Aplikację kliencką sprawdzają analiza statyczna ESLint oraz kompilacja
+TypeScript wykonywana przy budowaniu aplikacji (\texttt{npm run lint}
+i \texttt{npm run build}); zasady repozytorium wymagają ich uruchomienia po
+każdej zmianie frontendu.
