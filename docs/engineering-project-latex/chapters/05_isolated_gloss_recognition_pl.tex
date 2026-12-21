@@ -183,9 +183,11 @@ zależy od jakości nagrań i geometrii embeddingów.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/model-architecture.png}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/model-architecture.tex}}
   \caption{Ogólna architektura proponowanego modelu rozpoznawania
-  video-to-gloss opartego na wyszukiwaniu.}
+  video-to-gloss opartego na wyszukiwaniu; klatki i punkty charakterystyczne
+  pochodzą z nagrania glosy DZIEŃ, kafelki z linią przerywaną działają tylko
+  podczas treningu, a przestrzeń embeddingów jest poglądowa.}
   \label{fig:model-architecture}
 \end{figure}
 

@@ -1,0 +1,91 @@
+%% Architektura modelu rozpoznawania glos (rysunek fig:model-architecture).
+%% Kolory: figures/thesis-style.tex. Strzałki pokazują przepływ danych; kafelki z linią przerywaną działają tylko w treningu.
+%% Klatki i szkielety pochodzą z jednego nagrania PJM (data-collection, id 16, glosa DZIEŃ);
+%% współrzędne szkieletów: model-architecture-skeletons.tex. Przestrzeń embeddingów jest poglądowa.
+\input{figures/gloss-recognition/model-architecture-skeletons.tex}
+\begin{tikzpicture}[
+    skelbody/.style={draw=diaghead, line width=0.7pt},
+    skelhand/.style={draw=diaghead, line width=0.45pt},
+    skelhead/.style={draw=diagmuted, line width=0.5pt},
+    skelpoint/.style={fill=diaghead},
+    thumb/.style={draw=diagline, line width=0.4pt, inner sep=0pt, anchor=south west},
+    train/.style={dashed},
+  ]
+  \def\tw{2.2}\def\th{1.65}
+
+  % --- nagranie: trzy klatki ---
+  \foreach \f [count=\i from 0] in {32,56,72}
+    \node[thumb] (v\i) at ({\i*(\tw+0.25)},0)
+      {\includegraphics[width=\tw cm,height=\th cm]{figures/gloss-recognition/pjm-dzien-f\f.jpg}};
+  \node[font=\sffamily\footnotesize\bfseries, anchor=south] (vt) at ($(v1.north)+(0,0.08)$) {Nagranie};
+
+  % --- punkty charakterystyczne: trzy szkielety tych samych klatek ---
+  \foreach \s [count=\i from 0] in {A,B,C} {
+    \begin{scope}[shift={({11.75+\i*(\tw+0.25)},0)}]
+      \node[thumb, fill=white, minimum width=\tw cm, minimum height=\th cm] (p\i) at (0,0) {};
+      \begin{scope}
+        \clip (0,0) rectangle (\tw,\th);
+        \csname skeleton\s\endcsname
+      \end{scope}
+    \end{scope}
+  }
+  \node[font=\sffamily\footnotesize\bfseries, anchor=south] (pt) at ($(p1.north)+(0,0.08)$) {Punkty charakterystyczne};
+
+  \begin{scope}[on background layer]
+    \node[box, fit=(v0) (v2) (vt), inner sep=2.5mm] (video) {};
+    \node[box=filldata, fit=(p0) (p2) (pt), inner sep=2.5mm] (points) {};
+  \end{scope}
+
+  \node[box=fillapp] (mp) at ($(video.east)!0.5!(points.west)$)
+    {\boxtitle{MediaPipe}{dłonie i sylwetka \\ w każdej klatce}};
+
+  % --- przetwarzanie ---
+  \node[box=fillapp] (proj) at (15.3,-2.9)
+    {\boxtitle{Ważenie cech}{i projekcja liniowa}};
+  \node[box=fillapp, minimum width=3.4cm] (enc) at (9.4,-2.9)
+    {\boxtitle{Enkoder czasowy}{Transformer, LSTM, GRU, \\ BiLSTM, BiGRU}};
+  \node[box=fillapp] (pool) at (3.55,-2.9)
+    {\boxtitle{Uśrednianie}{wzdłuż osi czasu}};
+  \node[box=fillapp] (head) at (3.55,-5.6)
+    {\boxtitle{Głowica embeddingu}{warstwy gęste, \\ wektor 64}};
+  \node[box=fillapp, train] (dec) at (9.4,-5.6)
+    {\boxtitle{Dekoder}{warstwa liniowa \\ w każdej klatce}};
+  \node[box=filldata, train] (mse) at (15.3,-5.6)
+    {\boxtitle{Strata MSE}{rekonstrukcja punktów, \\ waga 0,25}};
+
+  % --- przestrzeń embeddingów (poglądowa) ---
+  \begin{scope}[shift={(2.25,-9.55)}]
+    \foreach \p in {(0.25,0.95),(0.45,1.15),(0.6,0.85),(0.35,0.7),(0.75,1.05),(0.55,1.3)}
+      \fill[diaghead] \p circle (1.3pt);
+    \foreach \p in {(1.75,1.2),(1.95,0.95),(2.15,1.25),(1.9,1.4),(2.3,1.05),(2.05,1.1)}
+      \fill[diagmuted] \p ++(-1.2pt,-1.2pt) rectangle ++(2.4pt,2.4pt);
+    \foreach \p in {(1.05,0.25),(1.3,0.4),(1.5,0.2),(1.2,0.1),(1.4,0.55),(1.65,0.35)}
+      \fill[diagline] \p ++(0,1.5pt) -- ++(-1.3pt,-2.3pt) -- ++(2.6pt,0) -- cycle;
+    \coordinate (e0) at (0,0); \coordinate (e1) at (2.6,1.5);
+  \end{scope}
+  \node[font=\sffamily\footnotesize\bfseries, anchor=south] (et) at (3.55,-7.95) {Przestrzeń embeddingów};
+  \begin{scope}[on background layer]
+    \node[box=filldata, fit=(e0) (e1) (et), inner sep=2.5mm] (space) {};
+  \end{scope}
+
+  \node[box=fillapp] (knn) at (9.4,-8.75)
+    {\boxtitle{FAISS, 1-NN}{podobieństwo \\ cosinusowe}};
+  \node[box=fillfront] (gloss) at (15.3,-8.75)
+    {\boxtitle{Glosa}{np. DZIEŃ}};
+  \node[box=filldata, train] (ms) at (3.55,-11.6)
+    {\boxtitle{Strata Multi-Similarity}{uczenie metryczne}};
+
+  % --- przepływ ---
+  \draw[call] (video) -- (mp);
+  \draw[call] (mp) -- (points);
+  \draw[call] (points.south -| proj) -- node[lbl, right] {sekwencja $60 \times 144$} (proj);
+  \draw[call] (proj) -- (enc);
+  \draw[call] (enc) -- node[lbl, above] {sekwencja} node[lbl, below] {kontekstowa} (pool);
+  \draw[call] (pool) -- (head);
+  \draw[call, train] (enc) -- (dec);
+  \draw[call, train] (dec) -- node[lbl, above] {odtworzone} node[lbl, below] {punkty} (mse);
+  \draw[call] (head) -- (space);
+  \draw[call] (space.east |- knn) -- node[lbl, above] {zapytanie} (knn);
+  \draw[call] (knn) -- (gloss);
+  \draw[call, train] (space) -- (ms);
+\end{tikzpicture}
