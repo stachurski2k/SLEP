@@ -135,13 +135,13 @@ def encoders_distances(runs, out):
         v = [values[m][col] for m in models]
         bars = ax.bar([MODEL_NAMES[m] for m in models], v, color=[MODEL_COLORS[m] for m in models], width=0.65)
         for bar, value in zip(bars, v):
-            ax.text(bar.get_x() + bar.get_width() / 2, value, comma(value, 3), ha="center", va="bottom", fontsize=6.5)
+            ax.text(bar.get_x() + bar.get_width() / 2, value, comma(value, 2), ha="center", va="bottom", fontsize=6.5)
         ax.set_title(title, loc="left")
         ax.set_ylim(0, max(v) * 1.18)
         ax.yaxis.set_major_formatter(COMMA_TICKS)
         ax.tick_params(axis="x", rotation=45)
         ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("Średnia odległość osadzeń")
+    axes[0].set_ylabel("Średnia odległość")
     fig.tight_layout(w_pad=1.2)
     _save(fig, out, "encoders-distances")
 
