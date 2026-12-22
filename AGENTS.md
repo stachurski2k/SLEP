@@ -9,13 +9,14 @@ Szczegółowe zasady są w plikach `AGENTS.md` bliżej kodu; czytaj je, gdy prac
 - `src/data-collection-frontend/AGENTS.md`: frontend data-collection;
 - `src/language-learning-backend/AGENTS.md`: backend language-learning (baza i migracje).
 - `tools/demo-video-dc/AGENTS.md`: automatyczny film demonstracyjny data-collection (scenariusz, nagranie, montaż).
+- `research/isolated-sign-trainer/AGENTS.md`: trening, ocena i publikacja enkodera izolowanych glos (zgodność z test_version i model-service, dane z DC).
 
 ## Części projektu
 - `src/data-collection-backend`: FastAPI + SQLAlchemy async + Alembic + Celery + MinIO + MediaPipe (Python 3.12, `uv`).
 - `src/data-collection-frontend`: React 19, TypeScript, Vite, React Router, Tailwind CSS (https://localhost:3444).
 - `src/language-learning-backend` i `src/language-learning-frontend`: aplikacja do nauki (https://localhost:3443).
 - `src/model-service`: rozpoznawanie gestów (FastAPI, PyTorch, MediaPipe, FAISS; :5001).
-- `research/`: eksperymenty i trening modeli.
+- `research/`: eksperymenty i trening modeli; trening i publikacja modelu przez `research/isolated-sign-trainer`.
 - `tools/demo-video-dc`: automatycznie nagrywany film demo data-collection (Playwright, edge-tts, Remotion; wszystko w Dockerze).
 - `docs/site`: dokumentacja projektu (http://localhost:8088); `docs/engineering-project-latex`: praca inżynierska.
 - Wspólne: `docker-compose.yml` (jeden PostgreSQL z osobnymi bazami `slep` dla data-collection i `language_learning` dla language-learning, Redis, MinIO), nakładka GPU `docker-compose.gpu.yml`, `scripts/`, `Makefile`.
