@@ -1,0 +1,151 @@
+"""Wejście wiersza poleceń: ``python -m isolated_sign_trainer <polecenie>`` (opis w README.md)."""
+import argparse
+from pathlib import Path
+
+from isolated_sign_trainer.models import MODELS
+
+
+def _train(args):
+    from isolated_sign_trainer.data import kfold_splits, list_samples, resolve_features
+    from isolated_sign_trainer.train import TrainConfig, train
+
+    models = list(MODELS) if "all" in args.model else list(dict.fromkeys(args.model))
+    if args.folds is not None and args.folds < 2:
+        raise SystemExit("--folds musi być co najmniej 2")
+    overrides = {k: v for k, v in {
+        "epochs": args.epochs, "learning_rate": args.lr, "rec_weight": args.rec_weight, "init": args.init,
+        "variant": args.variant,
+    }.items() if v is not None}
+    overrides["overwrite"] = args.overwrite
+    if args.no_augment:
+        overrides["augment"] = False
+
+    for model in models:
+        for seed in args.seeds:
+            run = Path(args.out)
+            if len(models) > 1 or len(args.seeds) > 1:
+                run = run / model / f"seed{seed}"
+            if not args.folds:
+                train(TrainConfig(data=args.data, out=str(run), model=model, seed=seed, **overrides))
+                continue
+            samples = list_samples(resolve_features(args.data))
+            splits, label_map = kfold_splits(samples, folds=args.folds, seed=seed)
+            for fold, (train_paths, val_paths) in enumerate(splits):
+                config = TrainConfig(data=args.data, out=str(run / f"fold{fold}"), model=model, seed=seed,
+                                     tags={"fold": fold, "folds": args.folds}, **overrides)
+                train(config, split=(train_paths, val_paths, label_map))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="isolated_sign_trainer", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("extract", help="punkty MediaPipe z katalogu filmów <glosa>/*.mp4")
+    p.add_argument("--videos", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--mediapipe", help="katalog z hand_landmarker.task i pose_landmarker_full.task")
+    p.add_argument("--workers", type=int)
+
+    p = sub.add_parser("fetch", help="nowy eksport `training` z data-collection i pobranie zipa")
+    p.add_argument("--dataset", required=True, help="nazwa albo id zbioru w data-collection")
+    p.add_argument("--out", default="data/dc")
+    p.add_argument("--url", help="adres data-collection (domyślnie DC_URL albo https://localhost:3444)")
+    p.add_argument("--insecure", action="store_true", help="nie sprawdzaj certyfikatu TLS (domyślnie tylko dla localhost)")
+
+    p = sub.add_parser("check", help="braki dłoni i pozy w zbiorze albo w jednym pliku .npy")
+    p.add_argument("data", help="zbiór (katalog/zip) albo plik .npy")
+    p.add_argument("--dump", help="przy pliku .npy: zapisz współrzędne wszystkich klatek do pliku tekstowego")
+
+    p = sub.add_parser("train", help="trening enkodera; kilka modeli/ziaren -> <out>/<model>/seed<n>")
+    p.add_argument("--data", required=True, help="katalog <glosa>/*.npy, katalog z Features/ albo zip z DC")
+    p.add_argument("--out", required=True)
+    p.add_argument("--model", nargs="+", default=["transformer"], choices=[*MODELS, "all"])
+    p.add_argument("--seeds", nargs="+", type=int, default=[42])
+    p.add_argument("--folds", type=int, help="k-krotna walidacja krzyżowa zamiast podziału 80/20")
+    p.add_argument("--init", help="dostrajanie: katalog przebiegu albo checkpoint z wagami startowymi")
+    p.add_argument("--epochs", type=int)
+    p.add_argument("--lr", type=float)
+    p.add_argument("--rec-weight", type=float, help="waga straty rekonstrukcji (domyślnie 0.25)")
+    p.add_argument("--no-augment", action="store_true")
+    p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: model)")
+    p.add_argument("--overwrite", action="store_true", help="nadpisz istniejące wyniki w katalogu przebiegu")
+
+    p = sub.add_parser("evaluate", help="ocena enkodera na innym zbiorze (indeks z tego zbioru, walidacja krzyżowa)")
+    p.add_argument("--encoder", required=True, help="katalog przebiegu albo best_encoder.pt")
+    p.add_argument("--data", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--folds", type=int, default=5)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: enkoder)")
+
+    p = sub.add_parser("report", help="wykresy przebiegu, oceny albo testu z kamerą (CSV)")
+    p.add_argument("paths", nargs="+")
+
+    p = sub.add_parser("compare", help="tabela średnia ± odchylenie dla wielu przebiegów")
+    p.add_argument("runs", nargs="+")
+    p.add_argument("--out", required=True)
+    p.add_argument("--group-by", help="pole z metrics.json (domyślnie: nazwa katalogu nadrzędnego)")
+
+    p = sub.add_parser("thesis-figures", help="rysunki do rozdziału 5: porównanie enkoderów i analiza Transformera")
+    p.add_argument("runs", nargs="+", help="katalogi przebiegów (po jednym na enkoder)")
+    p.add_argument("--out", required=True)
+    p.add_argument("--main", default="transformer", help="enkoder do macierzy pomyłek, t-SNE itd.")
+
+    p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
+    p.add_argument("--encoder", required=True)
+    p.add_argument("--to", required=True, help="np. ../../src/model-service/storage")
+    p.add_argument("--index-data", help="zbiór, z którego powstaje słownik (domyślnie: trening przebiegu)")
+
+    p = sub.add_parser("live", help="test z kamerą w przeglądarce (Gradio)")
+    p.add_argument("--package", required=True, help="katalog przebiegu albo pakiet z `publish`")
+    p.add_argument("--port", type=int, default=7860)
+    p.add_argument("--out", default="runs/live")
+    p.add_argument("--thresholds", choices=["auto", "base", "custom"], default="auto",
+                   help="progi okna przesuwnego: auto = z pakietu (słownik treningowy -> base, "
+                        "publish --index-data -> custom)")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "extract":
+        import os
+        for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "TF_NUM_THREADS"):  # jeden wątek na proces roboczy
+            os.environ.setdefault(var, "1")
+        from isolated_sign_trainer.landmarks import extract_directory
+        done = extract_directory(Path(args.videos), Path(args.out), args.mediapipe, args.workers)
+        print(f"Zapisano {done} plików w {args.out}")
+    elif args.command == "fetch":
+        from isolated_sign_trainer.fetch import DCError, fetch
+        try:
+            fetch(args.dataset, args.out, args.url, verify_tls=False if args.insecure else None)
+        except DCError as exc:
+            raise SystemExit(f"Błąd data-collection: {exc}")
+    elif args.command == "check":
+        from isolated_sign_trainer.check import check_dataset, check_file
+        if args.data.endswith(".npy"):
+            check_file(args.data, args.dump)
+        else:
+            check_dataset(args.data)
+    elif args.command == "train":
+        _train(args)
+    elif args.command == "evaluate":
+        from isolated_sign_trainer.evaluate import evaluate
+        if args.folds < 2:
+            raise SystemExit("--folds musi być co najmniej 2")
+        evaluate(args.encoder, args.data, args.out, folds=args.folds, seed=args.seed, variant=args.variant)
+    elif args.command == "report":
+        from isolated_sign_trainer.report import report, report_live
+        for path in args.paths:
+            out = report_live(Path(path)) if path.endswith(".csv") else report(Path(path))
+            print(f"Wykresy: {out}")
+    elif args.command == "compare":
+        from isolated_sign_trainer.compare import compare
+        compare([Path(r) for r in args.runs], Path(args.out), args.group_by)
+    elif args.command == "thesis-figures":
+        from isolated_sign_trainer.thesis_figures import thesis_figures
+        thesis_figures(args.runs, args.out, args.main)
+    elif args.command == "publish":
+        from isolated_sign_trainer.publish import publish
+        publish(args.encoder, args.to, args.index_data)
+    elif args.command == "live":
+        from isolated_sign_trainer.live_app import run
+        run(args.package, args.port, args.out, thresholds=args.thresholds)

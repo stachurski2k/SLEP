@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Dane i wyniki przebiegów są lokalne (duże, a dane mogą zawierać osoby).
+data/
+runs/
+.gradio/
