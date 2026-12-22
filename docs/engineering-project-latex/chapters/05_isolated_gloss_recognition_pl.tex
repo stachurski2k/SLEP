@@ -529,16 +529,6 @@ najlepszej epoki, jak i do raportowania wyniku. Jedno nagranie walidacyjne to ok
 mieszczą się w zmienności między przebiegami; przewaga Transformera (ponad 4 punkty
 procentowe) jest wyraźniejsza. Cała dalsza analiza dotyczy enkodera Transformer.
 
-\subsection{Wyniki na zbiorze PJM}
-\label{sec:gloss-recognition-pjm}
-
-\todo[inline]{DO UZUPEŁNIENIA: własny zbiór PJM zebrany na platformie (7 glos, 250 nagrań) i wyniki modelu wytrenowanego na tym zbiorze.}
-
-\subsection{Transfer z ASL do PJM}
-\label{sec:gloss-recognition-transfer}
-
-\todo[inline]{DO UZUPEŁNIENIA: skuteczność modelu wytrenowanego na ASL dla glos PJM: dokładność k-NN, wizualizacja przestrzeni cech, porównanie z modelem trenowanym na PJM.}
-
 \subsection{Analiza i dyskusja}
 \label{sec:gloss-recognition-discussion}
 
@@ -639,6 +629,119 @@ migowego.
   \caption{Średnie odległości par nagrań tej samej glosy i par różnych glos w kolejnych epokach
   treningu (enkoder Transformer; linia kropkowana: najlepsza epoka).}
   \label{fig:pos-neg-distances}
+\end{figure}
+
+\subsection{Wyniki na zbiorze PJM}
+\label{sec:gloss-recognition-pjm}
+
+Docelowym językiem systemu jest PJM, dla którego nie istnieje zbiór przygotowany do
+uczenia modeli rozpoznawania (podrozdział~\ref{sec:existing-systems-benchmarks}).
+Zbiór PJM nagrano i opisano na platformie z rozdziału~\ref{chap:annotation-platform},
+zgodnie ze standardem anotacji z podrozdziału~\ref{sec:annotation-standard}, i pobrano
+eksportem w formacie treningowym. Obejmuje on 7 glos z codziennych zwrotów: DZIEŃ, DOBRY,
+DO, WIDZIEĆ, DZIĘKUJĘ, PROSZĘ i PRZEPRASZAM; 250 klipów (od 32 do 43 na glosę) wycięto
+ze 168 nagrań pięciu osób migających. Klip ma od 7 do 163 klatek, a medianę 56 klatek.
+Znaki DOBRY i WIDZIEĆ są w większości jednoręczne, a pozostałe oburęczne.
+
+Ze względu na niewielki rozmiar zbioru zamiast jednego podziału 80/20 zastosowano
+5-krotną walidację krzyżową ze stratyfikacją względem glos: każdy klip jest raz
+w części walidacyjnej, a wynik to średnia i odchylenie standardowe z pięciu podziałów.
+Wszystkie warianty oceniano na tych samych podziałach. Podobnie jak dla ASL podział jest
+losowy, więc te same osoby migające, a czasem klipy z tego samego nagrania, występują
+w obu częściach, a w wariantach z treningiem część walidacyjna służy też do wyboru
+najlepszej epoki. Wyniki są więc górnym oszacowaniem skuteczności dla nowych osób.
+
+\subsection{Transfer z ASL do PJM}
+\label{sec:gloss-recognition-transfer}
+
+Architektura z tego rozdziału zakłada, że nową glosę można dodać bez treningu: wystarczy
+zakodować jej nagrania wzorcowe i dopisać je do indeksu FAISS (podrozdział~\ref{sec:gloss-recognition-model}).
+Sprawdzono to na PJM w trzech wariantach (tabela~\ref{tab:pjm-variants}):
+\begin{itemize}
+  \item[(a)] enkoder Transformer wytrenowany na ASL (podrozdział~\ref{sec:gloss-recognition-experiments}),
+        bez treningu na PJM; wzorcami są klipy PJM z części treningowej podziału;
+  \item[(b)] enkoder Transformer trenowany wyłącznie na PJM, z tą samą procedurą co dla ASL;
+  \item[(c)] enkoder z wariantu (a) douczony na PJM ze współczynnikiem uczenia
+        $3\times10^{-5}$ (dziesięciokrotnie mniejszym) przez 100 epok.
+\end{itemize}
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Accuracy na zbiorze PJM (7 glos, 250 klipów, 5-krotna walidacja krzyżowa;
+    średnia $\pm$ odchylenie standardowe).}
+    \label{tab:pjm-variants}
+    \begin{tabular}{p{4.6cm}p{2.0cm}p{2.0cm}p{2.4cm}p{2.4cm}}
+      \hline
+      \raggedright\textbf{Wariant} & \raggedright\textbf{Wagi startowe} & \raggedright\textbf{Trening na PJM}
+      & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Accuracy w ostatniej epoce [\%]} \tabularnewline
+      \hline
+      \raggedright (a) enkoder ASL bez douczania & ASL & brak & 87{,}2 $\pm$ 3{,}9 & -- \tabularnewline
+      \raggedright (b) trening tylko na PJM & losowe & 250 epok & \textbf{98{,}0 $\pm$ 1{,}4} & 97{,}2 $\pm$ 2{,}3 \tabularnewline
+      \raggedright (c) enkoder ASL douczony na PJM & ASL & 100 epok & 97{,}2 $\pm$ 1{,}8 & 96{,}4 $\pm$ 1{,}7 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Enkoder, który nie widział żadnego nagrania PJM, rozpoznaje 7 glos PJM z accuracy
+87,2\%. Przestrzeń osadzeń wyuczona na ASL rozdziela więc znaki innego języka migowego:
+na rysunku~\ref{fig:pjm-tsne} większość glos tworzy osobne skupiska, a najbardziej
+rozproszone są klipy glosy DO. Mechanizm
+rozszerzania słownika bez treningu działa zatem także między językami. Liczba nagrań
+wzorcowych ma przy tym duże znaczenie (rysunek~\ref{fig:pjm-shots}): przy jednym wzorcu
+na glosę accuracy wynosi 49\%, przy pięciu 73\%, przy dziesięciu 80\%, a przy wszystkich klipach części treningowej (26--34 na glosę)
+87\%. Krzywa wciąż rośnie, więc kolejne nagrania
+wzorcowe nadal poprawiają wynik. Najsłabiej rozpoznawana jest glosa DO (21 z 33 klipów),
+mylona głównie z PRZEPRASZAM (rysunek~\ref{fig:pjm-confusion}). PRZEPRASZAM i PROSZĘ,
+które w teście z kamerą okno przesuwne rozpoznawało jako DZIĘKUJĘ
+(rozdział~\ref{chap:realtime-recognition}), w nagraniach izolowanych trafiają do DZIĘKUJĘ
+odpowiednio raz i ani razu; tamte pomyłki wynikają więc głównie ze sposobu wycinania fragmentów
+strumienia, a nie z samego enkodera.
+
+Trening na PJM podnosi accuracy do 97--98\%. Douczenie enkodera ASL (c) nie daje przewagi
+nad treningiem od zera (b); różnica mieści się w odchyleniu między podziałami. Zysk
+z wcześniejszego treningu na ASL widać jedynie w szybszej zbieżności: najlepsza epoka
+wypada w wariancie (c) między 51. a 90. epoką, a w wariancie (b) między 54. a 237.
+Wyniki w ostatniej epoce są tylko o 0,8 punktu procentowego niższe od wyników najlepszej
+epoki, więc wybór epoki na części walidacyjnej nie zawyża ich istotnie. Wysokie wyniki
+(b) i (c) należy jednak czytać z zastrzeżeniem z podrozdziału~\ref{sec:gloss-recognition-pjm}:
+pięć osób migających występuje zarówno w treningu, jak i w walidacji, więc modele
+trenowane na PJM mogły nauczyć się także sposobu migania tych osób. Czy wcześniejszy
+trening na ASL poprawia rozpoznawanie nowych osób, rozstrzygnęłaby dopiero ocena na
+osobach nieobecnych w treningu (podrozdział~\ref{sec:conclusions-future-work}).
+
+Dla systemu wynika z tego podział ról. Enkoder ogólny, taki jak wariant (a), pozwala
+dodawać glosy PJM bez treningu, jeśli dla każdej glosy nagra się kilkadziesiąt wzorców.
+Gdy dla stałego słownika zbierze się nagrania kilku osób, trening na tych danych daje
+wyraźnie lepszy wynik.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/train-results/pjm-tsne.pdf}
+  \caption{Wizualizacja t-SNE osadzeń klipów PJM wyznaczonych enkoderem wytrenowanym
+  na ASL, bez treningu na PJM (wariant (a)).}
+  \label{fig:pjm-tsne}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/train-results/pjm-shots.pdf}
+  \caption{Accuracy wariantu (a) w zależności od liczby nagrań wzorcowych na glosę
+  (wzorce losowane 20 razy w każdym z 5 podziałów; pas to odchylenie standardowe,
+  linia przerywana to wynik ze wszystkimi wzorcami).}
+  \label{fig:pjm-shots}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{figures/train-results/pjm-confusion-matrix.pdf}
+  \caption{Macierz pomyłek wariantu (a) dla wszystkich 250 klipów PJM, każdy rozpoznany
+  w podziale, w którym należał do części walidacyjnej.}
+  \label{fig:pjm-confusion}
 \end{figure}
 
 System z tego rozdziału rozpoznaje nagrania zawierające pojedynczy, uprzednio wycięty
