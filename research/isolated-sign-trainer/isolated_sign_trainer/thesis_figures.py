@@ -260,3 +260,88 @@ def thesis_figures(run_dirs, out, main_model="transformer"):
     tsne_pair(main, out)
     distances_over_epochs(main, out)
     lr_schedule(main, out)
+
+
+# ── ocena na innym zbiorze (PJM): wynik `evaluate` i krzywa wzorców ─────────────────────────
+
+
+# Poprawki pisowni nazw klas z data-collection na rysunkach (w DC klasa nazywa się „dziękuje”).
+DISPLAY_FIXES = {"DZIĘKUJE": "DZIĘKUJĘ"}
+
+
+def _display(name: str) -> str:
+    return DISPLAY_FIXES.get(name.upper(), name.upper())
+
+
+def eval_confusion(eval_dir, out, name="pjm-confusion-matrix"):
+    data = np.load(Path(eval_dir) / "embeddings.npz", allow_pickle=True)
+    names = [_display(str(n)) for n in data["id_to_label"]]
+    cm = confusion_matrix(data["labels"], data["predictions"], labels=np.arange(len(names)))
+    rows = cm.sum(axis=1, keepdims=True)
+    norm = np.divide(cm, rows, out=np.zeros_like(cm, dtype=float), where=rows != 0)
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN * 0.55, TEXT_WIDTH_IN * 0.47))
+    im = ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
+    ax.set_xticks(range(len(names)), names, rotation=45, ha="right")
+    ax.set_yticks(range(len(names)), names)
+    ax.grid(False)
+    for i in range(len(names)):
+        for j in range(len(names)):
+            if cm[i, j]:
+                ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=7,
+                        color="white" if norm[i, j] > 0.5 else "#222222")
+    ax.set_xlabel("Glosa przewidziana")
+    ax.set_ylabel("Glosa prawdziwa")
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+    cbar.set_label("Odsetek nagrań glosy")
+    cbar.ax.yaxis.set_major_formatter(COMMA_TICKS)
+    _save(fig, Path(out), name)
+
+
+def eval_tsne(eval_dir, out, name="pjm-tsne", seed=42):
+    data = np.load(Path(eval_dir) / "embeddings.npz", allow_pickle=True)
+    names = [_display(str(n)) for n in data["id_to_label"]]
+    emb, labels = data["embeddings"], data["labels"]
+    points = TSNE(n_components=2, perplexity=min(30, len(emb) // 4), random_state=seed, init="pca").fit_transform(emb)
+    palette = [HEAD, ACCENT, "#5A8F6A", "#8F4F6F", "#D9A46A", "#7FA7C9", MUTED]
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN * 0.62, TEXT_WIDTH_IN * 0.45))
+    for idx, label in enumerate(names):
+        mask = labels == idx
+        ax.scatter(points[mask, 0], points[mask, 1], s=9, color=palette[idx % len(palette)], label=label,
+                   marker="os^Dv<>"[idx % 7], linewidths=0, alpha=0.9)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color("#CCCCCC")
+    ax.legend(frameon=False, bbox_to_anchor=(1.01, 1), loc="upper left", markerscale=1.3)
+    _save(fig, Path(out), name)
+
+
+def shots_figure(eval_dir, out, name="pjm-shots"):
+    import json
+    shots = json.loads((Path(eval_dir) / "shots.json").read_text())["shots"]
+    metrics = json.loads((Path(eval_dir) / "metrics.json").read_text())
+    k = np.array([int(x) for x in shots])
+    mean = np.array([shots[x]["mean"] for x in shots]) * 100
+    std = np.array([shots[x]["std"] for x in shots]) * 100
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN * 0.62, 2.1))
+    ax.fill_between(k, mean - std, mean + std, color=HEAD, alpha=0.15, linewidth=0)
+    ax.plot(k, mean, "o-", color=HEAD, markersize=3, linewidth=1.0)
+    ax.axhline(metrics["accuracy_mean"] * 100, color=LINE, linestyle="--", linewidth=0.7)
+    ax.text(k[-1], metrics["accuracy_mean"] * 100 + 1.5, "wszystkie wzorce", ha="right", va="bottom",
+            fontsize=7, color=LINE)
+    ax.set_xlabel("Liczba nagrań wzorcowych na glosę")
+    ax.set_ylabel("Accuracy [%]")
+    ax.set_ylim(30, 100)
+    ax.set_xticks(k)
+    ax.yaxis.set_major_formatter(COMMA_TICKS)
+    _save(fig, Path(out), name)
+
+
+def thesis_figures_eval(eval_dir, out):
+    print(f"Rysunki oceny -> {out}")
+    eval_confusion(eval_dir, out)
+    eval_tsne(eval_dir, out)
+    if (Path(eval_dir) / "shots.json").exists():
+        shots_figure(eval_dir, out)

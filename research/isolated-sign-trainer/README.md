@@ -60,11 +60,14 @@ uv run python -m isolated_sign_trainer train --data pjm_training.zip --out runs/
 uv run python -m isolated_sign_trainer evaluate --encoder runs/asl/transformer/seed1 --data pjm_training.zip \
     --out runs/eval/asl-to-pjm --folds 5
 
+#   --shots 1 2 3 5 10 --repeats 20: dodatkowo accuracy przy k losowych wzorcach na glosę (shots.json)
+
 uv run python -m isolated_sign_trainer report runs/asl/transformer/seed1 runs/eval/asl-to-pjm
 uv run python -m isolated_sign_trainer compare runs/asl/*/* --out runs/compare/asl   # table.md/.csv/.tex + wykres
 
 # rysunki do rozdziału 5 pracy (porównanie enkoderów + analiza Transformera), PDF i PNG
 uv run python -m isolated_sign_trainer thesis-figures runs/asl/*/seed42 --out runs/figures
+uv run python -m isolated_sign_trainer thesis-figures --eval runs/eval/asl-to-pjm --out runs/figures   # pjm-*
 
 # pakiet dla model-service: enkoder z jednego przebiegu, słownik z dowolnego zbioru
 uv run python -m isolated_sign_trainer publish --encoder runs/asl/transformer/seed1 \
