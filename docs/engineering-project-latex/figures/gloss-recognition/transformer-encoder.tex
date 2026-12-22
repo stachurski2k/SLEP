@@ -1,0 +1,50 @@
+%% Enkoder Transformer (rysunek fig:transformer-encoder).
+%% Kolory: figures/thesis-style.tex. Blok enkodera zgodny z kodem: nn.TransformerEncoderLayer z norm_first=True
+%% (normalizacja przed podwarstwą), wyuczone osadzenia pozycji dodawane do rzutowanych osadzeń klatek.
+\begin{tikzpicture}[
+    flow/.style={draw=diagline, line width=0.6pt, -{Stealth[length=1.6mm]}},
+    wire/.style={draw=diagline, line width=0.6pt},
+    layer/.style={draw=diaghead, fill=fillapp, line width=0.5pt, rounded corners=1.5pt,
+                  minimum width=3.6cm, minimum height=0.6cm, inner sep=2pt, align=center,
+                  font=\sffamily\footnotesize},
+    norm/.style={layer, fill=fillfront, minimum height=0.45cm},
+    seq/.style={layer, fill=filldata},
+    op/.style={circle, draw=diaghead, fill=white, line width=0.5pt, minimum size=0.42cm, inner sep=0pt,
+               font=\sffamily\footnotesize},
+    note/.style={font=\sffamily\scriptsize, text=diagline, align=left},
+    sym/.style={font=\footnotesize, inner sep=3pt},
+  ]
+  \node[seq] (in) at (0,0) {rzutowane osadzenia klatek \\ $x_1, \ldots, x_T$};
+  \node[op] (pe) at (0,1.0) {$+$};
+  \node[seq, minimum width=2.6cm] (pos) at (-3.9,1.0) {osadzenia pozycji \\ $p_1, \ldots, p_T$};
+  \node[norm] (n1) at (0,2.4) {normalizacja warstwy};
+  \node[layer] (mha) at (0,4.0) {Multi-Head Attention \\ ($H$ głów)};
+  \node[op] (r1) at (0,5.05) {$+$};
+  \node[norm] (n2) at (0,6.0) {normalizacja warstwy};
+  \node[layer] (ffn) at (0,7.0) {Feed Forward};
+  \node[op] (r2) at (0,8.0) {$+$};
+  \node[seq] (out) at (0,9.3) {sekwencja kontekstowa \\ $h_1, \ldots, h_T$};
+
+  \draw[flow] (in) -- (pe);
+  \draw[flow] (pos) -- (pe);
+  \draw[flow] (pe) -- (n1);
+  % Q, K, V
+  \draw[wire] (n1) -- (0,2.95);
+  \draw[flow] (0,2.95) -| node[sym, left, pos=0.75] {$Q$} ($(mha.south)+(-1.2,0)$);
+  \draw[flow] (0,2.95) -- node[sym, left, pos=0.55] {$K$} (mha.south);
+  \draw[flow] (0,2.95) -| node[sym, right, pos=0.75] {$V$} ($(mha.south)+(1.2,0)$);
+  \draw[flow] (mha) -- (r1);
+  \draw[flow] (r1) -- (n2);
+  \draw[flow] (n2) -- (ffn);
+  \draw[flow] (ffn) -- (r2);
+  \draw[flow] (r2) -- (out);
+  % połączenia rezydualne
+  \draw[flow] (0,1.75) -| (2.3,5.05) -- (r1);
+  \draw[flow] (0,5.5) -| (2.3,8.0) -- (r2);
+
+  % granica bloku powtarzanego N razy
+  \draw[diagline, line width=0.5pt, rounded corners=3pt, dashed] (-2.3,1.55) rectangle (2.9,8.45);
+  \node[font=\sffamily\footnotesize\bfseries, text=diaghead, anchor=north west] at (3.0,8.45) {$\times N$};
+  \node[note, anchor=west] at (3.0,3.4) {połączenia \\ rezydualne};
+  \draw[diagline!60, line width=0.4pt] (2.95,3.4) -- (2.3,3.4);
+\end{tikzpicture}

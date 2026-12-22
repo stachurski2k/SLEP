@@ -257,31 +257,47 @@ bo całe nagranie znaku jest dostępne przed klasyfikacją.
   \label{fig:recurrent-cells}
 \end{figure}
 
-Enkoder Transformer zasadniczo różni się od podejścia rekurencyjnego:
-przetwarza wszystkie kroki czasowe równolegle, a nie jeden po drugim
-(Rysunek~\ref{fig:transformer-encoder}). Ponieważ architektura jest z natury
-niezmiennicza względem permutacji, przed przetwarzaniem do rzutowanych
-osadzeń wejściowych dodawane są jawne kodowania pozycji. Podstawową jednostką
-obliczeniową jest skalowana samouwaga oparta na iloczynie skalarnym
-(scaled dot-product self-attention): w każdej warstwie każda pozycja $t$
-wyznacza zapytanie $q_t$, zbiór kluczy $\{k_1, \ldots, k_T\}$ oraz zbiór
-wartości $\{v_1, \ldots, v_T\}$ poprzez nauczalne projekcje liniowe wejścia,
-a wyjście dla pozycji $t$ jest ważoną sumą wszystkich wektorów wartości,
-gdzie waga przypisana pozycji $s$ jest proporcjonalna do
-$\exp(q_t^\top k_s / \sqrt{d_k})$, przy czym $d_k$ oznacza wymiar klucza.
-Każda pozycja może zatem bezpośrednio uwzględniać każdą inną pozycję już
-w pojedynczej warstwie, zapewniając Transformerowi globalne pole percepcji
-od pierwszej warstwy -- właściwość, której LSTM ani GRU nie posiadają bez
-zwiększania głębokości. Samouwaga jest obliczana równolegle dla $H$
-niezależnych głów, których wyjścia są następnie łączone i rzutowane liniowo;
-po każdej podwarstwie samouwagi następuje pozycjonowana sieć
-feed-forward, a obie podwarstwy są otoczone połączeniami rezydualnymi
-i normalizacją warstwy.
+Enkoder Transformer zasadniczo różni się od enkoderów rekurencyjnych:
+zamiast przekazywać stan z klatki na klatkę, przetwarza wszystkie kroki
+czasowe jednocześnie (rysunek~\ref{fig:transformer-encoder}). Rysunek
+pokazuje kolejne etapy, od dołu. Do rzutowanych osadzeń klatek
+$x_1, \ldots, x_T$ dodawane są osadzenia pozycji $p_1, \ldots, p_T$. Bez nich
+model nie odróżniałby kolejności klatek, bo mechanizm uwagi traktuje
+sekwencję jak nieuporządkowany zbiór. W naszym modelu osadzenia pozycji są
+parametrami uczonymi razem z resztą sieci, a nie stałymi funkcjami
+sinusoidalnymi z oryginalnej architektury. Następnie $N$ razy powtarzany jest
+ten sam blok złożony z dwóch podwarstw: wielogłowej uwagi (Multi-Head
+Attention) i sieci Feed Forward, czyli warstw gęstych stosowanych osobno do
+każdej klatki. Przed każdą podwarstwą wykonywana jest normalizacja warstwy,
+a wynik podwarstwy jest dodawany do jej wejścia przez połączenie rezydualne.
+Wyjściem jest sekwencja kontekstowa $h_1, \ldots, h_T$ o tej samej długości
+co wejście.
+
+Podstawą bloku Multi-Head Attention jest skalowana uwaga oparta na iloczynie
+skalarnym (ang.\ \emph{scaled dot-product attention}). Z wejścia każdej
+klatki uczone projekcje liniowe wyznaczają zapytanie, klucz i wartość;
+dla całej sekwencji tworzą one macierze $Q$, $K$ i $V$ widoczne na
+rysunku~\ref{fig:transformer-encoder}. Wynik uwagi to
+\[
+  \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V,
+\]
+gdzie $d_k$ oznacza wymiar klucza. Element $(t, s)$ macierzy po funkcji
+softmax jest wagą, z jaką klatka $s$ wpływa na nową reprezentację klatki
+$t$; każda klatka jest więc średnią ważoną wartości wszystkich klatek
+sekwencji, a największy wpływ mają klatki, których klucze są najbardziej
+podobne do jej zapytania. W enkoderach rekurencyjnych informacja z odległej
+klatki musi przejść przez wszystkie komórki pośrednie
+(rysunek~\ref{fig:recurrent-cells}c), natomiast w Transformerze każda pozycja
+ma dostęp do każdej innej już w pierwszym bloku. Uwaga jest obliczana
+równolegle dla $H$ niezależnych głów, z których każda ma własne projekcje
+i może uczyć się innego rodzaju zależności (np.\ między kształtem dłoni
+a ruchem ręki); ich wyjścia są łączone i rzutowane liniowo.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/transformer-encoder.png}
-  \caption{Enkoder Transformer.}
+  \resizebox{0.6\textwidth}{!}{\input{figures/gloss-recognition/transformer-encoder.tex}}
+  \caption{Enkoder Transformer: blok powtarzany $N$ razy, z normalizacją
+    warstwy przed każdą podwarstwą i połączeniami rezydualnymi.}
   \label{fig:transformer-encoder}
 \end{figure}
 
