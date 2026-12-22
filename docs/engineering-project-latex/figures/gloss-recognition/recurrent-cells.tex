@@ -1,0 +1,123 @@
+%% Komórki rekurencyjne enkoderów czasowych (rysunek fig:recurrent-cells).
+%% Kolory: figures/thesis-style.tex. (a) komórka LSTM, (b) komórka GRU, (c) wersja dwukierunkowa
+%% rozwinięta w czasie (wspólna dla BiLSTM i BiGRU). Oznaczenia bramek jak w tekście rozdziału 5.
+\begin{tikzpicture}[
+    flow/.style={draw=diagline, line width=0.6pt, -{Stealth[length=1.6mm]}},
+    wire/.style={draw=diagline, line width=0.6pt},
+    state/.style={draw=diaghead, line width=1.1pt},
+    stateflow/.style={state, -{Stealth[length=2mm]}},
+    over/.style={preaction={draw=white, line width=3pt}},
+    gate/.style={draw=diaghead, fill=fillapp, line width=0.5pt, rounded corners=1pt,
+                 minimum width=0.75cm, minimum height=0.42cm, inner sep=1pt, font=\sffamily\footnotesize},
+    op/.style={circle, draw=diaghead, fill=white, line width=0.5pt, minimum size=0.42cm, inner sep=0pt,
+               font=\sffamily\footnotesize},
+    cell/.style={draw=diagline, fill=fillfront, line width=0.5pt, rounded corners=3pt},
+    sym/.style={font=\small, inner sep=1.5pt},
+    io/.style={font=\small},
+    panelcap/.style={font=\sffamily\footnotesize, anchor=north},
+  ]
+
+  % ================= (a) LSTM =================
+  \begin{scope}
+    \fill[cell] (-0.1,0.0) rectangle (6.2,4.0);
+    \node[gate] (f) at (1.2,1.6) {$\sigma$};
+    \node[gate] (i) at (2.2,1.6) {$\sigma$};
+    \node[gate] (g) at (3.2,1.6) {tanh};
+    \node[gate] (o) at (4.25,1.6) {$\sigma$};
+    \node[op] (fx) at (1.2,3.4) {$\times$};
+    \node[op] (ix) at (3.2,2.5) {$\times$};
+    \node[op] (add) at (3.2,3.4) {$+$};
+    \node[gate] (ct) at (5.5,2.5) {tanh};
+    \node[op] (ox) at (5.5,1.6) {$\times$};
+
+    % stan komórki
+    \draw[state] (-0.7,3.4) node[io, left] {$c_{t-1}$} -- (fx);
+    \draw[state] (fx) -- (add);
+    \draw[stateflow] (add) -- (6.9,3.4) node[io, right] {$c_t$};
+    % magistrala wejść [h_{t-1}, x_t]
+    \draw[state] (-0.7,0.5) node[io, left] {$h_{t-1}$} -- (4.25,0.5);
+    \draw[wire] (0.4,-0.6) node[io, below] {$x_t$} -- (0.4,0.5);
+    \foreach \g in {f,i,g,o} \draw[flow] (\g |- 0,0.5) -- (\g);
+    % bramki
+    \draw[flow] (f) -- node[sym, right] {$f_t$} (fx);
+    \draw[flow] (i) |- node[sym, pos=0.3, left] {$i_t$} (ix);
+    \draw[flow] (g) -- node[sym, left, pos=0.4] {$\tilde c_t$} (ix);
+    \draw[flow] (ix) -- (add);
+    \draw[flow] (5.5,3.4) -- (ct);
+    \draw[flow] (ct) -- (ox);
+    \draw[flow] (o) -- node[sym, above] {$o_t$} (ox);
+    \draw[stateflow] (ox) |- (6.9,0.5) node[io, right] {$h_t$};
+    \node[panelcap] at (3.05,-1.05) {(a) komórka LSTM};
+  \end{scope}
+
+  % ================= (b) GRU =================
+  \begin{scope}[shift={(9.6,0)}]
+    \fill[cell] (-0.1,-0.45) rectangle (6.0,4.3);
+    \node[gate] (r) at (1.2,1.6) {$\sigma$};
+    \node[gate] (z) at (2.8,1.6) {$\sigma$};
+    \node[gate] (n) at (4.9,1.6) {tanh};
+    \node[op] (rx) at (1.2,2.75) {$\times$};
+    \node[op] (zx) at (2.8,3.75) {$\times$};
+    \node[op] (om) at (3.85,3.1) {$1-$};
+    \node[op] (nx) at (4.9,3.1) {$\times$};
+    \node[op] (add2) at (4.9,3.75) {$+$};
+
+    % stan ukryty
+    \draw[state] (-0.7,3.75) node[io, left] {$h_{t-1}$} -- (zx);
+    \draw[state] (zx) -- (add2);
+    \draw[stateflow] (add2) -- (6.7,3.75) node[io, right] {$h_t$};
+    % magistrala wejść [h_{t-1}, x_t]
+    \draw[wire] (0.2,3.75) -- (0.2,0.5);
+    \draw[wire] (0.2,0.5) -- (2.8,0.5);
+    \draw[wire] (0.5,-0.6) node[io, below] {$x_t$} -- (0.5,0.5);
+    \draw[flow] (0.5,-0.15) -| (n);
+    \foreach \g in {r,z} \draw[flow] (\g |- 0,0.5) -- (\g);
+    % bramka resetu
+    \draw[flow] (1.2,3.75) -- (rx);
+    \draw[flow] (r) -- node[sym, right] {$r_t$} (rx);
+    % bramka aktualizacji
+    \draw[flow] (z) -- node[sym, pos=0.25, left] {$z_t$} (zx);
+    \draw[flow] (2.8,3.1) -- (om);
+    \draw[flow] (om) -- (nx);
+    % kandydat
+    \draw[flow, over] (rx) -| (4.1,1.6) -- (n);
+    \draw[flow] (n) -- node[sym, right] {$\tilde h_t$} (nx);
+    \draw[flow] (nx) -- (add2);
+    \node[panelcap] at (2.95,-1.05) {(b) komórka GRU};
+  \end{scope}
+
+  % ================= (c) wersja dwukierunkowa =================
+  \begin{scope}[shift={(2.2,-7.6)},
+      rcell/.style={draw=diaghead, fill=fillapp, line width=0.5pt, rounded corners=2pt,
+                    minimum width=1.1cm, minimum height=0.6cm, font=\sffamily\footnotesize},
+      cat/.style={op, minimum size=0.5cm}]
+    \foreach \c/\x/\t in {1/0/1, 2/2.6/2, 3/7.4/T} {
+      \node[rcell] (fw\c) at (\x,1.4) {LSTM};
+      \node[rcell] (bw\c) at (\x,2.9) {LSTM};
+      \node[io] (x\c) at (\x,-0.2) {$x_{\t}$};
+      \node[cat] (h\c) at (\x,4.4) {$;$};
+      \node[io] (o\c) at (\x,5.4) {$h_{\t}$};
+      \draw[flow] (x\c) -- (fw\c);
+      \draw[flow, over] (\x,0.45) -- (\x-0.8,0.45) -- (\x-0.8,2.2) -- (\x-0.3,2.2) -- (\x-0.3,2.6);
+      \draw[flow, over] (\x+0.3,1.7) -- (\x+0.3,2.2) -- (\x+0.8,2.2) -- (\x+0.8,3.65) -- (\x+0.3,3.65) -- (h\c);
+      \draw[flow] (\x-0.3,3.2) -- (h\c);
+      \draw[flow] (h\c) -- (o\c);
+    }
+    \node at (5.0,1.4) {$\cdots$};
+    \node at (5.0,2.9) {$\cdots$};
+    \node at (5.0,-0.2) {$\cdots$};
+    \node at (5.0,5.4) {$\cdots$};
+    % łańcuch w przód
+    \draw[stateflow, over] (fw1) -- node[sym, below] {$h^{\rightarrow}_1$} (fw2);
+    \draw[stateflow, over] (fw2) -- (4.5,1.4);
+    \draw[stateflow, over] (5.5,1.4) -- (fw3);
+    % łańcuch wstecz
+    \draw[stateflow, over] (bw2) -- node[sym, above] {$h^{\leftarrow}_2$} (bw1);
+    \draw[stateflow, over] (4.5,2.9) -- (bw2);
+    \draw[stateflow, over] (bw3) -- (5.5,2.9);
+    \node[font=\sffamily\scriptsize, text=diagline, anchor=west] at (8.3,1.4) {w przód};
+    \node[font=\sffamily\scriptsize, text=diagline, anchor=west] at (8.3,2.9) {wstecz};
+    \node[font=\sffamily\scriptsize, text=diagline, anchor=west, align=left] at (8.3,4.4) {złączenie \\ $h_t = [h^{\rightarrow}_t; h^{\leftarrow}_t]$};
+    \node[panelcap] at (3.7,-0.85) {(c) wersja dwukierunkowa (BiLSTM; BiGRU analogicznie z komórkami GRU)};
+  \end{scope}
+\end{tikzpicture}

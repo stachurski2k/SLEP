@@ -81,14 +81,12 @@ serwerowego (rysunek~\ref{fig:edu-system-architecture}):
         aktywności.
 \end{itemize}
 
-\begin{center}
-  \begin{minipage}{\textwidth}
-    \centering
-    \includegraphics[width=0.85\textwidth]{figures/educational-platform/schemat_architektury_wielopoziomowej.png}
-    \captionof{figure}{Schemat architektury wysokopoziomowej platformy edukacyjnej.}
-    \label{fig:edu-system-architecture}
-  \end{minipage}
-\end{center}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/educational-platform/system-architecture.tex}}
+  \caption{Schemat architektury platformy edukacyjnej; strzałki wskazują stronę inicjującą połączenie.}
+  \label{fig:edu-system-architecture}
+\end{figure}
 
 Rozdzielenie głównego serwisu transakcyjnego (\texttt{language-learning-api})
 od serwisu inferencji (\texttt{model-service}) przynosi kluczowe korzyści

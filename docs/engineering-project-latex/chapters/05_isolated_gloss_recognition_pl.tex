@@ -57,46 +57,61 @@ NIGHT, NO, NOON, RED, SMILE, STUDENT, TRIP, UNIVERSITY, VALUE, WOMAN, YES.
 \end{quote}
 
 \label{sec:gloss-recognition-preprocessing}
-Proces przetwarzania wstępnego nie operuje na surowym obrazie wideo, lecz na
-sekwencjach punktów charakterystycznych dla kolejnych klatek, wyodrębnionych za
-pomocą MediaPipe i wygenerowanych przez platformę adnotacyjną opisaną w
-Sekcji~\ref{sec:annotation-data-format}. Każda klatka jest reprezentowana przez
-wektor o 144 wymiarach, obejmujący wybrany podzbiór punktów charakterystycznych
-pozy górnej części ciała oraz pełne zbiory punktów charakterystycznych lewej i
-prawej dłoni. MediaPipe działa na poziomie pojedynczej klatki, generując
-współrzędne dla zestawu anatomicznie zdefiniowanych punktów ciała -- w tym
-stawów takich jak nadgarstki, kostki dłoni i końcówki palców -- przy czym każdy
-punkt jest opisywany jako pozycja 3D względem określonego anatomicznego punktu
-odniesienia: środka bioder dla pozy ciała oraz nadgarstka dla punktów dłoni
-(Rysunek~\ref{fig:mediapipe-intuition} i
-Rysunek~\ref{fig:mediapipe-holistic-landmarks}). Operowanie na sekwencjach
-punktów charakterystycznych zamiast na surowych klatkach wideo sprzyja
-generalizacji pomiędzy osobami migającymi poprzez abstrahowanie od zmienności
-na poziomie wyglądu, takiej jak odcień skóry, ubiór czy oświetlenie, oraz kieruje
-uwagę modelu na sygnał najbardziej istotny dla języka migowego: uporządkowany
-ruch ludzkiego ciała w czasie.
+Model nie operuje na surowym obrazie wideo, lecz na sekwencjach punktów
+charakterystycznych (ang.\ \emph{landmarks}) wyznaczanych w każdej klatce
+osobno, tą samą procedurą co w platformie adnotacyjnej
+(podrozdział~\ref{sec:annotation-data-format}). Rysunek~\ref{fig:landmarks-from-frame}
+pokazuje tę zamianę na klatce nagrania glosy DZIEŃ. Z obrazu kamery
+(rysunek~\ref{fig:landmarks-from-frame}a) MediaPipe wyznacza punkty
+odpowiadające stawom i charakterystycznym miejscom ciała: 33 punkty sylwetki,
+od nosa i oczu po stopy, oraz po 21 punktów każdej dłoni
+(rysunek~\ref{fig:landmarks-from-frame}b). Do modelu trafia tylko ich część:
+barki, łokcie i nadgarstki oraz wszystkie punkty obu dłoni
+(rysunek~\ref{fig:landmarks-from-frame}c). Z takiej reprezentacji znikają
+odcień skóry, ubiór, tło i oświetlenie, a zostaje to, co w języku migowym
+niesie znaczenie: kształt dłoni i ruch rąk w czasie. Sprzyja to
+generalizacji pomiędzy osobami migającymi.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/mediapipe-intuition.png}
-  \caption{Intuicja stojąca za ekstrakcją punktów charakterystycznych za pomocą MediaPipe.}
-  \label{fig:mediapipe-intuition}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/landmarks-from-frame.tex}}
+  \caption{Od klatki nagrania do wejścia modelu: (a) klatka nagrania glosy
+    DZIEŃ, (b) wszystkie punkty wyznaczone przez MediaPipe i zapisywane przez
+    platformę, (c) punkty, które trafiają do modelu.}
+  \label{fig:landmarks-from-frame}
 \end{figure}
 
+Numerację punktów i układ wartości w wektorze cech pokazuje
+rysunek~\ref{fig:landmark-catalog}. Punkty sylwetki mają stałe numery od 0 do
+32 (model MediaPipe Pose), a punkty dłoni od 0 (nadgarstek) do 20 (model
+MediaPipe Hands), przy czym w każdym palcu cztery kolejne numery biegną od
+nasady do koniuszka. Każdy punkt opisują trzy wartości: $x$ i $y$
+znormalizowane do szerokości i wysokości klatki oraz $z$, czyli względna
+głębokość (dla sylwetki względem środka bioder, dla dłoni względem
+nadgarstka). Platforma zapisuje wszystkie 75 punktów, czyli 225 wartości na
+klatkę (tabela~\ref{tab:landmark-vector}). Model wybiera z nich punkty
+sylwetki 11--16 oraz obie dłonie, co daje 48 punktów i wektor o 144
+wymiarach. Pominięte punkty twarzy i nóg niewiele wnoszą do rozpoznawania
+znaków rękami, a nogi zwykle są poza kadrem kamery.
+
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.7\textwidth]{figures/gloss-recognition/mediapipe-holistic-landmarks.png}
-  \caption{Układ punktów charakterystycznych MediaPipe Holistic (poza, twarz i dłonie).}
-  \label{fig:mediapipe-holistic-landmarks}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/landmark-catalog.tex}}
+  \caption{Numeracja punktów charakterystycznych MediaPipe i układ wartości
+    jednej klatki. Wyróżnione punkty sylwetki (11--16) i wszystkie punkty dłoni
+    trafiają do modelu; z zapisu platformy (225 wartości) powstaje wektor
+    wejściowy o 144 wartościach.}
+  \label{fig:landmark-catalog}
 \end{figure}
 
 Proces przetwarzania wstępnego przebiega w następujących etapach:
 
 \begin{enumerate}
   \item \textbf{Sprawdzenie aktywności dłoni} -- obecność dłoni jest oceniana
-        w całej sekwencji; jeśli dana dłoń jest nieobecna w większości klatek,
-        jej współrzędne punktów charakterystycznych są zastępowane pozycją
-        odpowiadającego jej stawu barkowego w tych klatkach. Zapewnia to modelowi
+        w całej sekwencji; jeśli dana dłoń występuje w mniej niż 15\% klatek
+        (gest jednoręczny), jej punkty we wszystkich klatkach są zastępowane
+        pozycją barku po tej samej stronie (punkt 11 lub 12 na
+        rysunku~\ref{fig:landmark-catalog}). Zapewnia to modelowi
         stabilny, zakotwiczony anatomicznie punkt zastępczy zamiast eksponowania
         go na w dużej mierze brakujący tor współrzędnych, który w przeciwnym
         razie mógłby prowadzić do powstawania przypadkowych gradientów lub
@@ -116,8 +131,8 @@ Proces przetwarzania wstępnego przebiega w następujących etapach:
         jednoczesnym zachowaniu zasadniczego przebiegu ruchu;
   \item \textbf{Normalizacja przestrzenna} -- współrzędne punktów
         charakterystycznych są normalizowane poprzez przesunięcie początku
-        układu współrzędnych do punktu środkowego pomiędzy dwoma barkami oraz
-        przeskalowanie względem odległości między barkami, dzięki czemu
+        układu współrzędnych do punktu środkowego pomiędzy barkami (punkty 11
+        i 12) oraz przeskalowanie względem odległości między nimi, dzięki czemu
         reprezentacja staje się niezmienna względem bezwzględnego położenia
         osoby migającej i jej fizycznej skali w kadrze;
   \item \textbf{Próbkowanie czasowe} -- każda wstępnie przetworzona sekwencja
@@ -130,12 +145,12 @@ Proces przetwarzania wstępnego przebiega w następujących etapach:
 \label{sec:gloss-recognition-model}
 
 Dla pełnego nagrania gestu każda klatka jest przetwarzana za pomocą MediaPipe
-w celu wyodrębnienia punktów charakterystycznych szkieletu obejmujących pozę
-ciała, dłonie i twarz. Aby uzyskać reprezentacje niezmienne względem pozy
+w celu wyodrębnienia punktów charakterystycznych ramion i dłoni
+(rysunek~\ref{fig:landmark-catalog}). Aby uzyskać reprezentacje niezmienne względem pozy
 i wyeliminować zależność od bezwzględnego położenia ciała w kadrze, współrzędne
 punktów charakterystycznych są normalizowane, a każdy zestaw punktów dla
 pojedynczej klatki jest spłaszczany do ciągłego wektora $\mathbb{R}^L$, gdzie
-$L$ oznacza całkowitą liczbę współrzędnych punktów charakterystycznych.
+$L = 144$ to całkowita liczba współrzędnych punktów charakterystycznych.
 Spłaszczenie usuwa jawną strukturę topologiczną grafu szkieletu -- anatomiczne
 połączenia pomiędzy punktami (np. fakt, że nadgarstek jest stawem nadrzędnym
 względem kości śródręcza) -- dlatego model musi w sposób niejawny wnioskować
@@ -183,81 +198,106 @@ zależy od jakości nagrań i geometrii embeddingów.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/model-architecture.png}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/model-architecture.tex}}
   \caption{Ogólna architektura proponowanego modelu rozpoznawania
-  video-to-gloss opartego na wyszukiwaniu.}
+  video-to-gloss opartego na wyszukiwaniu; klatki i punkty charakterystyczne
+  pochodzą z nagrania glosy DZIEŃ, kafelki z linią przerywaną działają tylko
+  podczas treningu, a przestrzeń embeddingów jest poglądowa.}
   \label{fig:model-architecture}
 \end{figure}
 
 \subsubsection{Enkodery czasowe}
 
-Enkoder LSTM przetwarza sekwencję wejściową autoregresyjnie w kierunku zgodnym
-z osią czasu (Rysunek~\ref{fig:lstm-cell}). W każdym kroku czasowym $t$ komórka
-LSTM otrzymuje bieżące rzutowane osadzenie $x_t$ wraz ze stanem ukrytym
-$h_{t-1}$ oraz stanem komórki $c_{t-1}$ przeniesionymi z poprzedniego kroku,
-a następnie generuje zaktualizowany stan ukryty $h_t$. Stan komórki pełni
-funkcję mechanizmu pamięci długoterminowej, umożliwiając sieci selektywne
-zachowywanie lub odrzucanie informacji pomiędzy dowolnie odległymi krokami
-czasowymi za pomocą mechanizmu bramek. BiLSTM rozszerza tę koncepcję poprzez
-uruchomienie dwóch niezależnych łańcuchów LSTM dla tej samej sekwencji,
-jednego w kierunku zgodnym z osią czasu i drugiego w kierunku przeciwnym,
-a następnie połączenie ich wyjść w każdej pozycji $t$ w jeden stan ukryty
-$h_t = [h_t^{\rightarrow}; h_t^{\leftarrow}]$, dzięki czemu model może
-uwzględniać zarówno kontekst przeszły, jak i przyszły względem danej pozycji.
+Enkodery rekurencyjne przetwarzają sekwencję krok po kroku, w kolejności
+klatek. W każdym kroku czasowym $t$ ta sama komórka otrzymuje bieżące
+rzutowane osadzenie $x_t$ oraz stan z poprzedniego kroku i wyznacza nowy
+stan ukryty $h_t$ (rysunek~\ref{fig:recurrent-cells}).
+
+Komórka LSTM (rysunek~\ref{fig:recurrent-cells}a) przenosi między krokami dwa
+stany: stan ukryty $h_{t-1}$ oraz stan komórki $c_{t-1}$, który pełni funkcję
+pamięci długoterminowej i biegnie górną ścieżką rysunku. Przepływem informacji
+sterują trzy bramki, wyznaczane z $h_{t-1}$ i $x_t$ funkcją sigmoidalną
+$\sigma$ o wartościach z przedziału $(0, 1)$. Bramka zapominania $f_t$
+decyduje, jaką część dotychczasowej pamięci $c_{t-1}$ zachować. Bramka
+wejściowa $i_t$ decyduje, jaką część nowej treści $\tilde c_t$ (wyznaczonej
+funkcją tanh) dopisać do pamięci; suma obu części daje nowy stan komórki
+$c_t$. Bramka wyjściowa $o_t$ wybiera, jaka część pamięci $c_t$ trafia do
+stanu ukrytego $h_t$, który jest wyjściem komórki w danym kroku. Ponieważ
+stan komórki zmienia się tylko przez mnożenie przez $f_t$ i dodawanie, sieć
+może przenosić informacje pomiędzy odległymi krokami czasowymi.
+
+Komórka GRU (rysunek~\ref{fig:recurrent-cells}b) upraszcza LSTM: zamiast
+dwóch stanów ma jeden stan ukryty $h_t$, a zamiast trzech bramek dwie.
+Bramka resetowania $r_t$ określa, w jakim stopniu wcześniejszy stan
+$h_{t-1}$ wpływa na kandydacki stan ukryty $\tilde h_t$. Bramka aktualizacji
+$z_t$ łączy role bramek zapominania i wejściowej z LSTM: część $z_t$
+poprzedniego stanu przechodzi dalej bez zmian, a pozostała część $1 - z_t$
+jest zastępowana przez $\tilde h_t$. Mniejsza liczba parametrów sprawia, że
+GRU jest mniej wymagający obliczeniowo niż LSTM, zachowując jednocześnie
+zdolność modelowania długoterminowych zależności czasowych.
+
+Komórki LSTM i~GRU przetwarzają sekwencję tylko w jednym kierunku, więc stan
+$h_t$ zna wyłącznie klatki od początku nagrania do chwili $t$. Warianty
+BiLSTM i~BiGRU (rysunek~\ref{fig:recurrent-cells}c) uruchamiają dwa
+niezależne łańcuchy komórek tego samego typu: jeden w kierunku zgodnym
+z osią czasu, drugi w kierunku przeciwnym. W~każdej pozycji $t$ ich stany
+są łączone w jeden wektor $h_t = [h_t^{\rightarrow}; h_t^{\leftarrow}]$,
+dzięki czemu model uwzględnia zarówno kontekst przeszły, jak i przyszły
+względem danej klatki. Dla rozpoznawania izolowanych glos jest to naturalne,
+bo całe nagranie znaku jest dostępne przed klasyfikacją.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/lstm-cell.png}
-  \caption{Komórka LSTM (po lewej) oraz jej dwukierunkowe rozszerzenie BiLSTM (po prawej).}
-  \label{fig:lstm-cell}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/recurrent-cells.tex}}
+  \caption{Komórki rekurencyjne enkoderów czasowych: (a) komórka LSTM ze stanem
+    komórki $c_t$ i bramkami $f_t$, $i_t$, $o_t$, (b) komórka GRU z bramkami
+    $r_t$ i $z_t$, (c) wersja dwukierunkowa rozwinięta w czasie. Kółka
+    oznaczają operacje na elementach wektorów, prostokąty warstwy
+    z funkcją aktywacji.}
+  \label{fig:recurrent-cells}
 \end{figure}
 
-Enkoder GRU również przetwarza sekwencję wejściową w kierunku zgodnym z osią
-czasu, lecz upraszcza komórkę LSTM poprzez zastąpienie oddzielnych stanów
-ukrytego i komórki jednym zunifikowanym stanem ukrytym $h_t$
-(Rysunek~\ref{fig:gru-cell}). Zamiast bramki wejściowej, bramki zapominania
-i bramki wyjściowej GRU wykorzystuje bramkę aktualizacji $z_t$, która
-kontroluje, jaka część poprzedniego stanu ukrytego jest przekazywana dalej,
-oraz bramkę resetowania $r_t$, określającą, w jakim stopniu wcześniejszy
-kontekst wpływa na kandydacki stan ukryty. Zredukowana liczba parametrów
-sprawia, że GRU jest mniej wymagający obliczeniowo niż LSTM, zachowując
-jednocześnie zdolność modelowania długoterminowych zależności czasowych.
-BiGRU stosuje tę samą zasadę rozszerzenia co BiLSTM, uruchamiając dwa
-niezależne łańcuchy GRU w przeciwnych kierunkach i łącząc ich wyjścia
-w każdym kroku czasowym.
+Enkoder Transformer zasadniczo różni się od enkoderów rekurencyjnych:
+zamiast przekazywać stan z klatki na klatkę, przetwarza wszystkie kroki
+czasowe jednocześnie (rysunek~\ref{fig:transformer-encoder}). Rysunek
+pokazuje kolejne etapy, od dołu. Do rzutowanych osadzeń klatek
+$x_1, \ldots, x_T$ dodawane są osadzenia pozycji $p_1, \ldots, p_T$. Bez nich
+model nie odróżniałby kolejności klatek, bo mechanizm uwagi traktuje
+sekwencję jak nieuporządkowany zbiór. W naszym modelu osadzenia pozycji są
+parametrami uczonymi razem z resztą sieci, a nie stałymi funkcjami
+sinusoidalnymi z oryginalnej architektury. Następnie $N$ razy powtarzany jest
+ten sam blok złożony z dwóch podwarstw: wielogłowej uwagi (Multi-Head
+Attention) i sieci Feed Forward, czyli warstw gęstych stosowanych osobno do
+każdej klatki. Przed każdą podwarstwą wykonywana jest normalizacja warstwy,
+a wynik podwarstwy jest dodawany do jej wejścia przez połączenie rezydualne.
+Wyjściem jest sekwencja kontekstowa $h_1, \ldots, h_T$ o tej samej długości
+co wejście.
+
+Podstawą bloku Multi-Head Attention jest skalowana uwaga oparta na iloczynie
+skalarnym (ang.\ \emph{scaled dot-product attention}). Z wejścia każdej
+klatki uczone projekcje liniowe wyznaczają zapytanie, klucz i wartość;
+dla całej sekwencji tworzą one macierze $Q$, $K$ i $V$ widoczne na
+rysunku~\ref{fig:transformer-encoder}. Wynik uwagi to
+\[
+  \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V,
+\]
+gdzie $d_k$ oznacza wymiar klucza. Element $(t, s)$ macierzy po funkcji
+softmax jest wagą, z jaką klatka $s$ wpływa na nową reprezentację klatki
+$t$; każda klatka jest więc średnią ważoną wartości wszystkich klatek
+sekwencji, a największy wpływ mają klatki, których klucze są najbardziej
+podobne do jej zapytania. W enkoderach rekurencyjnych informacja z odległej
+klatki musi przejść przez wszystkie komórki pośrednie
+(rysunek~\ref{fig:recurrent-cells}c), natomiast w Transformerze każda pozycja
+ma dostęp do każdej innej już w pierwszym bloku. Uwaga jest obliczana
+równolegle dla $H$ niezależnych głów, z których każda ma własne projekcje
+i może uczyć się innego rodzaju zależności (np.\ między kształtem dłoni
+a ruchem ręki); ich wyjścia są łączone i rzutowane liniowo.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/gru-cell.png}
-  \caption{Komórka GRU (po lewej) oraz jej dwukierunkowe rozszerzenie BiGRU (po prawej).}
-  \label{fig:gru-cell}
-\end{figure}
-
-Enkoder Transformer zasadniczo różni się od podejścia rekurencyjnego:
-przetwarza wszystkie kroki czasowe równolegle, a nie jeden po drugim
-(Rysunek~\ref{fig:transformer-encoder}). Ponieważ architektura jest z natury
-niezmiennicza względem permutacji, przed przetwarzaniem do rzutowanych
-osadzeń wejściowych dodawane są jawne kodowania pozycji. Podstawową jednostką
-obliczeniową jest skalowana samouwaga oparta na iloczynie skalarnym
-(scaled dot-product self-attention): w każdej warstwie każda pozycja $t$
-wyznacza zapytanie $q_t$, zbiór kluczy $\{k_1, \ldots, k_T\}$ oraz zbiór
-wartości $\{v_1, \ldots, v_T\}$ poprzez nauczalne projekcje liniowe wejścia,
-a wyjście dla pozycji $t$ jest ważoną sumą wszystkich wektorów wartości,
-gdzie waga przypisana pozycji $s$ jest proporcjonalna do
-$\exp(q_t^\top k_s / \sqrt{d_k})$, przy czym $d_k$ oznacza wymiar klucza.
-Każda pozycja może zatem bezpośrednio uwzględniać każdą inną pozycję już
-w pojedynczej warstwie, zapewniając Transformerowi globalne pole percepcji
-od pierwszej warstwy -- właściwość, której LSTM ani GRU nie posiadają bez
-zwiększania głębokości. Samouwaga jest obliczana równolegle dla $H$
-niezależnych głów, których wyjścia są następnie łączone i rzutowane liniowo;
-po każdej podwarstwie samouwagi następuje pozycjonowana sieć
-feed-forward, a obie podwarstwy są otoczone połączeniami rezydualnymi
-i normalizacją warstwy.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/transformer-encoder.png}
-  \caption{Enkoder Transformer.}
+  \resizebox{0.6\textwidth}{!}{\input{figures/gloss-recognition/transformer-encoder.tex}}
+  \caption{Enkoder Transformer: blok powtarzany $N$ razy, z normalizacją
+    warstwy przed każdą podwarstwą i połączeniami rezydualnymi.}
   \label{fig:transformer-encoder}
 \end{figure}
 

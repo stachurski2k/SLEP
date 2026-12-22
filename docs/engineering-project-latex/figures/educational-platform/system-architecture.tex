@@ -1,0 +1,31 @@
+%% Architektura platformy edukacyjnej (rysunek fig:edu-system-architecture).
+%% Kolory: figures/thesis-style.tex. Strzałka wskazuje kierunek wywołania (kto inicjuje połączenie).
+\begin{tikzpicture}
+  % --- komponenty ---
+  \node[box] (browser) at (-1.3,-2.6)
+    {\boxtitle{Przeglądarka}{SPA React \\ kamera}};
+  \node[box=fillfront] (nginx) at (3.5,-2.6)
+    {\boxtitle{nginx}{language-learning- \\ frontend, HTTPS}};
+  \node[box=fillapp] (api) at (9.2,-0.9)
+    {\boxtitle{API FastAPI}{language-learning-api \\ port 8000}};
+  \node[box=filldata] (db) at (13.6,-0.9)
+    {\boxtitle{PostgreSQL}{baza \texttt{language\_learning}}};
+  \node[box=fillapp] (ms) at (9.2,-4.3)
+    {\boxtitle{model-service}{MediaPipe, enkoder, \\ FAISS, port 5001}};
+  \node[box=filldata] (storage) at (13.6,-4.3)
+    {\boxtitle{Wolumen \texttt{storage}}{artefakty modelu}};
+
+  % --- połączenia ---
+  \draw[call] (browser) -- node[lbl, above, pos=0.3] {HTTPS} (nginx);
+  \draw[call] (nginx.north) |- node[lbl, pos=0.25, right] {\texttt{/api/}} (api.west);
+  \draw[call] (nginx.south) |- node[lbl, pos=0.25, right] {\texttt{/model-service/}}
+    node[lbl, pos=0.7, below] {WebSocket, klatki JPEG} (ms.west);
+  \draw[call] (api) -- node[lbl, above] {SQL} (db);
+  \draw[call] (ms) -- node[lbl, above] {odczyt} (storage);
+
+  % --- granica Docker Compose ---
+  \begin{scope}[on background layer]
+    \node[group, inner xsep=6mm, inner ysep=9mm, fit=(nginx) (api) (db) (ms) (storage)] (compose) {};
+  \end{scope}
+  \node[lbl, anchor=south west, font=\sffamily\scriptsize\bfseries] at (compose.north west) {Docker Compose};
+\end{tikzpicture}
