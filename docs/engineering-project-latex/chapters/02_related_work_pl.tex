@@ -20,23 +20,53 @@
 %% Pytania: z czego składa się znak migowy?
 %% Przygotowuje: rozdz. 4 (standard anotacji), rozdz. 5 (dobór punktów).
 
-\todo[inline]{DO UZUPEŁNIENIA: parametry znaku (kształt dłoni, miejsce artykulacji, ruch, orientacja), elementy niemanualne (mimika, ruch głowy), glosy i alfabet palcowy; wniosek: które parametry widzi model oparty na punktach dłoni i ramion, a których nie (mimika).}
+Znak migowy nie jest nierozkładalnym obrazem. Stokoe, opisując amerykański
+język migowy, wyróżnił w znaku trzy składniki wykonywane jednocześnie: kształt
+dłoni, miejsce wykonania i ruch~\cite{stokoe2005structure}. W późniejszych
+opisach dodano orientację dłoni. Parametry te pełnią w językach migowych rolę
+podobną do głosek w językach fonicznych: znaki różniące się tylko jednym z nich
+mają różne znaczenie~\cite{sandler2006universals}. Znak może być jedno- albo
+oburęczny, a ruch obejmuje zarówno przemieszczenie dłoni w przestrzeni, jak
+i zmianę jej kształtu lub orientacji.
+
+Część informacji niosą elementy niemanualne: mimika, ruchy głowy i tułowia oraz
+układ ust. Pełnią one funkcje gramatyczne, na przykład oznaczają pytanie albo
+przeczenie~\cite{sandler2006universals}. W przykładzie z rozdziału~\ref{chap:introduction}
+(TY ŻYCIE ILE) pytaniu towarzyszy zmrużenie oczu~\cite{rutkowski2016wordorder}.
+
+Wypowiedzi migowe zapisuje się glosami: każdy znak oznacza się wyrazem języka
+fonicznego pisanym wielkimi literami. Glosa jest etykietą znaku, a nie jego
+przekładem na wyraz; w korpusach stosuje się identyfikatory glos (ID-glosy), aby
+ten sam znak zawsze miał tę samą etykietę~\cite{johnston2010archive}. Nazwy
+własne i wyrazy bez własnego znaku przekazuje się alfabetem palcowym, w którym
+kolejne układy dłoni odpowiadają literom; rozpoznawanie ciągów liter bada się
+jako osobne zadanie~\cite{shi2018fingerspelling}. W standardzie anotacji
+przyjętym w pracy litery traktuje się tak samo jak słowa: każda litera jest
+osobną glosą (podrozdział~\ref{sec:annotation-standard}).
+
+Z tego opisu wynika, co może rozróżnić model z rozdziału~\ref{chap:isolated-gloss-recognition}.
+Jego wejściem są punkty obu dłoni oraz barków, łokci i nadgarstków, więc model
+widzi kształt i orientację dłoni, ich położenie względem ciała i ruch, ale nie
+widzi twarzy, a zatem elementów niemanualnych. Jest to ograniczenie typowe dla
+dziedziny: przegląd około 300 prac z rozpoznawania języka migowego wskazuje, że
+systemy o średnim i dużym słowniku rzadko uwzględniają parametry
+niemanualne~\cite{koller2020survey}. Znaki różniące się wyłącznie mimiką są
+dla takiego modelu nierozróżnialne.
 
 \subsubsection{Zadania automatycznego przetwarzania języka migowego}
 \label{sec:slr-slt-background}
 %% Pytania: II.1 (etapy tłumaczenia; gdzie kończy się nasz system i dlaczego).
 %% Przygotowuje: całą pracę.
 
-Automatyczne tłumaczenie języka migowego dzieli się na etapy z wykorzystaniem
+Automatyczne przetwarzanie języka migowego dzieli się na etapy z wykorzystaniem
 pośredniej reprezentacji glosowej, wprowadzonej w rozdziale~\ref{chap:introduction}
-(podrozdział~\ref{sec:motivation-context}). Podział ten prowadzi do czterech zadań
-kierunkowych: \emph{wideo--glosy} i \emph{glosy--tekst} po stronie rozpoznawania
-oraz \emph{tekst--glosy} i \emph{glosy--wideo} z wykorzystaniem awatara po stronie
-generowania. Niniejszy projekt koncentruje się najpierw na etapie wideo--glosy
-(rozdział~\ref{chap:isolated-gloss-recognition}), a następnie obejmuje
-rozpoznawanie ciągłych sekwencji glos w czasie rzeczywistym
-(rozdział~\ref{chap:realtime-recognition}). Tłumaczenie między glosami a tekstem
-pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+(podrozdział~\ref{sec:motivation-context}). Rysunek~\ref{fig:slt-problem-overview}
+pokazuje je na przykładzie pytania ,,Ile masz lat?''. Prawa strona rysunku to
+kierunek od języka migowego: nagranie wideo przekształca się w ciąg glos, a glosy
+w zdanie języka polskiego. Lewa strona to kierunek odwrotny: z tekstu powstaje
+ciąg glos, a z niego animacja awatara. Strzałki po bokach oznaczają podejścia,
+które pomijają glosy i przekształcają nagranie bezpośrednio w tekst albo tekst
+w nagranie.
 
 \begin{figure}[htbp]
   \centering
@@ -46,7 +76,31 @@ pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-wor
   \label{fig:slt-problem-overview}
 \end{figure}
 
-\todo[inline]{DO UZUPEŁNIENIA: omówić rysunek~\ref{fig:slt-problem-overview} w tekście; dopisać rozróżnienie znaków izolowanych i ciągłych oraz rozpoznawania i tłumaczenia.}
+Nazwy tych etapów nie są w literaturze ujednolicone. Przejście od nagrania do
+glos nazywa się często rozpoznawaniem języka migowego, a nazwę tłumaczenie
+stosuje się zwykle do przejścia do zdań języka fonicznego~\cite{camgoz2018neural}.
+W niniejszej pracy, zgodnie z definicją z rozdziału~\ref{chap:introduction},
+tłumaczeniem nazywa się przekład nagrania wypowiedzi migowej na jej zapis
+glosowy, czyli etap wyróżniony na rysunku~\ref{fig:slt-problem-overview}.
+Zapis glosowy jest pisemną postacią wypowiedzi migowej, a etap wideo--glosy jest
+tym, w którym potrzebne są techniki wizji komputerowej i uczenia głębokiego.
+Od niego zależy też jakość dalszego przekładu: pośrednia reprezentacja glos
+wyraźnie poprawia wyniki tłumaczenia nagrań na tekst~\cite{camgoz2020transformers}.
+Przekształcenie glos w poprawne zdanie języka polskiego wymaga natomiast modelu
+językowego i danych w postaci par glosy--zdanie, dlatego pozostawiono je jako
+kierunek dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+
+Drugie rozróżnienie dotyczy postaci nagrania. W rozpoznawaniu znaków
+izolowanych każde nagranie zawiera jeden znak, a zadanie sprowadza się do
+przypisania glosy całemu klipowi. W rozpoznawaniu ciągłym nagranie zawiera
+wypowiedź złożoną z wielu znaków, wynikiem jest ciąg glos, a granice między
+znakami zwykle nie są znane. Zadanie ciągłe jest trudniejsze i ma mniej danych:
+według przeglądu z 2020~roku jedynym zbiorem do porównywania metod rozpoznawania
+ciągłego z dużym słownikiem był wówczas RWTH-PHOENIX-Weather~\cite{koller2020survey}.
+Niniejsza praca zaczyna od znaków izolowanych
+(rozdział~\ref{chap:isolated-gloss-recognition}), a ciągi glos w strumieniu
+kamery rozpoznaje tym samym modelem (rozdział~\ref{chap:realtime-recognition},
+podrozdział~\ref{sec:stream-recognition}).
 
 \subsubsection{Reprezentacja ruchu}
 \label{sec:motion-representation}
@@ -179,7 +233,42 @@ bez ponownego treningu enkodera.
 %% Pytania: jak rozpoznaje się znaki w strumieniu, bez wyciętych nagrań?
 %% Przygotowuje: rozdz. 6.
 
-\todo[inline]{DO UZUPEŁNIENIA: segmentacja strumienia i wykrywanie aktywności migowej; różnica względem rozpoznawania uprzednio wyciętych nagrań (punkty 8 i 12 formularza).}
+Model rozpoznający znaki izolowane zakłada, że dostaje nagranie zawierające
+dokładnie jeden znak. Strumień z kamery takiego podziału nie ma: osoba migająca
+wykonuje znaki jeden po drugim, a między nimi dłonie przechodzą z końcowej
+pozycji jednego znaku do początkowej pozycji następnego. Takie ruchy przejściowe
+nie należą do żadnego znaku i nie występują w nagraniach pojedynczych
+znaków~\cite{yang2010epenthesis}. Rozpoznawanie w strumieniu wymaga więc
+rozstrzygnięcia, które fragmenty przekazać do modelu.
+
+Najprostszym krokiem jest wykrywanie aktywności migowej, czyli ustalanie, czy
+w danej chwili ktoś miga. Do tego celu wystarczają punkty z estymacji pozy:
+model rekurencyjny osiągnął do 91\% trafności na korpusie DGS przy czasie
+przetwarzania poniżej 4~ms, co pozwala na działanie w
+przeglądarce~\cite{moryossef2020detection}. Wykrywanie aktywności oddziela
+miganie od pauz, ale nie rozdziela znaków wykonywanych bez przerwy. Służy do
+tego segmentacja, czyli wyznaczanie granic między znakami; w
+pracy~\cite{renz2021segmentation} granice wyznacza sieć konwolucyjna na cechach
+obrazu, a autorzy pokazują, że metoda przenosi się na nowe osoby migające
+i inne języki migowe.
+
+Inne podejście to okno przesuwne: model rozpoznający znaki izolowane ocenia
+kolejne, nakładające się fragmenty strumienia, a wynik przyjmuje się, gdy jest
+stabilny. Nie wymaga ono wyznaczania granic, ale okno obejmuje też ruchy
+przejściowe i fragmenty dwóch sąsiednich znaków. Modele rozpoznawania ciągłego
+omijają problem granic inaczej: uczą się na całych wypowiedziach opisanych
+samym ciągiem glos, bez czasu początku i końca znaków. Umożliwia to funkcja
+straty CTC, zaproponowana do rozpoznawania mowy~\cite{graves2006ctc},
+a stosowana także w rozpoznawaniu i tłumaczeniu języka
+migowego~\cite{camgoz2020transformers}. Wymaga ona jednak zbioru nagrań
+ciągłych opisanych glosami, którego dla PJM w postaci gotowej do uczenia
+brakuje (podrozdział~\ref{sec:existing-systems-benchmarks}).
+
+Rozdział~\ref{chap:realtime-recognition} korzysta z wykrywania aktywności
+i okna przesuwnego w najprostszej postaci: aktywność rozpoznaje się po
+obecności dłoni w kadrze, a gesty rozdzielone pauzą wycina się jako osobne
+segmenty. Uczenie z funkcją CTC pozostaje kierunkiem dalszych prac
+(podrozdział~\ref{sec:conclusions-future-work}).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Przegląd rozwiązań}
@@ -409,7 +498,36 @@ w rozdziale~\ref{chap:realtime-recognition}.
 %% III.2 (czy informacja zwrotna z kamery pomaga w nauce).
 %% Przygotowuje: rozdz. 7.
 
-\todo[inline]{DO UZUPEŁNIENIA: istniejące aplikacje i materiały do nauki (w tym PJM), prototypy z informacją zwrotną z kamery i wyniki badań z użytkownikami.}
+Do samodzielnej nauki języka migowego służą przede wszystkim słowniki i kursy
+wideo. Dla PJM są to m.in. Korpusowy słownik PJM~\cite{lacheta2016slownik}
+oraz aplikacje mobilne, takie jak Migaj z nami PJM~\cite{qrtag2017migaj},
+która pokazuje znaki na nagraniach wideo, od alfabetu i liczebników po
+słownictwo tematyczne. Takie materiały dostarczają wzorca, ale nie oceniają
+migania osoby uczącej się; tę rolę pełni zwykle nauczyciel.
+
+Badania nad automatyczną informacją zwrotną dotyczą głównie ASL. W
+pracy~\cite{huenerfauth2017feedback} porównano kilka form informacji zwrotnej
+w badaniach, w których ocenę systemu automatycznego symulował człowiek
+(metoda \emph{Wizard-of-Oz}). Uczestnicy najwyżej ocenili nagranie własnego
+migania z nałożonymi, zsynchronizowanymi w czasie komunikatami o błędach,
+a dołączenie obrazów poprawnego wykonania podniosło oceny jeszcze bardziej.
+W pracy~\cite{hassan2022learners} dziesięć osób uczących się ASL nagrywało
+zdania w prototypie i oceniało, w jakiej postaci chce otrzymywać automatyczną
+ocenę. Prototyp opisany w pracy~\cite{shao2020mixedreality} działa
+w rzeczywistości mieszanej: śledzi ruch dłoni, porównuje go z cechami zapisu
+Hamburg Notation System i na bieżąco informuje o błędach. W badaniu z 60
+uczestnikami nauka z prototypem dała istotnie lepsze wyniki niż nauka
+z nagrań na komputerze, bez interakcji.
+
+Z prac tych wynika, że informacja zwrotna o własnym miganiu pomaga w nauce
+i jest przez uczących się oczekiwana, ale dotychczasowe rozwiązania są
+prototypami dla ASL, często z oceną symulowaną przez człowieka albo
+wymagającymi specjalnego sprzętu. W przeglądzie nie znaleziono narzędzia, które
+oceniałoby miganie w PJM na podstawie obrazu z kamery internetowej. Platforma
+opisana w rozdziale~\ref{chap:educational-platform} łączy lekcje z ćwiczeniami,
+w których system rozpoznawania z rozdziału~\ref{chap:realtime-recognition}
+sprawdza znak wykonany przed kamerą. Informacja zwrotna ma postać oceny
+poprawności znaku, a nie wskazania, który jego parametr wykonano źle.
 
 \subsubsection{Miejsce niniejszej pracy}
 \label{sec:related-work-summary}
