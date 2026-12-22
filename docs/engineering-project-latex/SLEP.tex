@@ -12,6 +12,12 @@
 \usepackage{dirtree}
 \usetikzlibrary{positioning,shapes.multipart,calc,arrows.meta,fit,backgrounds}
 \input{figures/thesis-style.tex}
+% Bibliografia: biblatex + biber, numeracja według kolejności pierwszego cytowania (AGENTS.md).
+\usepackage[style=polish]{csquotes}  % polskie cudzysłowy w tytułach pozycji
+\usepackage[backend=biber, style=numeric-comp, sorting=none, language=polish,
+            maxnames=3, minnames=1, giveninits=true, isbn=false, doi=true, url=true,
+            eprint=true]{biblatex}
+\addbibresource{literatura.bib}
 % Klikalne odnośniki: spis treści, \ref, \cite, \url i zakładki PDF; ładowany jako ostatni.
 \setlength{\paperwidth}{210mm}  % klasa nie ustawia rozmiaru papieru, a hyperref go potrzebuje
 \setlength{\paperheight}{297mm}

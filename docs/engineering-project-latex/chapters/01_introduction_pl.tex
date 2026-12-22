@@ -35,16 +35,20 @@ realizację wizualną. Na przykład polskie pytanie ,,Ile masz lat?'' w PJM
 zapisuje się glosami jako TY ŻYCIE ILE, a całemu pytaniu towarzyszy zmrużenie
 oczu~\cite{rutkowski2016wordorder}. PJM dobiera tu inne znaki niż polszczyzna
 (ŻYCIE zamiast ,,lat''), umieszcza słowo pytające na końcu i część informacji
-przekazuje mimiką, której sam zapis glosowy nie obejmuje. Zapis glosowy jest
-więc zwięzłą, stratną reprezentacją pośrednią, a nie pełnym tłumaczeniem. Taki podział prowadzi do czterech zadań kierunkowych:
-przekształcania wideo w glosy i glos w tekst po stronie rozpoznawania oraz
-tekstu w glosy i glos w wideo z wykorzystaniem awatara po stronie generowania.
+przekazuje mimiką, której sam zapis glosowy nie obejmuje. Zapis glosowy oddaje
+więc w postaci pisemnej znaki wypowiedzi migowej w jej własnym szyku, a zdanie
+języka polskiego powstaje z niego dopiero w kolejnym etapie. Taki podział prowadzi do czterech zadań kierunkowych:
+przekształcania wideo w glosy i glos w tekst w kierunku z języka migowego oraz
+tekstu w glosy i glos w wideo z wykorzystaniem awatara w kierunku na język migowy.
 Zadania te oraz miejsce niniejszego projektu wśród nich omówiono bardziej
 szczegółowo w rozdziale~\ref{chap:related-work}.
 
 Dostępność danych jest nierówna między językami migowymi. Najwięcej
-opisanych nagrań i gotowych modeli powstało dla ASL i DGS, natomiast dla PJM
-publicznie dostępnych nagrań opisanych glosami jest niewiele. Brak danych
+opisanych nagrań i gotowych modeli powstało dla ASL i DGS. Dla PJM istnieją
+duże zasoby lingwistyczne, takie jak korpus i słownik, ale brakuje zbioru
+przygotowanego do uczenia modeli rozpoznawania: z wieloma osobami migającymi,
+tymi samymi znakami w wielu wykonaniach i licencją pozwalającą na trening
+(podrozdział~\ref{sec:existing-systems-benchmarks}). Brak takich danych
 utrudnia zarówno trenowanie modeli rozpoznawania, jak i budowę narzędzi,
 które mogłyby z nich korzystać, na przykład aplikacji wspierających naukę
 języka migowego przez osoby słyszące.
@@ -52,8 +56,9 @@ języka migowego przez osoby słyszące.
 \subsection{Problem i cel pracy}
 \label{sec:goals-scope}
 
-Problemem rozwiązywanym w pracy jest rozpoznawanie znaków PJM na podstawie
-obrazu z kamery w sytuacji, gdy dostępnych nagrań jest niewiele. Problem ten
+Problemem rozwiązywanym w pracy jest tłumaczenie wypowiedzi w PJM z obrazu
+kamery na zapis glosowy w sytuacji, gdy brakuje nagrań przygotowanych do
+uczenia modeli. Problem ten
 ma trzy części: dane trzeba zebrać i opisać, model musi działać przy małej
 liczbie przykładów na znak, a rozpoznawanie musi odbywać się na bieżąco,
 na strumieniu z kamery, a nie tylko na uprzednio wyciętych nagraniach.
@@ -136,7 +141,7 @@ glos.
 
 Badania prowadzono na dwóch zbiorach danych. Architektury i procedurę
 treningu dobrano na podzbiorze 32 glos publicznego zbioru amerykańskiego
-języka migowego ASL Citizen, a następnie model wytrenowano i przetestowano
+języka migowego ASL Citizen~\cite{desai2023aslcitizen}, a następnie model wytrenowano i przetestowano
 na własnym zbiorze PJM, zebranym w opracowanej platformie i obejmującym
 7 glos oraz 250 nagrań. Poza zakresem pracy pozostają: generowanie języka
 migowego z tekstu (np. za pomocą awatara), tłumaczenie sekwencji glos na
@@ -148,8 +153,8 @@ osób migających jednocześnie.
 
 Dalsza część pracy ma następującą strukturę.
 Rozdział~\ref{chap:related-work} przedstawia podstawy teoretyczne oraz przegląd
-dotychczasowych badań i istniejących rozwiązań w zakresie rozpoznawania języka
-migowego.
+dotychczasowych badań i istniejących rozwiązań: zbiorów danych, metod
+rozpoznawania i systemów wspierających naukę języka migowego.
 Rozdział~\ref{chap:system-concept} opisuje koncepcję całego systemu: wymagania,
 architekturę, przepływ danych i najważniejsze decyzje projektowe.
 Rozdział~\ref{chap:annotation-platform} opisuje platformę stworzoną w celu

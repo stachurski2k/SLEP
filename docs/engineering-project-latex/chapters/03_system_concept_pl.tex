@@ -7,7 +7,8 @@
 
 Przegląd przedstawiony w rozdziale~\ref{chap:related-work} pokazuje, że
 rozpoznawanie języka migowego wymaga dużej liczby opisanych nagrań, a dla
-polskiego języka migowego (PJM) takich danych brakuje. Dlatego system nie
+polskiego języka migowego (PJM) brakuje zbioru przygotowanego do uczenia
+takich modeli (podrozdział~\ref{sec:existing-systems-benchmarks}). Dlatego system nie
 ogranicza się do modelu rozpoznawania. Obejmuje cały cykl: zebranie i opisanie
 nagrań, wytrenowanie modelu, rozpoznawanie gestów z kamery oraz wykorzystanie
 tego rozpoznawania w aplikacji do nauki. W tym rozdziale opisano wymagania
@@ -86,11 +87,11 @@ Części łączy cykl życia modelu przedstawiony na
 rysunku~\ref{fig:model-lifecycle}. W etapie przygotowania nagrania z kamery,
 z plików albo z archiwów ZIP trafiają do platformy data-collection, gdzie
 są sprowadzane do jednego formatu, opisywane glosami i przetwarzane przez
-MediaPipe. Eksport w formacie treningowym zapisuje każdy klip jako macierz
+MediaPipe~\cite{lugaresi2019mediapipe}. Eksport w formacie treningowym zapisuje każdy klip jako macierz
 $[F \times 144]$ w katalogu nazwanym nazwą glosy
 (tabela~\ref{tab:export-formats}). Ten sam układ katalogów wczytuje skrypt
 treningowy projektu badawczego, który oprócz własnych nagrań korzysta
-z publicznego zbioru ASL Citizen
+z publicznego zbioru ASL Citizen~\cite{desai2023aslcitizen}
 (podrozdział~\ref{sec:gloss-recognition-dataset}). Wynikiem treningu są dwa
 artefakty: checkpoint enkodera (\texttt{best\_encoder.pt}) oraz embeddingi
 nagrań treningowych (\texttt{train\_embeddings.npz}), z których powstaje baza
@@ -229,7 +230,7 @@ i~\ref{tab:edu-backend-tech-stack}.
       \hline
       \raggedright React 19, TypeScript, Vite, Tailwind CSS & \raggedright obie aplikacje klienckie & \raggedright Wspólny wygląd i elementy interfejsu obu aplikacji, statyczne typowanie kontraktów API \tabularnewline
       \hline
-      \raggedright MediaPipe Tasks (Hands, Pose) & \raggedright data-collection, trening, \texttt{model-service} & \raggedright Detekcja punktów dłoni i sylwetki na procesorze, ta sama biblioteka w zbieraniu danych i w rozpoznawaniu \tabularnewline
+      \raggedright MediaPipe Tasks~\cite{lugaresi2019mediapipe} (Hands~\cite{zhang2020mediapipehands}, Pose~\cite{bazarevsky2020blazepose}) & \raggedright data-collection, trening, \texttt{model-service} & \raggedright Detekcja punktów dłoni i sylwetki na procesorze, ta sama biblioteka w zbieraniu danych i w rozpoznawaniu \tabularnewline
       \hline
       \raggedright PyTorch, FAISS & \raggedright trening, \texttt{model-service} & \raggedright Trening enkodera i dokładne wyszukiwanie najbliższych sąsiadów w bazie referencyjnej \tabularnewline
       \hline

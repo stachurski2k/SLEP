@@ -6,24 +6,15 @@
 \label{chap:isolated-gloss-recognition}
 
 W celu realizacji zadania przekształcania obrazu wideo na glosę, wprowadzonego w
-Rozdziale~\ref{chap:related-work}, przyjmujemy podejście oparte na wyszukiwaniu:
+Rozdziale~\ref{chap:related-work} (Rysunek~\ref{fig:slt-problem-overview}), przyjmujemy podejście oparte na wyszukiwaniu:
 zamiast uczyć model stałego zbioru granic klas, uczymy przestrzeń osadzeń, w której
 przykłady tej samej glosy tworzą skupiska, a klasyfikację pozostawiamy etapowi
-wyszukiwania najbliższych sąsiadów w tej przestrzeni
-(Rysunek~\ref{fig:slt-problem-overview}). Takie sformułowanie lepiej radzi sobie
+wyszukiwania najbliższych sąsiadów w tej przestrzeni. Takie sformułowanie lepiej radzi sobie
 ze zmiennością wewnątrzklasową niż klasyfikator softmax, naturalnie skaluje się
 do nowego słownictwa bez konieczności ponownego trenowania głowicy
 klasyfikacyjnej oraz zapewnia bazę reprezentacyjną odpowiednią do rozszerzeń
 opartych na dopasowaniu i rozpoznawania ciągłego, omówionych w
 Sekcji~\ref{sec:gloss-recognition-discussion}.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/slt-problem-overview.png}
-  \caption{Ogólny problem tłumaczenia języka migowego oraz pozycja zadania
-  przekształcania obrazu wideo na glosę w ramach tego problemu.}
-  \label{fig:slt-problem-overview}
-\end{figure}
 
 Wkład niniejszego rozdziału obejmuje: (i) sformułowanie rozpoznawania izolowanych
 glos z obrazu wideo jako problemu opartego na wyszukiwaniu, w którym rozpoznawanie
@@ -35,13 +26,13 @@ czasowych -- Transformer, LSTM, BiLSTM, GRU i BiGRU -- przy identycznym
 przetwarzaniu wstępnym, próbkowaniu, funkcji straty i konfiguracji treningowej;
 oraz (iv) geometryczną charakterystykę problemu zmienności między osobami
 migającymi poprzez analizę macierzy pomyłek, czułości dla poszczególnych klas,
-wizualizację t-SNE oraz śledzenie odległości par pozytywnych i negatywnych.
+wizualizację t-SNE~\cite{vandermaaten2008tsne} oraz śledzenie odległości par pozytywnych i negatywnych.
 
 \subsection{Zbiór danych i przetwarzanie wstępne}
 \label{sec:gloss-recognition-dataset}
 
 Eksperymenty przedstawione w tym rozdziale przeprowadzono na podzbiorze zbioru
-danych ASL Citizen (Microsoft, 2023), wielkoskalowego korpusu amerykańskiego
+danych ASL Citizen~\cite{desai2023aslcitizen}, wielkoskalowego korpusu amerykańskiego
 języka migowego, zebranego z naciskiem na różnorodność osób migających oraz
 wiarygodność warunków rzeczywistych. Pełny zbiór danych obejmuje 1{,}068
 opatrzonych adnotacjami nagrań migania, obejmujących szeroki zakres leksykalny.
@@ -62,7 +53,7 @@ charakterystycznych (ang.\ \emph{landmarks}) wyznaczanych w każdej klatce
 osobno, tą samą procedurą co w platformie adnotacyjnej
 (podrozdział~\ref{sec:annotation-data-format}). Rysunek~\ref{fig:landmarks-from-frame}
 pokazuje tę zamianę na klatce nagrania glosy DZIEŃ. Z obrazu kamery
-(rysunek~\ref{fig:landmarks-from-frame}a) MediaPipe wyznacza punkty
+(rysunek~\ref{fig:landmarks-from-frame}a) MediaPipe~\cite{lugaresi2019mediapipe} wyznacza punkty
 odpowiadające stawom i charakterystycznym miejscom ciała: 33 punkty sylwetki,
 od nosa i oczu po stopy, oraz po 21 punktów każdej dłoni
 (rysunek~\ref{fig:landmarks-from-frame}b). Do modelu trafia tylko ich część:
@@ -83,8 +74,8 @@ generalizacji pomiędzy osobami migającymi.
 
 Numerację punktów i układ wartości w wektorze cech pokazuje
 rysunek~\ref{fig:landmark-catalog}. Punkty sylwetki mają stałe numery od 0 do
-32 (model MediaPipe Pose), a punkty dłoni od 0 (nadgarstek) do 20 (model
-MediaPipe Hands), przy czym w każdym palcu cztery kolejne numery biegną od
+32 (model MediaPipe Pose~\cite{bazarevsky2020blazepose}), a punkty dłoni od 0 (nadgarstek) do 20 (model
+MediaPipe Hands~\cite{zhang2020mediapipehands}), przy czym w każdym palcu cztery kolejne numery biegną od
 nasady do koniuszka. Każdy punkt opisują trzy wartości: $x$ i $y$
 znormalizowane do szerokości i wysokości klatki oraz $z$, czyli względna
 głębokość (dla sylwetki względem środka bioder, dla dłoni względem
@@ -213,7 +204,7 @@ klatek. W każdym kroku czasowym $t$ ta sama komórka otrzymuje bieżące
 rzutowane osadzenie $x_t$ oraz stan z poprzedniego kroku i wyznacza nowy
 stan ukryty $h_t$ (rysunek~\ref{fig:recurrent-cells}).
 
-Komórka LSTM (rysunek~\ref{fig:recurrent-cells}a) przenosi między krokami dwa
+Komórka LSTM~\cite{hochreiter1997lstm} (rysunek~\ref{fig:recurrent-cells}a) przenosi między krokami dwa
 stany: stan ukryty $h_{t-1}$ oraz stan komórki $c_{t-1}$, który pełni funkcję
 pamięci długoterminowej i biegnie górną ścieżką rysunku. Przepływem informacji
 sterują trzy bramki, wyznaczane z $h_{t-1}$ i $x_t$ funkcją sigmoidalną
@@ -226,7 +217,7 @@ stanu ukrytego $h_t$, który jest wyjściem komórki w danym kroku. Ponieważ
 stan komórki zmienia się tylko przez mnożenie przez $f_t$ i dodawanie, sieć
 może przenosić informacje pomiędzy odległymi krokami czasowymi.
 
-Komórka GRU (rysunek~\ref{fig:recurrent-cells}b) upraszcza LSTM: zamiast
+Komórka GRU~\cite{cho2014gru} (rysunek~\ref{fig:recurrent-cells}b) upraszcza LSTM: zamiast
 dwóch stanów ma jeden stan ukryty $h_t$, a zamiast trzech bramek dwie.
 Bramka resetowania $r_t$ określa, w jakim stopniu wcześniejszy stan
 $h_{t-1}$ wpływa na kandydacki stan ukryty $\tilde h_t$. Bramka aktualizacji
@@ -238,7 +229,7 @@ zdolność modelowania długoterminowych zależności czasowych.
 
 Komórki LSTM i~GRU przetwarzają sekwencję tylko w jednym kierunku, więc stan
 $h_t$ zna wyłącznie klatki od początku nagrania do chwili $t$. Warianty
-BiLSTM i~BiGRU (rysunek~\ref{fig:recurrent-cells}c) uruchamiają dwa
+BiLSTM i~BiGRU (rysunek~\ref{fig:recurrent-cells}c), oparte na dwukierunkowych sieciach rekurencyjnych~\cite{schuster1997birnn}, uruchamiają dwa
 niezależne łańcuchy komórek tego samego typu: jeden w kierunku zgodnym
 z osią czasu, drugi w kierunku przeciwnym. W~każdej pozycji $t$ ich stany
 są łączone w jeden wektor $h_t = [h_t^{\rightarrow}; h_t^{\leftarrow}]$,
@@ -257,7 +248,7 @@ bo całe nagranie znaku jest dostępne przed klasyfikacją.
   \label{fig:recurrent-cells}
 \end{figure}
 
-Enkoder Transformer zasadniczo różni się od enkoderów rekurencyjnych:
+Enkoder Transformer~\cite{vaswani2017attention} zasadniczo różni się od enkoderów rekurencyjnych:
 zamiast przekazywać stan z klatki na klatkę, przetwarza wszystkie kroki
 czasowe jednocześnie (rysunek~\ref{fig:transformer-encoder}). Rysunek
 pokazuje kolejne etapy, od dołu. Do rzutowanych osadzeń klatek

@@ -1,183 +1,589 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Rozdział 2: Podstawy teoretyczne i przegląd rozwiązań
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Szkielet (etap 3). Część teoretyczna idzie śladem przetwarzania
+%% (znak -> zadanie -> reprezentacja -> model -> mało danych -> strumień),
+%% przegląd idzie w kolejności rozdziałów 4-7. Komentarze „Pytania” wskazują,
+%% na które pytania z przeglądu literatury odpowiada dany podrozdział.
 
 \section{Podstawy teoretyczne i przegląd rozwiązań}
 \label{chap:related-work}
 
-\subsection{Rozpoznawanie i tłumaczenie języka migowego (SLR/SLT)}
-\label{sec:slr-slt-background}
+Rozdział składa się z dwóch części. Podstawy teoretyczne
+(podrozdział~\ref{sec:theory}) wprowadzają pojęcia potrzebne w dalszych
+rozdziałach i idą śladem przetwarzania: od budowy znaku migowego i zadań
+automatycznego przetwarzania, przez reprezentację ruchu, modelowanie sekwencji
+i uczenie przy małej liczbie przykładów, po rozpoznawanie w strumieniu wideo.
+Przegląd rozwiązań (podrozdział~\ref{sec:review}) omawia zbiory danych, sposoby
+ich zbierania i opisu, metody rozpoznawania oraz systemy wspierające naukę,
+w kolejności rozdziałów~\ref{chap:annotation-platform}--\ref{chap:educational-platform}.
+Rozdział zamyka podsumowanie, które umiejscawia niniejszą pracę na tle
+omówionych rozwiązań.
 
-Automatyczne tłumaczenie języka migowego dzieli się na etapy z wykorzystaniem
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Podstawy teoretyczne}
+\label{sec:theory}
+
+\subsubsection{Budowa znaku migowego}
+\label{sec:sign-structure}
+%% Pytania: z czego składa się znak migowy?
+%% Przygotowuje: rozdz. 4 (standard anotacji), rozdz. 5 (dobór punktów).
+
+Znak migowy nie jest nierozkładalnym obrazem. Stokoe, opisując amerykański
+język migowy, wyróżnił w znaku trzy składniki wykonywane jednocześnie: kształt
+dłoni, miejsce wykonania i ruch~\cite{stokoe2005structure}. W późniejszych
+opisach dodano orientację dłoni. Parametry te pełnią w językach migowych rolę
+podobną do głosek w językach fonicznych: znaki różniące się tylko jednym z nich
+mają różne znaczenie~\cite{sandler2006universals}. Znak może być jedno- albo
+oburęczny, a ruch obejmuje zarówno przemieszczenie dłoni w przestrzeni, jak
+i zmianę jej kształtu lub orientacji.
+
+Część informacji niosą elementy niemanualne: mimika, ruchy głowy i tułowia oraz
+układ ust. Pełnią one funkcje gramatyczne, na przykład oznaczają pytanie albo
+przeczenie~\cite{sandler2006universals}. W przykładzie z rozdziału~\ref{chap:introduction}
+(TY ŻYCIE ILE) pytaniu towarzyszy zmrużenie oczu~\cite{rutkowski2016wordorder}.
+
+Wypowiedzi migowe zapisuje się glosami: każdy znak oznacza się wyrazem języka
+fonicznego pisanym wielkimi literami. Glosa jest etykietą znaku, a nie jego
+przekładem na wyraz; w korpusach stosuje się identyfikatory glos (ID-glosy), aby
+ten sam znak zawsze miał tę samą etykietę~\cite{johnston2010archive}. Nazwy
+własne i wyrazy bez własnego znaku przekazuje się alfabetem palcowym, w którym
+kolejne układy dłoni odpowiadają literom; rozpoznawanie ciągów liter bada się
+jako osobne zadanie~\cite{shi2018fingerspelling}. W standardzie anotacji
+przyjętym w pracy litery traktuje się tak samo jak słowa: każda litera jest
+osobną glosą (podrozdział~\ref{sec:annotation-standard}).
+
+Z tego opisu wynika, co może rozróżnić model z rozdziału~\ref{chap:isolated-gloss-recognition}.
+Jego wejściem są punkty obu dłoni oraz barków, łokci i nadgarstków, więc model
+widzi kształt i orientację dłoni, ich położenie względem ciała i ruch, ale nie
+widzi twarzy, a zatem elementów niemanualnych. Jest to ograniczenie typowe dla
+dziedziny: przegląd około 300 prac z rozpoznawania języka migowego wskazuje, że
+systemy o średnim i dużym słowniku rzadko uwzględniają parametry
+niemanualne~\cite{koller2020survey}. Znaki różniące się wyłącznie mimiką są
+dla takiego modelu nierozróżnialne.
+
+\subsubsection{Zadania automatycznego przetwarzania języka migowego}
+\label{sec:slr-slt-background}
+%% Pytania: II.1 (etapy tłumaczenia; gdzie kończy się nasz system i dlaczego).
+%% Przygotowuje: całą pracę.
+
+Automatyczne przetwarzanie języka migowego dzieli się na etapy z wykorzystaniem
 pośredniej reprezentacji glosowej, wprowadzonej w rozdziale~\ref{chap:introduction}
-(podrozdział~\ref{sec:motivation-context}). Podział ten prowadzi do czterech zadań
-kierunkowych: \emph{wideo--glosy} i \emph{glosy--tekst} po stronie rozpoznawania
-oraz \emph{tekst--glosy} i \emph{glosy--wideo} z wykorzystaniem awatara po stronie
-generowania. Niniejszy projekt koncentruje się najpierw na etapie wideo--glosy
-(rozdział~\ref{chap:isolated-gloss-recognition}), a następnie obejmuje
-rozpoznawanie ciągłych sekwencji glos w czasie rzeczywistym
-(rozdział~\ref{chap:realtime-recognition}). Tłumaczenie między glosami a tekstem
-pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+(podrozdział~\ref{sec:motivation-context}). Rysunek~\ref{fig:slt-problem-overview}
+pokazuje je na przykładzie pytania ,,Ile masz lat?''. Prawa strona rysunku to
+kierunek z języka migowego: nagranie wideo przekształca się w ciąg glos, a glosy
+w zdanie języka polskiego. Lewa strona to kierunek odwrotny, na język migowy: z tekstu powstaje
+ciąg glos, a z niego animacja awatara. Strzałki po bokach oznaczają podejścia,
+które pomijają glosy i przekształcają nagranie bezpośrednio w tekst albo tekst
+w nagranie.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/related-work/slt-tasks.tex}}
+  \caption{Zadania automatycznego przetwarzania języka migowego na przykładzie
+  pytania PJM ,,Ile masz lat?''; wyróżniono zadanie realizowane w niniejszej pracy.}
+  \label{fig:slt-problem-overview}
+\end{figure}
+
+Nazwy tych etapów nie są w literaturze ujednolicone. Przejście od nagrania do
+glos nazywa się często rozpoznawaniem języka migowego, a nazwę tłumaczenie
+stosuje się zwykle do przejścia do zdań języka fonicznego~\cite{camgoz2018neural}.
+W niniejszej pracy, zgodnie z definicją z rozdziału~\ref{chap:introduction},
+tłumaczeniem nazywa się przekład nagrania wypowiedzi migowej na jej zapis
+glosowy, czyli etap wyróżniony na rysunku~\ref{fig:slt-problem-overview}.
+Zapis glosowy jest pisemną postacią wypowiedzi migowej, a etap wideo--glosy jest
+tym, w którym potrzebne są techniki wizji komputerowej i uczenia głębokiego.
+Od niego zależy też jakość dalszego przekładu: pośrednia reprezentacja glos
+wyraźnie poprawia wyniki tłumaczenia nagrań na tekst~\cite{camgoz2020transformers}.
+Przekształcenie glos w poprawne zdanie języka polskiego wymaga natomiast modelu
+językowego i danych w postaci par glosy--zdanie, dlatego pozostawiono je jako
+kierunek dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+
+Drugie rozróżnienie dotyczy postaci nagrania. W rozpoznawaniu znaków
+izolowanych każde nagranie zawiera jeden znak, a zadanie sprowadza się do
+przypisania glosy całemu klipowi. W rozpoznawaniu ciągłym nagranie zawiera
+wypowiedź złożoną z wielu znaków, wynikiem jest ciąg glos, a granice między
+znakami zwykle nie są znane. Zadanie ciągłe jest trudniejsze i ma mniej danych:
+według przeglądu z 2020~roku jedynym zbiorem do porównywania metod rozpoznawania
+ciągłego z dużym słownikiem był wówczas RWTH-PHOENIX-Weather~\cite{koller2020survey}.
+Niniejsza praca zaczyna od znaków izolowanych
+(rozdział~\ref{chap:isolated-gloss-recognition}), a ciągi glos w strumieniu
+kamery rozpoznaje tym samym modelem (rozdział~\ref{chap:realtime-recognition},
+podrozdział~\ref{sec:stream-recognition}).
+
+\subsubsection{Reprezentacja ruchu}
+\label{sec:motion-representation}
+%% Pytania: II.2 (obraz, punkty charakterystyczne, głębia: zalety i koszty),
+%% II.3 (metody wyznaczania punktów: OpenPose, MediaPipe).
+%% Przygotowuje: rozdz. 4 (format danych), rozdz. 5 (przetwarzanie wstępne).
+
+Model rozpoznawania nie musi otrzymywać nagrania w postaci surowych klatek.
+Stosuje się trzy rodzaje wejścia, różniące się kosztem i tym, jaką część
+informacji zachowują. Pierwszy to piksele: sieci splotowe, w tym sieci
+trójwymiarowe, w których splot obejmuje również czas, uczą się cech
+bezpośrednio z obrazu, ale potrzebują do tego dużych zbiorów i zwykle uczenia
+wstępnego na danych z innych zadań, na przykład na zbiorze nagrań czynności
+Kinetics~\cite{carreira2017i3d}. Taki model widzi wszystko, co jest w kadrze,
+więc uczy się także tła, ubioru i oświetlenia. Drugi rodzaj to obraz głębi,
+w którym każdy piksel przechowuje odległość od kamery; wymaga on specjalnego
+czujnika, takiego jak Kinect lub kamera ToF, jak w zbiorze
+AUTSL~\cite{sincan2020autsl} i w zbiorach PJM opisanych
+w podrozdziale~\ref{sec:existing-systems-benchmarks}~\cite{kapuscinski2015depth}.
+Trzeci rodzaj to punkty charakterystyczne wyznaczone przez estymator pozy.
+Twórcy zbioru WLASL porównali oba podejścia, model działający na wyglądzie
+i model działający na pozie dwuwymiarowej~\cite{li2020wlasl}.
+
+Estymator pozy to sieć neuronowa, która w każdej klatce wyznacza współrzędne
+stawów i charakterystycznych miejsc ciała. OpenPose rozpoznaje w ten sposób
+wiele osób w kadrze jednocześnie i w czasie rzeczywistym, wykrywając najpierw
+części ciała, a następnie przypisując je do konkretnych
+osób~\cite{cao2021openpose}. Biblioteka MediaPipe~\cite{lugaresi2019mediapipe},
+używana w niniejszej pracy, dostarcza osobne modele dla sylwetki i dłoni,
+projektowane z myślą o działaniu na urządzeniach mobilnych. Model sylwetki
+BlazePose wyznacza 33 punkty jednej osoby z szybkością ponad 30 klatek na
+sekundę na telefonie, a jego autorzy wymieniają rozpoznawanie języka migowego
+jako jedno z zastosowań~\cite{bazarevsky2020blazepose}. Model dłoni działa
+dwuetapowo: najpierw wykrywa dłoń w obrazie, a następnie wyznacza 21 punktów
+jej szkieletu~\cite{zhang2020mediapipehands}. Numerację tych punktów pokazuje
+rysunek~\ref{fig:landmark-catalog} w rozdziale~\ref{chap:isolated-gloss-recognition}.
+
+W rozpoznawaniu języka migowego punkty charakterystyczne skracają trening
+i przyspieszają działanie modelu, dlatego biblioteka OpenHands proponuje je jako
+standardowe wejście modeli dla wielu języków migowych~\cite{selvaraj2022openhands},
+a model SPOTER działa wyłącznie na nich~\cite{bohacek2022spoter}. Wektor
+kilkuset liczb na klatkę jest też znacznie mniejszy od obrazu i nie zawiera
+obrazu twarzy ani otoczenia. Ceną jest utrata części informacji. W systemie opisanym w pracy
+pomijane są punkty twarzy, a wraz z nimi mimika, która w języku migowym pełni
+funkcje gramatyczne (podrozdział~\ref{sec:sign-structure}). Model dziedziczy też
+błędy estymatora: dłoń niewykryta w części klatek, na przykład przy szybkim
+ruchu lub zasłonięciu, trzeba uzupełnić w przetwarzaniu wstępnym
+(podrozdział~\ref{sec:gloss-recognition-preprocessing}).
+
+\subsubsection{Modelowanie sekwencji w czasie}
+\label{sec:sequence-modelling}
+%% Pytania: II.4 (jak modeluje się sekwencję punktów w czasie).
+%% Przygotowuje: rozdz. 5. Bez wzorów; szczegóły LSTM, GRU i Transformera są w rozdz. 5.
+
+Znak migowy jest ruchem, więc o jego znaczeniu decyduje nie pojedyncza klatka,
+lecz ich sekwencja. Ten sam znak trwa przy tym różnie długo i jest wykonywany
+w różnym tempie, zależnie od osoby i sytuacji. Dwa nagrania tego samego znaku
+trzeba więc porównywać z uwzględnieniem przesunięć i zmian tempa. Klasycznie
+służyły do tego dwie metody przeniesione z rozpoznawania mowy: dynamiczne
+dopasowanie czasowe (ang.\ \emph{Dynamic Time Warping}, DTW), które znajduje
+najlepsze wyrównanie dwóch sekwencji~\cite{sakoe1978dtw}, oraz ukryte modele
+Markowa, opisujące znak jako ciąg stanów o probabilistycznych
+przejściach~\cite{rabiner1989hmm}. Obie metody stosowano również w pracach
+nad rozpoznawaniem PJM~\cite{kapuscinski2005words,kapuscinski2020office}.
+
+Sieci neuronowe rozwiązują ten problem inaczej: uczą się łączyć informację
+z wielu klatek w jeden opis całego nagrania. Stosuje się trzy główne sposoby
+takiego łączenia. Sieci rekurencyjne, takie jak LSTM~\cite{hochreiter1997lstm}
+i GRU~\cite{cho2014gru}, przetwarzają klatki po kolei i przenoszą między nimi
+stan, a ich wersje dwukierunkowe przechodzą sekwencję w obu
+kierunkach~\cite{schuster1997birnn}. Sieci grafowe ST-GCN traktują szkielet jako
+graf, w którym informacja przepływa między sąsiednimi stawami w obrębie klatki
+oraz między kolejnymi klatkami tego samego stawu~\cite{yan2018stgcn}; zastosowano
+je również do języka migowego~\cite{correia2019stgcn}. Wreszcie Transformer,
+oparty na mechanizmie uwagi, porównuje ze sobą wszystkie pary klatek
+jednocześnie, bez przekazywania stanu krok po kroku~\cite{vaswani2017attention};
+na nim opiera się model SPOTER~\cite{bohacek2022spoter}. W niniejszej pracy
+porównano enkodery rekurencyjne i Transformer; ich budowę opisano
+w podrozdziale~\ref{sec:gloss-recognition-model}.
+
+\subsubsection{Uczenie przy małej liczbie przykładów}
+\label{sec:few-shot-learning}
+%% Pytania: jak radzić sobie z małą liczbą przykładów na znak?
+%% Przygotowuje: rozdz. 5 (uczenie metryki i wyszukiwanie).
 
 Rozpoznawanie glos na podstawie wideo jest nietrywialne nawet w wariancie
 izolowanym, w którym każde nagranie wejściowe zawiera pojedynczy, uprzednio
-wyodrębniony znak. Znak odpowiadający tej samej glosie jest wykonywany odmiennie
-przez różne osoby migające: różnice w układzie dłoni, trajektorii ruchu, tempie
-migania i proporcjach ciała powodują znaczną zmienność wewnątrzklasową.
-Konwencjonalne klasyfikatory z funkcją softmax, które dzielą przestrzeń wejściową
-za pomocą ustalonych granic decyzyjnych, słabo radzą sobie z uwzględnianiem tej
-zmienności, szczególnie przy ograniczonej ilości danych, typowej dla korpusów
-języka migowego. Obserwacja ta uzasadnia przyjęte w niniejszej pracy podejście do
-rozpoznawania izolowanych glos oparte na wyszukiwaniu i uczeniu metryki
-(zob. rozdział~\ref{chap:isolated-gloss-recognition}), w odróżnieniu od dominujących
-podejść klasyfikacyjnych omówionych poniżej.
+wyodrębniony znak. Ten sam znak jest wykonywany odmiennie przez różne osoby
+migające: różnice w układzie dłoni, trajektorii ruchu, tempie migania
+i proporcjach ciała powodują znaczną zmienność wewnątrzklasową, a w zbiorach
+języka migowego na jeden znak przypada zwykle niewiele nagrań
+(podrozdział~\ref{sec:existing-systems-benchmarks}). Większość metod
+omówionych w podrozdziale~\ref{sec:video-to-gloss-methods} rozwiązuje to
+zadanie jako klasyfikację. W niniejszej pracy przyjęto podejście oparte na
+uczeniu metryki i wyszukiwaniu
+(rozdział~\ref{chap:isolated-gloss-recognition}), z powodów opisanych poniżej.
 
-\subsection{Metody przekształcania wideo w glosy}
-\label{sec:video-to-gloss-methods}
+Klasyfikator z warstwą softmax ma stałą listę klas, ustaloną przed
+treningiem. Dodanie nowego znaku wymaga zmiany warstwy wyjściowej i ponownego
+treningu, a dobre wyniki osiąga się dopiero przy wielu przykładach na klasę.
+Uczenie metryki odwraca ten układ. Sieć nie uczy się nazw klas, lecz
+przekształcenia nagrania w wektor, zwany osadzeniem (ang.\ \emph{embedding}),
+w przestrzeni, w której odległość odpowiada podobieństwu: nagrania tego samego
+znaku leżą blisko siebie, a nagrania różnych znaków daleko. Takie
+przekształcenie uczy się na parach przykładów oznaczonych jako podobne lub
+niepodobne~\cite{hadsell2006contrastive}, na trójkach złożonych z przykładu,
+przykładu tej samej klasy i przykładu innej klasy~\cite{schroff2015facenet}, albo
+na wszystkich parach w partii danych, jak w funkcji straty Multi-Similarity
+użytej w niniejszej pracy~\cite{wang2019msloss}. Rozpoznanie sprowadza się wtedy
+do znalezienia najbliższego wzorca w bazie oznaczonych
+nagrań~\cite{cover1967nn}, a dla dużych baz do wyszukiwania wektorowego,
+na przykład w bibliotece FAISS~\cite{johnson2019faiss}.
 
-W tym podrozdziale przedstawiono przegląd proponowanych w literaturze architektur
-rozpoznawania izolowanych znaków migowych oraz ciągłych wypowiedzi migowych,
-obejmujący podejścia oparte na szkielecie, wyglądzie oraz rozwiązania hybrydowe.
+Ponieważ sieć uczy się samego podobieństwa, wyuczona przestrzeń pozwala
+rozpoznawać także klasy, których nie było w treningu, na podstawie kilku ich
+przykładów. Na tej zasadzie działają sieci prototypowe, które przypisują nowy
+przykład do klasy o najbliższym średnim osadzeniu~\cite{snell2017prototypical}.
+W rozpoznawaniu języka migowego prowadzi to do wyszukiwania znaku w słowniku
+przez pokazanie go kamerze, zaproponowanego przez autorów zbioru
+ASL Citizen~\cite{desai2023aslcitizen}, a w skrajnym przypadku do rozpoznawania
+znaków bez żadnego nagrania, na podstawie ich opisów
+słownikowych~\cite{bilge2023zeroshot}. W systemie opisanym
+w rozdziale~\ref{chap:isolated-gloss-recognition} nową glosę dodaje się przez
+przeliczenie jej nagrań wzorcowych na osadzenia i dopisanie ich do indeksu,
+bez ponownego treningu enkodera.
 
-W pracy \emph{Sign Pose-Based Transformer for Word-Level Sign Language Recognition}
-\cite{bohacek2022spoter} przedstawiono SPOTER -- system, który całkowicie pomija
-surowe klatki RGB i operuje wyłącznie na dwuwymiarowych punktach kluczowych
-szkieletu, uzyskanych za pomocą estymatora pozy (stawy ciała i dłoni). Każda klatka
-jest reprezentowana jako wektor współrzędnych stawów; sekwencja tych wektorów
-z całego nagrania stanowi wejście standardowego transformera o architekturze
-enkoder--dekoder. Pojedynczy uczony token zapytania o klasę wykorzystuje mechanizm
-uwagi nad zakodowaną sekwencją klatek (podobnie jak w podejściu DETR do detekcji
-obiektów), aby uzyskać końcową klasyfikację. Do kluczowych elementów rozwiązania
-należą etap normalizacji, który przeskalowuje współrzędne stawów względem stałego
-układu odniesienia ciała w celu wyeliminowania zmienności wynikającej z różnic
-między osobami i ich odległości od kamery, oraz schemat augmentacji dostosowany
-do danych szkieletowych (losowy obrót stawów, skalowanie i zniekształcenia zbliżone
-do perspektywicznych, stosowane bezpośrednio do punktów kluczowych zamiast do
-pikseli). Raportowane wyniki wskazują na dokładność top-1 wynoszącą 63,18\%
-na większym zbiorze WLASL, obejmującym wiele osób migających, wobec 100\%
-na mniejszym zbiorze LSA64, zarejestrowanym w bardziej kontrolowanych warunkach.
-Pokazuje to, że lekka architektura pozwala znacząco ograniczyć rozmiar modelu
-oraz koszt wnioskowania kosztem pewnego spadku dokładności na zróżnicowanych danych
-o dużym zasobie słownictwa.
+\subsubsection{Rozpoznawanie w strumieniu wideo}
+\label{sec:stream-recognition}
+%% Pytania: jak rozpoznaje się znaki w strumieniu, bez wyciętych nagrań?
+%% Przygotowuje: rozdz. 6.
 
-Praca \emph{Power Data Classification: A Hybrid of a Novel Local Time Warping and LSTM}
-\cite{li2016ltwlstm} wykorzystuje standardowe podejście LSTM do klasyfikacji
-sekwencji, z funkcją softmax stosowaną do sumy stanów ukrytych. Jej wyróżniającym
-wkładem jest jednak Local Time Warping (LTW), autorska miara odległości, która
-zastępuje dopasowanie DTW oparte na programowaniu dynamicznym nieprzemiennym
-porównaniem lokalnym w oknie o stałej szerokości -- zmniejszając złożoność z $O(nm)$
-do czasu liniowego przy zachowaniu porównywalnej zdolności rozróżniania klas.
-Końcowy klasyfikator łączy na poziomie prawdopodobieństw wyniki klasyfikatora
-jednego najbliższego sąsiada wykorzystującego LTW z wyjściem softmax sieci LSTM.
-W pięciokrotnej walidacji krzyżowej samodzielny model LSTM osiąga dokładność około
-85--88\%, porównywalną z samym klasyfikatorem najbliższego sąsiada opartym na LTW,
-natomiast połączenie obu gałęzi zwiększa dokładność do 89--93\%. Autorzy przypisują
-ten wynik strukturalnie odmiennym błędom popełnianym przez gałąź parametryczną
-i nieparametryczną. Taki schemat łączenia dwóch gałęzi jest strukturalnie
-analogiczny do połączenia wyuczonego enkodera czasowego z wyszukiwaniem opartym
-na FAISS, zastosowanym w systemie opisanym w podrozdziale
-~\ref{sec:gloss-recognition-discussion}.
+Model rozpoznający znaki izolowane zakłada, że dostaje nagranie zawierające
+dokładnie jeden znak. Strumień z kamery takiego podziału nie ma: osoba migająca
+wykonuje znaki jeden po drugim, a między nimi dłonie przechodzą z końcowej
+pozycji jednego znaku do początkowej pozycji następnego. Takie ruchy przejściowe
+nie należą do żadnego znaku i nie występują w nagraniach pojedynczych
+znaków~\cite{yang2010epenthesis}. Rozpoznawanie w strumieniu wymaga więc
+rozstrzygnięcia, które fragmenty przekazać do modelu.
 
-W pracy \emph{A Comprehensive Study on Deep Learning-Based Methods for Sign Language
-Recognition} \cite{adaloglou2021comprehensive} ponownie zaimplementowano
- i wytrenowano kilka rodzin modeli w identycznych warunkach eksperymentalnych
-(te same zbiory danych, przetwarzanie wstępne i podziały danych), aby oddzielić
-wpływ architektury od czynników zakłócających, które zwykle różnią się między
-publikacjami. Oceniane rodziny obejmują klasyfikatory klatek oparte na 2D-CNN,
-sieci 3D-CNN (np.\ sploty czasoprzestrzenne w stylu I3D), hybrydy CNN+RNN oraz
-modele grafowe operujące na punktach kluczowych pozy. Oceniono je osobno dla
-rozpoznawania izolowanych znaków oraz rozpoznawania ciągłych wypowiedzi w języku
-migowym (CSLR, zwykle trenowanego z funkcją straty CTC). Główny wniosek jest taki,
-że żadna architektura nie dominuje we wszystkich zbiorach danych i zadaniach:
-modele oparte na pozie i grafach zwykle lepiej uogólniają na różne osoby migające,
-natomiast modele CNN/3D-CNN oparte na wyglądzie zazwyczaj osiągają wyższe wyniki
-na zbiorach o ograniczonym zróżnicowaniu osób migających. Podkreśla to silną
-zależność raportowanej dokładności od zbioru danych. Ten wniosek metodologiczny
-bezpośrednio uzasadnia przeprowadzone w rozdziale~\ref{chap:isolated-gloss-recognition}
-kontrolowane porównanie pięciu enkoderów czasowych w jednakowych warunkach.
+Najprostszym krokiem jest wykrywanie aktywności migowej, czyli ustalanie, czy
+w danej chwili ktoś miga. Do tego celu wystarczają punkty z estymacji pozy:
+model rekurencyjny osiągnął do 91\% trafności na korpusie DGS przy czasie
+przetwarzania poniżej 4~ms, co pozwala na działanie w
+przeglądarce~\cite{moryossef2020detection}. Wykrywanie aktywności oddziela
+miganie od pauz, ale nie rozdziela znaków wykonywanych bez przerwy. Służy do
+tego segmentacja, czyli wyznaczanie granic między znakami; w
+pracy~\cite{renz2021segmentation} granice wyznacza sieć konwolucyjna na cechach
+obrazu, a autorzy pokazują, że metoda przenosi się na nowe osoby migające
+i inne języki migowe.
 
-Szerszy przegląd architektur obejmujący zarówno rozpoznawanie, jak i tłumaczenie
-\cite{review2024dlprocessing} omawia podejścia 3D-CNN, w których czasoprzestrzenne
-jądra splotowe stosuje się bezpośrednio do stosów klatek wideo, oraz systemy
-tłumaczenia języka migowego oparte na transformerach (np.\ Camgoza i in.). Te
-ostatnie zastępują potok CNN+RNN mechanizmem samouwagi nad cechami wideo lub
-wyodrębnionymi sekwencjami glos, eliminując ograniczenie wynikające z sekwencyjnego
-przetwarzania w sieciach RNN. Przegląd obejmuje również multimodalne modele
-bazowe wykorzystujące uczenie transferowe, w których enkodery wizualne są
-wstępnie trenowane na dużych korpusach rozpoznawania czynności (np.\ Kinetics),
-a następnie dostrajane na mniejszych zbiorach danych języka migowego. Podejście
-to konsekwentnie poprawia dokładność rozpoznawania w zadaniu docelowym względem
-trenowania od podstaw.
+Inne podejście to okno przesuwne: model rozpoznający znaki izolowane ocenia
+kolejne, nakładające się fragmenty strumienia, a wynik przyjmuje się, gdy jest
+stabilny. Nie wymaga ono wyznaczania granic, ale okno obejmuje też ruchy
+przejściowe i fragmenty dwóch sąsiednich znaków. Modele rozpoznawania ciągłego
+omijają problem granic inaczej: uczą się na całych wypowiedziach opisanych
+samym ciągiem glos, bez czasu początku i końca znaków. Umożliwia to funkcja
+straty CTC, zaproponowana do rozpoznawania mowy~\cite{graves2006ctc},
+a stosowana także w rozpoznawaniu i tłumaczeniu języka
+migowego~\cite{camgoz2020transformers}. Wymaga ona jednak zbioru nagrań
+ciągłych opisanych glosami, którego dla PJM w postaci gotowej do uczenia
+brakuje (podrozdział~\ref{sec:existing-systems-benchmarks}).
 
-Kilka kolejnych badań charakteryzuje praktyczne możliwości podejść opartych
-na wyglądzie i rozwiązań hybrydowych. Potok GoogLeNet--BiLSTM trenowany na
-nagraniach terenowych, przy niekontrolowanym oświetleniu i tle
-\cite{agri2021bilstm}, osiąga średnią dokładność 76,21\% na autorskim zbiorze danych
-z dziedziny rolnictwa. Jest to wynik wyraźnie niższy od raportowanych dla
-porównywalnych modeli hybrydowych trenowanych na nagraniach studyjnych, co autorzy
-przypisują niekontrolowanym warunkom pozyskiwania danych, a nie słabości
-architektury. Porównanie klasyfikatorów CNN, MLP, RNN, SVM i KNN na statycznych
-obrazach układów dłoni \cite{ann2022recognition} wykazuje skuteczność 99\%
-na zbiorze treningowym liczącym 50\,000 obrazów, jednak odzwierciedla to dopasowanie
-do danych treningowych, a nie zdolność uogólniania; ponadto zastosowany model
-nie obsługuje ciągłych wypowiedzi ani znaków dynamicznych. Przegląd uwzględniający
-modalności danych \cite{modalities2022review} wyróżnia systemy wizyjne (RGB/RGB-D
-jako wejście potoków CNN lub CNN-RNN), systemy oparte na szkielecie lub pozie
-(sekwencje punktów kluczowych jako wejście sieci GCN lub transformerów) oraz
-systemy wykorzystujące czujniki noszone na ciele (IMU/EMG jako wejście sieci RNN).
-Autorzy zauważają, że w benchmarkach multimodalnych, takich jak AUTSL, zazwyczaj
-raportuje się wyższą dokładność niż na jednomodalnych zbiorach RGB dzięki
-dodatkowej informacji rozróżniającej klasy, pochodzącej ze strumieni głębi
- i danych szkieletowych.
+Rozdział~\ref{chap:realtime-recognition} korzysta z wykrywania aktywności
+i okna przesuwnego w najprostszej postaci: aktywność rozpoznaje się po
+obecności dłoni w kadrze, a gesty rozdzielone pauzą wycina się jako osobne
+segmenty. Uczenie z funkcją CTC pozostaje kierunkiem dalszych prac
+(podrozdział~\ref{sec:conclusions-future-work}).
 
-Dwie kolejne architektury bezpośrednio łączą etapy splotowe i rekurencyjne.
-Moduł wejściowy 3D-CNN połączony z warstwami LSTM \cite{cnn3dlstm2023realtime}
-wykonuje splot jednocześnie w wymiarach wysokości, szerokości i czasu, aby
-wyodrębnić cechy przestrzenne uwzględniające ruch bez osobnego etapu obliczania
-przepływu optycznego. Następnie przekazuje uzyskaną sekwencję cech dla danego
-nagrania do warstw LSTM w celu modelowania zależności czasowych o większym zasięgu.
-\emph{Deepsign} \cite{deepsign2022} stosuje pojedynczą warstwę LSTM, po której
-następuje warstwa GRU, do przetwarzania cech wyznaczanych na poziomie klatek.
-W badaniu empirycznym wykazano, że spośród czterech możliwych dwuwarstwowych
-konfiguracji LSTM/GRU najlepsze wyniki daje układ LSTM, a następnie GRU, osiągający
-około 97\% dokładności dla jedenastu klas gestów na autorskim zbiorze danych.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Przegląd rozwiązań}
+\label{sec:review}
 
-Wreszcie w pracy \emph{Spatial-Temporal Graph Convolutional Networks for Sign Language
-Recognition} \cite{correia2019stgcn} pozycja szkieletu w każdej klatce jest
-reprezentowana jako graf, którego węzłami są stawy, a krawędziami połączenia
-anatomiczne (np.\ nadgarstek--łokieć, łokieć--bark). Przestrzenny splot grafowy
-agreguje informacje między połączonymi stawami w obrębie klatki, natomiast splot
-czasowy łączy ten sam staw w kolejnych klatkach, zgodnie z podejściem ST-GCN,
-pierwotnie opracowanym do ogólnego rozpoznawania czynności na podstawie szkieletu.
-W ten sposób struktura kinematyczna jest jawnie zakodowana jako założenie
-indukcyjne, w przeciwieństwie do podejść, które otrzymują jedynie spłaszczony
-wektor współrzędnych dla każdej klatki. Brak takiego jawnego kodowania stanowi
-ograniczenie architektury modelu przyjętej
-w rozdziale~\ref{chap:isolated-gloss-recognition}; możliwość jego wprowadzenia
-ponownie omówiono w podrozdziale~\ref{sec:gloss-recognition-discussion} jako
-kierunek dalszych prac.
-
-\subsection{Istniejące systemy i benchmarki}
+\subsubsection{Zbiory danych i sytuacja PJM}
 \label{sec:existing-systems-benchmarks}
+%% Pytania: I.1 (zbiory PJM: korpus lingwistyczny a zbiory do uczenia),
+%% I.2 (dlaczego ASL Citizen), I.3 (które zadania pokrywają zbiory).
+%% Przygotowuje: rozdz. 4 i 5.
 
-Omówione publikacje wykorzystują różnorodne zbiory danych, które stanowią również
-punkt odniesienia przy projektowaniu porównania modeli w niniejszej pracy.
-\textbf{WLASL} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
-do porównania wyników uzyskiwanych dla dużego zasobu słownictwa prezentowanego
-przez wiele osób migających z wynikami dla mniejszego zasobu zarejestrowanego
-w kontrolowanych warunkach. \textbf{AUTSL} to duży multimodalny zbiór danych
-tureckiego języka migowego, wykorzystywany do oceny modeli bazowych CNN-LSTM
- i 3D-CNN \cite{modalities2022review}. \textbf{ASLLVD} stanowi podstawę zbioru danych
-szkieletowych udostępnionego wraz z modelem ST-GCN \cite{correia2019stgcn}.
-\textbf{IISL2020} to autorski zbiór danych obejmujący jedenaście klas, używany
-do oceny architektury z ułożonymi kolejno warstwami LSTM i GRU
-w pracy \cite{deepsign2022}. W niniejszej pracy porównanie modeli rozpoznawania
-izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}
-(Microsoft, 2023), szczegółowo opisanym
-w podrozdziale~\ref{sec:gloss-recognition-dataset}.
+Brak danych jest jedną z głównych przeszkód w rozwoju automatycznego
+przetwarzania języków migowych: wskazują na to zarówno przeglądy
+interdyscyplinarne~\cite{bragg2019interdisciplinary}, jak i autorzy
+największych współczesnych zbiorów~\cite{uthus2023youtubeasl}. Języki migowe
+nie mają powszechnie używanej formy pisanej, więc każdy przykład uczący trzeba
+nagrać i ręcznie opisać, a nagranie pokazuje twarz i sylwetkę konkretnej
+osoby. Dostępne zbiory
+różnią się przy tym zadaniem, do którego powstały, liczbą osób migających
+i rozmiarem, a te cechy przesądzają o tym, co da się na nich zbadać.
 
-\todo{DO UZUPEŁNIENIA: Należy opisać istniejące całościowe systemy SLR/SLT
-oraz publiczne benchmarki i rankingi wyników (np. How2Sign,
-RWTH-PHOENIX-Weather 2014T, istniejące systemy produkcyjne lub demonstracyjne
-systemy badawcze), wykraczając poza omówione już zbiory danych, oraz odnieść je
-do zakresu niniejszej pracy.}
+Zbiory pojedynczych znaków zawierają osobne nagrania każdego znaku, wykonane
+przez wiele osób. WLASL obejmuje ponad 2000 słów amerykańskiego języka migowego
+w wykonaniu ponad 100 osób~\cite{li2020wlasl}. ASL Citizen zawiera 83\,399
+nagrań 2731 znaków wykonanych przez 52 osoby, nagranych przez nie samodzielnie
+w różnych otoczeniach~\cite{desai2023aslcitizen}. AUTSL to zbiór tureckiego
+języka migowego z 38\,336 nagraniami 226 znaków w wykonaniu 43 osób,
+zarejestrowanymi czujnikiem Kinect jako obraz kolorowy, mapa głębi
+i szkielet~\cite{sincan2020autsl}. Drugą grupę tworzą zbiory migania ciągłego,
+w których anotacja obejmuje całe wypowiedzi. RWTH-PHOENIX-Weather 2014T zawiera
+prognozy pogody w niemieckim języku migowym z telewizji, opisane glosami
+i przetłumaczone na język niemiecki, ze słownikiem ponad 1000
+znaków~\cite{camgoz2018neural}; How2Sign obejmuje ponad 80 godzin ciągłych
+wypowiedzi w ASL wraz z transkrypcjami w języku angielskim i nagraniami
+głębi~\cite{duarte2021how2sign}. Trzecią grupę stanowią duże zbiory zebrane
+z internetu, takie jak YouTube-ASL: około 1000 godzin nagrań ponad 2500 osób,
+opisanych napisami zamiast glos~\cite{uthus2023youtubeasl}. Zbiory pojedynczych
+znaków służą do zadania rozważanego w rozdziale~\ref{chap:isolated-gloss-recognition},
+zbiory migania ciągłego do rozpoznawania i tłumaczenia wypowiedzi, a zbiory
+z internetu do uczenia modeli tłumaczenia na dużą skalę.
+
+Dla oceny metody najważniejsza jest liczba osób migających i sposób podziału
+danych. ASL Citizen raportuje wyniki wyłącznie na nagraniach osób nieobecnych
+w zbiorze treningowym i walidacyjnym~\cite{desai2023aslcitizen}, a AUTSL definiuje
+osobny podział niezależny od osoby~\cite{sincan2020autsl}. Wynik uzyskany na tych
+samych osobach, które występowały w treningu, mówi bowiem, jak model rozpoznaje
+osoby już mu znane, a nie nowe. Reprezentacja oparta na punktach
+charakterystycznych MediaPipe ma ułatwiać przenoszenie modelu na nowe osoby:
+usuwa z wejścia ubiór, tło i oświetlenie, a normalizacja współrzędnych względem
+barków, stosowana także w pracy~\cite{bohacek2022spoter}, usuwa różnice
+w proporcjach ciała i odległości od kamery. Pozostaje jednak indywidualny sposób
+wykonywania znaków, co widać w wynikach w rozdziale~\ref{chap:isolated-gloss-recognition}.
+W eksperymentach opisanych w niniejszej pracy nagrania dzielono na zbiór
+treningowy i walidacyjny losowo w obrębie każdej glosy, więc te same osoby mogą
+występować w obu zbiorach; uzyskane wyniki należy traktować jako górne
+oszacowanie skuteczności dla nowych osób.
+
+Dla polskiego języka migowego istnieją duże zasoby lingwistyczne. Korpus PJM,
+gromadzony od 2010 roku w Pracowni Lingwistyki Migowej Uniwersytetu
+Warszawskiego, obejmuje nagrania 150 Głuchych osób migających z całej Polski,
+rejestrowanych parami w studiu podczas opowiadania historyjek i rozmów, łącznie
+565 godzin nagrań~\cite{wojcicka2020repozytorium,hamburg2025pjmcorpus}. Nagrania opisano w programie iLex:
+podzielono na znaki, zlematyzowano, zapisano w notacji HamNoSys i przetłumaczono
+na język polski. Część materiału udostępniono jako Otwarte Repozytorium Korpusu
+PJM na licencji CC BY-SA~4.0~\cite{wojcicka2020repozytorium,kuder2022repository}:
+filmy z tłumaczeniem są dostępne bez ograniczeń, natomiast pliki anotacji
+z glosami udostępnia się badaczom po rozpatrzeniu wniosku, a opublikowano tylko
+część zadań, ze względu na ochronę danych wrażliwych. Na podstawie korpusu
+powstał Korpusowy słownik PJM~\cite{lindeusiekniewicz2014dictionary,lacheta2016slownik},
+w którym każde hasło ma nagranie znaku w formie podstawowej, opis jego budowy
+i przykłady użycia.
+
+Zasoby te nie są jednak przygotowane do uczenia rozpoznawania pojedynczych
+znaków. Korpus zawiera miganie ciągłe, a w nim znaki odbiegają od formy
+podstawowej, czyli formy słownikowej~\cite{johnston1999lexeme}: kształt dłoni
+upodabnia się do znaków sąsiednich~\cite{ormel2017coarticulation}, a między
+znakami pojawiają się ruchy przejściowe~\cite{yang2010epenthesis}. Słownik
+zawiera formy podstawowe, ale po jednym nagraniu na znak, co nie wystarcza ani do uczenia modelu, ani do jego oceny na nowych
+osobach. Oba zasoby nagrano w studiu, a nie kamerą internetową, przed którą
+miga osoba ucząca się, a strona słownika nie określa warunków ponownego
+wykorzystania nagrań. Zbiory przygotowane do rozpoznawania PJM są nieliczne
+i małe. Zbiór z pracy~\cite{kapuscinski2020office} obejmuje 121 zdań, każde
+wykonane pięciokrotnie przez cztery osoby głuche i nagrane kamerą rejestrującą
+obraz i głębię; wcześniejsze prace tego zespołu dotyczyły pojedynczych słów
+nagrywanych kamerą stereo, czujnikiem Kinect lub kamerą
+głębi~\cite{kapuscinski2005words,oszust2013kinect,kapuscinski2015depth}.
+
+W przejrzanej literaturze nie znaleziono publicznego zbioru PJM, w którym te
+same znaki w formie podstawowej wykonuje wiele osób, nagranego zwykłą kamerą
+i udostępnionego na warunkach pozwalających uczyć na nim modele. Dla PJM nie
+brakuje więc nagrań, lecz zbioru przygotowanego do rozpoznawania. Z tego powodu
+metodę rozpoznawania dobrano na zbiorze ASL Citizen
+(podrozdział~\ref{sec:gloss-recognition-dataset}), a dane PJM zebrano
+w opracowanej platformie (rozdział~\ref{chap:annotation-platform}).
+
+\subsubsection{Zbieranie, opis i udostępnianie danych}
+\label{sec:data-collection-practices}
+%% Pytania: I.4--I.5 (jak zbiory są zbierane, opisywane i udostępniane).
+%% Przygotowuje: rozdz. 4.
+
+Zbiory danych języków migowych powstają na trzy sposoby. Pierwszy to nagrania
+w studiu, w jednakowych warunkach i z kontrolą nad tym, co i jak jest
+migane; tak powstały Korpus PJM~\cite{hamburg2025pjmcorpus} i
+How2Sign~\cite{duarte2021how2sign}. Drugi to wykorzystanie gotowego materiału:
+programów telewizyjnych, jak w RWTH-PHOENIX-Weather~\cite{camgoz2018neural},
+albo nagrań z internetu, jak w WLASL~\cite{li2020wlasl}
+i YouTube-ASL~\cite{uthus2023youtubeasl}; daje to dużo danych, ale bez wpływu
+na to, co i w jakich warunkach nagrano.
+Trzeci sposób to zbieranie społecznościowe: osoby migające nagrywają się same
+w przeglądarce lub w telefonie, we własnym otoczeniu, jak
+w ASL Citizen~\cite{desai2023aslcitizen} i PopSign~\cite{starner2023popsign}.
+Platforma opisana w rozdziale~\ref{chap:annotation-platform} należy do tej
+trzeciej grupy: nagrania powstają kamerą internetową lub są wgrywane z plików,
+w warunkach zbliżonych do tych, w których model będzie używany.
+
+Nagranie staje się danymi dopiero po opisaniu. W badaniach języków migowych
+używa się do tego narzędzi łączących anotację z osią czasu nagrania, takich jak
+ELAN~\cite{wittenburg2006elan}, oraz iLex~\cite{hanke2002ilex}, który dodatkowo
+wiąże każde wystąpienie znaku w transkrypcji z jego hasłem w słowniku; w iLex
+opisano Korpus PJM. Spójność opisu zapewniają identyfikatory glos (ang.\
+\emph{ID-glosses}): każdy typ znaku ma jedną stałą etykietę powiązaną ze
+słownikiem referencyjnym, a w anotacji wskazuje się etykietę, zamiast za
+każdym razem opisywać formę znaku~\cite{johnston2010archive}. Standard anotacji
+przyjęty w niniejszej pracy (podrozdział~\ref{sec:annotation-standard}) stosuje
+tę zasadę w prostszej postaci: glosa jest etykietą z listy zdefiniowanej dla
+zbioru, przypisaną do zakresu klatek nagrania.
+
+Nagrania migania zawierają twarz i sylwetkę osoby, czyli dane biometryczne.
+Zbiory pobierane z internetu niosą z tego powodu ryzyko dla prywatności,
+któremu próbuje się zaradzić między innymi przez anonimizację
+twarzy~\cite{rust2024privacy}. Zbiory nagrywane celowo opierają się na zgodzie
+uczestników, jak ASL Citizen~\cite{desai2023aslcitizen}, i na ograniczaniu
+dostępu: Otwarte Repozytorium Korpusu PJM publikuje tylko część zadań, a pełne
+anotacje udostępnia po rozpatrzeniu wniosku~\cite{wojcicka2020repozytorium}.
+Inną możliwością jest udostępnianie samych punktów charakterystycznych zamiast
+wideo. Taki wybór przyjęto w platformie: nagrania pozostają w magazynie
+platformy, a eksport zbioru do treningu zawiera wyłącznie macierze punktów
+charakterystycznych (tabela~\ref{tab:export-formats}).
+
+\subsubsection{Metody rozpoznawania}
+\label{sec:video-to-gloss-methods}
+%% Pytania: II.4 (przegląd konkretnych modeli), II.1 (trend: skala, tłumaczenie bez glos).
+%% Przygotowuje: rozdz. 5 i 6.
+
+Pierwsze systemy rozpoznawania języka migowego opierały się na cechach
+projektowanych ręcznie, które słabo uogólniały na nowe nagrania; zastąpiły je
+sieci neuronowe uczące się cech bezpośrednio z danych~\cite{bohacek2022spoter}.
+Wśród nich wyróżnia się dwie rodziny: modele działające na obrazie, w tym sieci
+trójwymiarowe, takie jak I3D~\cite{carreira2017i3d}, zastosowana między innymi
+jako model bazowy zbioru WLASL~\cite{li2020wlasl}, oraz modele działające na
+pozie. Szeroki przegląd metod rozpoznawania pojedynczych znaków z ostatniej
+dekady przedstawiają Sarhan i Frintrop~\cite{sarhan2023survey}. W rozpoznawaniu
+i tłumaczeniu ciągłych wypowiedzi obecnym kierunkiem są modele uczone na dużych
+zbiorach i tłumaczące bez glos, choć według przeglądu~\cite{review2024dlprocessing}
+metody wykorzystujące glosy jako dodatkowy nadzór nadal osiągają lepsze wyniki
+niż metody, które z nich rezygnują.
+
+Różnicę między obiema rodzinami w rozpoznawaniu pojedynczych znaków dobrze
+pokazuje praca \emph{Sign Pose-based Transformer for Word-level Sign Language
+Recognition}~\cite{bohacek2022spoter}, w której przedstawiono model SPOTER.
+Model działa wyłącznie na pozie: w każdej klatce wyznacza 54 dwuwymiarowe punkty
+sylwetki, głowy i dłoni (po 21 na dłoń), a sekwencję tak uzyskanych wektorów
+przetwarza Transformer złożony z enkodera i dekodera, w którym dekoder otrzymuje
+jedno wyuczone zapytanie o klasę znaku. Przed klasyfikacją współrzędne
+sylwetki są przeliczane względem przestrzeni migania, wyznaczanej
+z odległości między barkami, a punkty każdej dłoni względem jej własnego
+otoczenia; sama ta normalizacja podnosi dokładność na podzbiorze WLASL100
+z 44,96\% do 58,97\%. Kolejne punkty procentowe dają augmentacje wykonywane
+bezpośrednio na punktach: obrót, ściśnięcie, przekształcenie perspektywiczne
+i niewielkie obroty stawów ramion. SPOTER osiąga 63,18\% na podzbiorze
+WLASL100, ustępując najlepszym modelom działającym na obrazie (do 77,55\%),
+ale ma ponad dwa razy mniej parametrów niż I3D i łącznie z estymacją pozy
+potrzebuje około 1,4 zamiast 5,2 miliarda operacji zmiennoprzecinkowych na
+nagranie. Uczony na 10\% danych zbioru LSA64 osiąga 88,68\%, podczas gdy I3D
+45,47\%. Modele działające na pozie są więc mniej dokładne na dużych zbiorach,
+ale tańsze i lepiej radzą sobie przy małej liczbie przykładów, co odpowiada
+warunkom niniejszej pracy.
+
+W pracy \emph{Spatial-Temporal Graph Convolutional Networks for Sign Language
+Recognition}~\cite{correia2019stgcn} pozycja szkieletu w każdej klatce jest
+reprezentowana jako graf, którego węzłami są stawy, a krawędziami połączenia
+anatomiczne. Przestrzenny splot grafowy agreguje informacje między połączonymi
+stawami w obrębie klatki, a splot czasowy łączy ten sam staw w kolejnych
+klatkach, zgodnie z podejściem ST-GCN opracowanym do rozpoznawania
+czynności~\cite{yan2018stgcn}. Autorzy wybrali 27 punktów wyznaczonych przez
+OpenPose i udostępnili zbiór ASLLVD-Skeleton obejmujący 2745 znaków. Na podzbiorze
+20 znaków model osiągnął 61\% dokładności top-1, a na pełnym słowniku 16,5\%,
+przy średnio niespełna czterech nagraniach na znak. Wynik ten pokazuje, jak
+trudne jest rozpoznawanie dużego słownika przy niewielkiej liczbie przykładów
+na klasę. W modelu przyjętym w rozdziale~\ref{chap:isolated-gloss-recognition}
+punkty są spłaszczane do jednego wektora na klatkę, bez jawnej struktury
+szkieletu; możliwość jej wprowadzenia omówiono
+w podrozdziale~\ref{sec:gloss-recognition-discussion}.
+
+Sieci rekurencyjne stosowano głównie na mniejszych, autorskich zbiorach.
+Model \emph{Deepsign}~\cite{deepsign2022} przetwarza cechy klatek warstwą LSTM,
+po której następuje warstwa GRU; spośród czterech dwuwarstwowych układów LSTM
+i GRU ten dał najlepszy wynik, około 97\% dokładności dla jedenastu słów
+indyjskiego języka migowego. Połączenie sieci splotowej GoogLeNet z BiLSTM
+osiągnęło średnio 76,21\% na zbiorze 13 słów tego samego języka, nagranych przez
+cztery osoby w polu uprawnym, przy zmiennym oświetleniu i ruchomym
+tle~\cite{agri2021bilstm}. Obie prace dotyczą niewielkich słowników i kilku osób
+migających, więc ich wyników nie da się wprost porównywać z wynikami na zbiorach
+takich jak WLASL.
+
+Raportowane wyniki zależą od zbioru, podziału danych i szczegółów treningu,
+dlatego cenne są porównania wykonane w jednakowych warunkach.
+W pracy~\cite{adaloglou2021comprehensive} ponownie zaimplementowano cztery modele
+działające na obrazie i oceniono je na kilku zbiorach, z tym samym przetwarzaniem
+wstępnym, w tym na podziałach niezależnych od osoby. Sieci trójwymiarowe okazały
+się skuteczniejsze w rozpoznawaniu pojedynczych znaków, a sieci dwuwymiarowe
+z pośrednią reprezentacją glos w rozpoznawaniu wypowiedzi ciągłych. Tę samą zasadę
+jednakowych warunków przyjęto w rozdziale~\ref{chap:isolated-gloss-recognition},
+porównując pięć enkoderów czasowych. W rozpoznawaniu wypowiedzi ciągłych
+dominuje funkcja straty CTC, a modele działające na szkielecie wciąż ustępują
+modelom działającym na obrazie, głównie z powodu błędów estymacji
+punktów~\cite{review2024dlprocessing}. Ten sam przegląd zwraca uwagę, że system
+działający na żywo musi być oszczędny obliczeniowo, odpowiadać bez opóźnień
+i radzić sobie ze zmiennością nagrań, a większość modeli tworzonych z myślą
+o wynikach na zbiorach testowych tych warunków nie spełnia. Te wymagania
+przyjęto dla rozpoznawania w czasie rzeczywistym opisanego
+w rozdziale~\ref{chap:realtime-recognition}.
+
+\subsubsection{Systemy wspierające naukę języka migowego}
+\label{sec:learning-systems}
+%% Pytania: III.1 (aplikacje, prototypy badawcze, materiały dla PJM),
+%% III.2 (czy informacja zwrotna z kamery pomaga w nauce).
+%% Przygotowuje: rozdz. 7.
+
+Do samodzielnej nauki języka migowego służą przede wszystkim słowniki i kursy
+wideo. Dla PJM są to m.in. Korpusowy słownik PJM~\cite{lacheta2016slownik}
+oraz aplikacje mobilne, takie jak Migaj z nami PJM~\cite{qrtag2017migaj},
+która pokazuje znaki na nagraniach wideo, od alfabetu i liczebników po
+słownictwo tematyczne. Takie materiały dostarczają wzorca, ale nie oceniają
+migania osoby uczącej się; tę rolę pełni zwykle nauczyciel.
+
+Badania nad automatyczną informacją zwrotną dotyczą głównie ASL. W
+pracy~\cite{huenerfauth2017feedback} porównano kilka form informacji zwrotnej
+w badaniach, w których ocenę systemu automatycznego symulował człowiek
+(metoda \emph{Wizard-of-Oz}). Uczestnicy najwyżej ocenili nagranie własnego
+migania z nałożonymi, zsynchronizowanymi w czasie komunikatami o błędach,
+a dołączenie obrazów poprawnego wykonania podniosło oceny jeszcze bardziej.
+W pracy~\cite{hassan2022learners} dziesięć osób uczących się ASL nagrywało
+zdania w prototypie i oceniało, w jakiej postaci chce otrzymywać automatyczną
+ocenę. Prototyp opisany w pracy~\cite{shao2020mixedreality} działa
+w rzeczywistości mieszanej: śledzi ruch dłoni, porównuje go z cechami zapisu
+Hamburg Notation System i na bieżąco informuje o błędach. W badaniu z 60
+uczestnikami nauka z prototypem dała istotnie lepsze wyniki niż nauka
+z nagrań na komputerze, bez interakcji.
+
+Z prac tych wynika, że informacja zwrotna o własnym miganiu pomaga w nauce
+i jest przez uczących się oczekiwana, ale dotychczasowe rozwiązania są
+prototypami dla ASL, często z oceną symulowaną przez człowieka albo
+wymagającymi specjalnego sprzętu. W przeglądzie nie znaleziono narzędzia, które
+oceniałoby miganie w PJM na podstawie obrazu z kamery internetowej. Platforma
+opisana w rozdziale~\ref{chap:educational-platform} łączy lekcje z ćwiczeniami,
+w których system rozpoznawania z rozdziału~\ref{chap:realtime-recognition}
+sprawdza znak wykonany przed kamerą. Informacja zwrotna ma postać oceny
+poprawności znaku, a nie wskazania, który jego parametr wykonano źle.
+
+\subsubsection{Miejsce niniejszej pracy}
+\label{sec:related-work-summary}
+%% Podsumowanie prozą, bez tabeli.
+
+Zadaniem pracy jest tłumaczenie w przyjętym w niej rozumieniu, czyli przekład
+nagrania wypowiedzi w PJM na zapis glosowy
+(podrozdział~\ref{sec:slr-slt-background}). Podstawowym wariantem jest
+rozpoznawanie znaków izolowanych; w strumieniu z kamery ten sam model daje
+ciąg glos dzięki wykrywaniu aktywności i oknu przesuwnemu
+(podrozdział~\ref{sec:stream-recognition}), bez uczenia na nagraniach
+ciągłych, których dla PJM brakuje.
+
+Wejściem modelu są punkty charakterystyczne MediaPipe: obie dłonie oraz barki,
+łokcie i nadgarstki, podobnie jak w modelu SPOTER i bibliotece OpenHands
+(podrozdział~\ref{sec:motion-representation}). Taka reprezentacja jest lekka,
+nie zawiera obrazu twarzy ani otoczenia i ułatwia działanie na żywo, ale
+pomija elementy niemanualne (podrozdział~\ref{sec:sign-structure}).
+Zamiast klasyfikatora z ustaloną listą klas, przeważającego wśród metod
+z podrozdziału~\ref{sec:video-to-gloss-methods}, zastosowano uczenie metryki
+i wyszukiwanie najbliższego wzorca w indeksie FAISS
+(podrozdział~\ref{sec:few-shot-learning}). Nową glosę dodaje się przez
+dopisanie jej nagrań wzorcowych do indeksu, bez ponownego treningu, co
+odpowiada sytuacji języka, dla którego zbiór opisanych znaków rośnie stopniowo.
+
+Dla PJM istnieją duże zasoby lingwistyczne, ale brakuje zbioru przygotowanego
+do uczenia modeli rozpoznawania (podrozdział~\ref{sec:existing-systems-benchmarks}).
+Dlatego częścią pracy jest platforma do zbierania i opisu nagrań, działająca
+w modelu społecznościowym, podobnie jak przy zbiorze ASL Citizen, ze
+standardem anotacji i eksportem zawierającym wyłącznie punkty charakterystyczne
+(podrozdział~\ref{sec:data-collection-practices}). Metody dobrano na podzbiorze
+32 glos zbioru ASL Citizen, a następnie sprawdzono na własnym zbiorze PJM
+obejmującym 7 glos i 250 nagrań. Zbiór PJM jest więc mały w porównaniu ze
+zbiorami omówionymi w podrozdziale~\ref{sec:existing-systems-benchmarks},
+a losowy podział nagrań w obrębie glos sprawia, że wyniki są górnym
+oszacowaniem skuteczności dla nowych osób.
+
+Rozpoznawanie udostępniono w platformie do nauki, która ocenia znak wykonany
+przed kamerą internetową. Wśród omówionych rozwiązań takie narzędzia są
+prototypami badawczymi dla ASL, a dla PJM nie znaleziono żadnego
+(podrozdział~\ref{sec:learning-systems}).
+
+Wkładem pracy nie jest więc nowy model o najlepszym wyniku na publicznym
+zbiorze testowym, lecz pełny cykl dla PJM: od zebrania i opisania nagrań,
+przez model i działanie na strumieniu z kamery, po zastosowanie w nauce.
+Kolejne rozdziały opisują ten cykl: rozdział~\ref{chap:system-concept}
+koncepcję całego systemu, rozdział~\ref{chap:annotation-platform} platformę
+do zbierania i anotacji danych, rozdział~\ref{chap:isolated-gloss-recognition}
+model dla izolowanych glos, rozdział~\ref{chap:realtime-recognition} działanie
+w czasie rzeczywistym, a rozdział~\ref{chap:educational-platform} platformę
+do nauki.
