@@ -77,6 +77,13 @@ Pojedynczy diagram szybciej sprawdzisz w samodzielnym pliku `standalone` z tą s
 - Dwa powiązane widoki obok siebie przez `subfigure` z osobnymi podpisami; zbliżenie elementu jako osobny plik, a nie wycinek pomniejszonego widoku.
 - Kluczowe elementy oznaczaj znacznikami: `\markedshot{\textwidth}{plik.jpg}{\shotmark{x}{y}{1} ...}` (współrzędne to ułamki obrazu od lewego dolnego rogu), a w tekście `\shotref{1}`. Po przycięciu zrzutu przelicz współrzędne znaczników.
 
+## Bibliografia
+- Pozycje są w `literatura.bib`, a spis drukuje biblatex z biberem (`chapters/09_bibliography.tex`); `latexmk` uruchamia bibera sam. Spis zawiera tylko cytowane pozycje, numerowane według kolejności pierwszego cytowania.
+- Każde źródło ma DOI sprawdzony w Crossref (`https://api.crossref.org/works/<doi>`); autorzy, tytuł, tom i strony przepisane z tego rekordu, z polskimi i innymi znakami diakrytycznymi w nazwiskach. Bez DOI tylko preprinty (`eprinttype = {arxiv}`, `eprint`) i materiały bez DOI (`url`). Pole `url` tylko wtedy, gdy nie ma DOI.
+- Rok to rok tomu lub wydania, a nie publikacji online (*early access*).
+- Opis cudzej pracy w tekście musi się zgadzać z jej treścią (co najmniej streszczeniem, a liczby i wnioski z pełnym tekstem). Nowe źródło dodaje się dopiero po akceptacji przez autora rozdziału.
+- Klucz: `<nazwisko pierwszego autora><rok><słowo z tytułu>`, np. `bohacek2022spoter`.
+
 ## Tekst i odwołania
 - Etykiety z prefiksem: `sec:`, `fig:`, `tab:`; unikalne w całej pracy (duplikaty widać w logu jako `multiply defined`).
 - Odwołania z twardą spacją: `rysunek~\ref{...}`, `tabela~\ref{...}`, `podrozdział~\ref{...}`.

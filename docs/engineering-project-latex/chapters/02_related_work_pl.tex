@@ -130,7 +130,7 @@ w podrozdziale~\ref{sec:gloss-recognition-dataset}.
 %% Pytania: II.4 (przegląd konkretnych modeli), II.1 (trend: skala, tłumaczenie bez glos).
 %% Przygotowuje: rozdz. 5 i 6.
 
-\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Kandydaci do usunięcia: \cite{li2016ltwlstm} (dane energetyczne), \cite{ann2022recognition} (statyczne zdjęcia); \cite{agri2021bilstm} najwyżej jedno zdanie.}
+\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Prace \cite{agri2021bilstm} najwyżej jedno zdanie; \cite{modalities2022review} i \cite{deepsign2022} zastąpić, jeśli znajdzie się lepsze źródło; opis \cite{adaloglou2021comprehensive} sprawdzić z pełnym tekstem (modele grafowe), wynik \cite{bohacek2022spoter} dotyczy podzbioru WLASL100.}
 
 W tym podrozdziale przedstawiono przegląd proponowanych w literaturze architektur
 rozpoznawania izolowanych znaków migowych oraz ciągłych wypowiedzi migowych,
@@ -156,24 +156,6 @@ na mniejszym zbiorze LSA64, zarejestrowanym w bardziej kontrolowanych warunkach.
 Pokazuje to, że lekka architektura pozwala znacząco ograniczyć rozmiar modelu
 oraz koszt wnioskowania kosztem pewnego spadku dokładności na zróżnicowanych danych
 o dużym zasobie słownictwa.
-
-Praca \emph{Power Data Classification: A Hybrid of a Novel Local Time Warping and LSTM}
-\cite{li2016ltwlstm} wykorzystuje standardowe podejście LSTM do klasyfikacji
-sekwencji, z funkcją softmax stosowaną do sumy stanów ukrytych. Jej wyróżniającym
-wkładem jest jednak Local Time Warping (LTW), autorska miara odległości, która
-zastępuje dopasowanie DTW oparte na programowaniu dynamicznym nieprzemiennym
-porównaniem lokalnym w oknie o stałej szerokości -- zmniejszając złożoność z $O(nm)$
-do czasu liniowego przy zachowaniu porównywalnej zdolności rozróżniania klas.
-Końcowy klasyfikator łączy na poziomie prawdopodobieństw wyniki klasyfikatora
-jednego najbliższego sąsiada wykorzystującego LTW z wyjściem softmax sieci LSTM.
-W pięciokrotnej walidacji krzyżowej samodzielny model LSTM osiąga dokładność około
-85--88\%, porównywalną z samym klasyfikatorem najbliższego sąsiada opartym na LTW,
-natomiast połączenie obu gałęzi zwiększa dokładność do 89--93\%. Autorzy przypisują
-ten wynik strukturalnie odmiennym błędom popełnianym przez gałąź parametryczną
-i nieparametryczną. Taki schemat łączenia dwóch gałęzi jest strukturalnie
-analogiczny do połączenia wyuczonego enkodera czasowego z wyszukiwaniem opartym
-na FAISS, zastosowanym w systemie opisanym w podrozdziale
-~\ref{sec:gloss-recognition-discussion}.
 
 W pracy \emph{A Comprehensive Study on Deep Learning-Based Methods for Sign Language
 Recognition} \cite{adaloglou2021comprehensive} ponownie zaimplementowano
@@ -213,11 +195,7 @@ nagraniach terenowych, przy niekontrolowanym oświetleniu i tle
 z dziedziny rolnictwa. Jest to wynik wyraźnie niższy od raportowanych dla
 porównywalnych modeli hybrydowych trenowanych na nagraniach studyjnych, co autorzy
 przypisują niekontrolowanym warunkom pozyskiwania danych, a nie słabości
-architektury. Porównanie klasyfikatorów CNN, MLP, RNN, SVM i KNN na statycznych
-obrazach układów dłoni \cite{ann2022recognition} wykazuje skuteczność 99\%
-na zbiorze treningowym liczącym 50\,000 obrazów, jednak odzwierciedla to dopasowanie
-do danych treningowych, a nie zdolność uogólniania; ponadto zastosowany model
-nie obsługuje ciągłych wypowiedzi ani znaków dynamicznych. Przegląd uwzględniający
+architektury. Przegląd uwzględniający
 modalności danych \cite{modalities2022review} wyróżnia systemy wizyjne (RGB/RGB-D
 jako wejście potoków CNN lub CNN-RNN), systemy oparte na szkielecie lub pozie
 (sekwencje punktów kluczowych jako wejście sieci GCN lub transformerów) oraz
@@ -227,12 +205,6 @@ raportuje się wyższą dokładność niż na jednomodalnych zbiorach RGB dzięk
 dodatkowej informacji rozróżniającej klasy, pochodzącej ze strumieni głębi
  i danych szkieletowych.
 
-Dwie kolejne architektury bezpośrednio łączą etapy splotowe i rekurencyjne.
-Moduł wejściowy 3D-CNN połączony z warstwami LSTM \cite{cnn3dlstm2023realtime}
-wykonuje splot jednocześnie w wymiarach wysokości, szerokości i czasu, aby
-wyodrębnić cechy przestrzenne uwzględniające ruch bez osobnego etapu obliczania
-przepływu optycznego. Następnie przekazuje uzyskaną sekwencję cech dla danego
-nagrania do warstw LSTM w celu modelowania zależności czasowych o większym zasięgu.
 \emph{Deepsign} \cite{deepsign2022} stosuje pojedynczą warstwę LSTM, po której
 następuje warstwa GRU, do przetwarzania cech wyznaczanych na poziomie klatek.
 W badaniu empirycznym wykazano, że spośród czterech możliwych dwuwarstwowych
