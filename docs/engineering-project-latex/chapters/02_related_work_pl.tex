@@ -1,12 +1,31 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Rozdział 2: Podstawy teoretyczne i przegląd rozwiązań
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Szkielet (etap 3). Część teoretyczna idzie śladem przetwarzania
+%% (znak -> zadanie -> reprezentacja -> model -> mało danych -> strumień),
+%% przegląd idzie w kolejności rozdziałów 4-7. Komentarze „Pytania” wskazują,
+%% na które pytania z przeglądu literatury odpowiada dany podrozdział.
 
 \section{Podstawy teoretyczne i przegląd rozwiązań}
 \label{chap:related-work}
 
-\subsection{Rozpoznawanie i tłumaczenie języka migowego (SLR/SLT)}
+\todo[inline]{DO UZUPEŁNIENIA: krótki wstęp rozdziału: dwie części (podstawy teoretyczne potrzebne do czytania rozdziałów 4--7 oraz przegląd rozwiązań w kolejności tych rozdziałów).}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Podstawy teoretyczne}
+\label{sec:theory}
+
+\subsubsection{Budowa znaku migowego}
+\label{sec:sign-structure}
+%% Pytania: z czego składa się znak migowy?
+%% Przygotowuje: rozdz. 4 (standard anotacji), rozdz. 5 (dobór punktów).
+
+\todo[inline]{DO UZUPEŁNIENIA: parametry znaku (kształt dłoni, miejsce artykulacji, ruch, orientacja), elementy niemanualne (mimika, ruch głowy), glosy i alfabet palcowy; wniosek: które parametry widzi model oparty na punktach dłoni i ramion, a których nie (mimika).}
+
+\subsubsection{Zadania automatycznego przetwarzania języka migowego}
 \label{sec:slr-slt-background}
+%% Pytania: II.1 (etapy tłumaczenia; gdzie kończy się nasz system i dlaczego).
+%% Przygotowuje: całą pracę.
 
 Automatyczne tłumaczenie języka migowego dzieli się na etapy z wykorzystaniem
 pośredniej reprezentacji glosowej, wprowadzonej w rozdziale~\ref{chap:introduction}
@@ -18,6 +37,36 @@ generowania. Niniejszy projekt koncentruje się najpierw na etapie wideo--glosy
 rozpoznawanie ciągłych sekwencji glos w czasie rzeczywistym
 (rozdział~\ref{chap:realtime-recognition}). Tłumaczenie między glosami a tekstem
 pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-work}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/slt-problem-overview.png}
+  \caption{Ogólny problem tłumaczenia języka migowego oraz pozycja zadania
+  przekształcania obrazu wideo na glosę w ramach tego problemu.}
+  \label{fig:slt-problem-overview}
+\end{figure}
+
+\todo[inline]{DO UZUPEŁNIENIA: przerysować rysunek~\ref{fig:slt-problem-overview} w TikZ z przykładem PJM ze wstępu (TY ŻYCIE ILE / ,,Ile masz lat?''), bez cudzych nagrań; dopisać rozróżnienie znaków izolowanych i ciągłych oraz rozpoznawania i tłumaczenia.}
+
+\subsubsection{Reprezentacja ruchu}
+\label{sec:motion-representation}
+%% Pytania: II.2 (obraz, punkty charakterystyczne, głębia: zalety i koszty),
+%% II.3 (metody wyznaczania punktów: OpenPose, MediaPipe).
+%% Przygotowuje: rozdz. 4 (format danych), rozdz. 5 (przetwarzanie wstępne).
+
+\todo[inline]{DO UZUPEŁNIENIA: porównanie reprezentacji wejściowych (piksele, głębia, punkty charakterystyczne) i zasada estymacji pozy; MediaPipe z własnym źródłem.}
+
+\subsubsection{Modelowanie sekwencji w czasie}
+\label{sec:sequence-modelling}
+%% Pytania: II.4 (jak modeluje się sekwencję punktów w czasie).
+%% Przygotowuje: rozdz. 5. Bez wzorów; szczegóły LSTM, GRU i Transformera są w rozdz. 5.
+
+\todo[inline]{DO UZUPEŁNIENIA: na czym polega modelowanie czasu w nagraniu znaku; rodziny modeli: rekurencyjne, splotowe i grafowe, oparte na mechanizmie uwagi; odesłanie do podrozdziału~\ref{sec:gloss-recognition-model}.}
+
+\subsubsection{Uczenie przy małej liczbie przykładów}
+\label{sec:few-shot-learning}
+%% Pytania: jak radzić sobie z małą liczbą przykładów na znak?
+%% Przygotowuje: rozdz. 5 (uczenie metryki i wyszukiwanie).
 
 Rozpoznawanie glos na podstawie wideo jest nietrywialne nawet w wariancie
 izolowanym, w którym każde nagranie wejściowe zawiera pojedynczy, uprzednio
@@ -32,8 +81,56 @@ rozpoznawania izolowanych glos oparte na wyszukiwaniu i uczeniu metryki
 (zob. rozdział~\ref{chap:isolated-gloss-recognition}), w odróżnieniu od dominujących
 podejść klasyfikacyjnych omówionych poniżej.
 
-\subsection{Metody przekształcania wideo w glosy}
+\todo[inline]{DO UZUPEŁNIENIA: klasyfikacja a uczenie metryki: przestrzeń osadzeń, najbliżsi sąsiedzi, uczenie z kilku przykładów, dodanie znaku bez ponownego treningu.}
+
+\subsubsection{Rozpoznawanie w strumieniu wideo}
+\label{sec:stream-recognition}
+%% Pytania: jak rozpoznaje się znaki w strumieniu, bez wyciętych nagrań?
+%% Przygotowuje: rozdz. 6.
+
+\todo[inline]{DO UZUPEŁNIENIA: segmentacja strumienia i wykrywanie aktywności migowej; różnica względem rozpoznawania uprzednio wyciętych nagrań (punkty 8 i 12 formularza).}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Przegląd rozwiązań}
+\label{sec:review}
+
+\subsubsection{Zbiory danych i sytuacja PJM}
+\label{sec:existing-systems-benchmarks}
+%% Pytania: I.1 (zbiory PJM: korpus lingwistyczny a zbiory do uczenia),
+%% I.2 (dlaczego ASL Citizen), I.3 (które zadania pokrywają zbiory).
+%% Przygotowuje: rozdz. 4 i 5.
+
+Omówione publikacje wykorzystują różnorodne zbiory danych, które stanowią również
+punkt odniesienia przy projektowaniu porównania modeli w niniejszej pracy.
+\textbf{WLASL} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
+do porównania wyników uzyskiwanych dla dużego zasobu słownictwa prezentowanego
+przez wiele osób migających z wynikami dla mniejszego zasobu zarejestrowanego
+w kontrolowanych warunkach. \textbf{AUTSL} to duży multimodalny zbiór danych
+tureckiego języka migowego, wykorzystywany do oceny modeli bazowych CNN-LSTM
+ i 3D-CNN \cite{modalities2022review}. \textbf{ASLLVD} stanowi podstawę zbioru danych
+szkieletowych udostępnionego wraz z modelem ST-GCN \cite{correia2019stgcn}.
+\textbf{IISL2020} to autorski zbiór danych obejmujący jedenaście klas, używany
+do oceny architektury z ułożonymi kolejno warstwami LSTM i GRU
+w pracy \cite{deepsign2022}. W niniejszej pracy porównanie modeli rozpoznawania
+izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}
+(Microsoft, 2023), szczegółowo opisanym
+w podrozdziale~\ref{sec:gloss-recognition-dataset}.
+
+\todo[inline]{DO UZUPEŁNIENIA: tabela zbiorów (zbiór, język, zadanie, liczba osób migających, rozmiar), m.in. ASL Citizen, WLASL, RWTH-PHOENIX-Weather 2014T, AUTSL; osobny akapit o PJM (korpus lingwistyczny a zbiory do uczenia) i wniosek o luce w danych; akapit wyżej przepisać, bo odwołuje się do prac omawianych dopiero w podrozdziale~\ref{sec:video-to-gloss-methods}.}
+
+\subsubsection{Zbieranie, opis i udostępnianie danych}
+\label{sec:data-collection-practices}
+%% Pytania: I.4--I.5 (jak zbiory są zbierane, opisywane i udostępniane).
+%% Przygotowuje: rozdz. 4.
+
+\todo[inline]{DO UZUPEŁNIENIA: nagrania studyjne a zbieranie społecznościowe, narzędzia do anotacji i konwencje glosowania, formaty (wideo a same punkty charakterystyczne), licencje, zgody i prywatność osób nagrywanych.}
+
+\subsubsection{Metody rozpoznawania}
 \label{sec:video-to-gloss-methods}
+%% Pytania: II.4 (przegląd konkretnych modeli), II.1 (trend: skala, tłumaczenie bez glos).
+%% Przygotowuje: rozdz. 5 i 6.
+
+\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Kandydaci do usunięcia: \cite{li2016ltwlstm} (dane energetyczne), \cite{ann2022recognition} (statyczne zdjęcia); \cite{agri2021bilstm} najwyżej jedno zdanie.}
 
 W tym podrozdziale przedstawiono przegląd proponowanych w literaturze architektur
 rozpoznawania izolowanych znaków migowych oraz ciągłych wypowiedzi migowych,
@@ -157,27 +254,16 @@ w rozdziale~\ref{chap:isolated-gloss-recognition}; możliwość jego wprowadzeni
 ponownie omówiono w podrozdziale~\ref{sec:gloss-recognition-discussion} jako
 kierunek dalszych prac.
 
-\subsection{Istniejące systemy i benchmarki}
-\label{sec:existing-systems-benchmarks}
+\subsubsection{Systemy wspierające naukę języka migowego}
+\label{sec:learning-systems}
+%% Pytania: III.1 (aplikacje, prototypy badawcze, materiały dla PJM),
+%% III.2 (czy informacja zwrotna z kamery pomaga w nauce).
+%% Przygotowuje: rozdz. 7.
 
-Omówione publikacje wykorzystują różnorodne zbiory danych, które stanowią również
-punkt odniesienia przy projektowaniu porównania modeli w niniejszej pracy.
-\textbf{WLASL} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
-do porównania wyników uzyskiwanych dla dużego zasobu słownictwa prezentowanego
-przez wiele osób migających z wynikami dla mniejszego zasobu zarejestrowanego
-w kontrolowanych warunkach. \textbf{AUTSL} to duży multimodalny zbiór danych
-tureckiego języka migowego, wykorzystywany do oceny modeli bazowych CNN-LSTM
- i 3D-CNN \cite{modalities2022review}. \textbf{ASLLVD} stanowi podstawę zbioru danych
-szkieletowych udostępnionego wraz z modelem ST-GCN \cite{correia2019stgcn}.
-\textbf{IISL2020} to autorski zbiór danych obejmujący jedenaście klas, używany
-do oceny architektury z ułożonymi kolejno warstwami LSTM i GRU
-w pracy \cite{deepsign2022}. W niniejszej pracy porównanie modeli rozpoznawania
-izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}
-(Microsoft, 2023), szczegółowo opisanym
-w podrozdziale~\ref{sec:gloss-recognition-dataset}.
+\todo[inline]{DO UZUPEŁNIENIA: istniejące aplikacje i materiały do nauki (w tym PJM), prototypy z informacją zwrotną z kamery i wyniki badań z użytkownikami.}
 
-\todo{DO UZUPEŁNIENIA: Należy opisać istniejące całościowe systemy SLR/SLT
-oraz publiczne benchmarki i rankingi wyników (np. How2Sign,
-RWTH-PHOENIX-Weather 2014T, istniejące systemy produkcyjne lub demonstracyjne
-systemy badawcze), wykraczając poza omówione już zbiory danych, oraz odnieść je
-do zakresu niniejszej pracy.}
+\subsubsection{Miejsce niniejszej pracy}
+\label{sec:related-work-summary}
+%% Podsumowanie prozą, bez tabeli.
+
+\todo[inline]{DO UZUPEŁNIENIA: podsumowanie prozą: gdzie jest praca względem omówionych rozwiązań (reprezentacja, zadanie, sposób uczenia, dane, język, zastosowanie) i co z tego wynika dla rozdziałów 3--7.}

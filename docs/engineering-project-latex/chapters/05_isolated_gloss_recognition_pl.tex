@@ -6,24 +6,15 @@
 \label{chap:isolated-gloss-recognition}
 
 W celu realizacji zadania przekształcania obrazu wideo na glosę, wprowadzonego w
-Rozdziale~\ref{chap:related-work}, przyjmujemy podejście oparte na wyszukiwaniu:
+Rozdziale~\ref{chap:related-work} (Rysunek~\ref{fig:slt-problem-overview}), przyjmujemy podejście oparte na wyszukiwaniu:
 zamiast uczyć model stałego zbioru granic klas, uczymy przestrzeń osadzeń, w której
 przykłady tej samej glosy tworzą skupiska, a klasyfikację pozostawiamy etapowi
-wyszukiwania najbliższych sąsiadów w tej przestrzeni
-(Rysunek~\ref{fig:slt-problem-overview}). Takie sformułowanie lepiej radzi sobie
+wyszukiwania najbliższych sąsiadów w tej przestrzeni. Takie sformułowanie lepiej radzi sobie
 ze zmiennością wewnątrzklasową niż klasyfikator softmax, naturalnie skaluje się
 do nowego słownictwa bez konieczności ponownego trenowania głowicy
 klasyfikacyjnej oraz zapewnia bazę reprezentacyjną odpowiednią do rozszerzeń
 opartych na dopasowaniu i rozpoznawania ciągłego, omówionych w
 Sekcji~\ref{sec:gloss-recognition-discussion}.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/slt-problem-overview.png}
-  \caption{Ogólny problem tłumaczenia języka migowego oraz pozycja zadania
-  przekształcania obrazu wideo na glosę w ramach tego problemu.}
-  \label{fig:slt-problem-overview}
-\end{figure}
 
 Wkład niniejszego rozdziału obejmuje: (i) sformułowanie rozpoznawania izolowanych
 glos z obrazu wideo jako problemu opartego na wyszukiwaniu, w którym rozpoznawanie
