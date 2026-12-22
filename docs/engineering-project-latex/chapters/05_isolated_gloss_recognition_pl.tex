@@ -208,46 +208,53 @@ zależy od jakości nagrań i geometrii embeddingów.
 
 \subsubsection{Enkodery czasowe}
 
-Enkoder LSTM przetwarza sekwencję wejściową autoregresyjnie w kierunku zgodnym
-z osią czasu (Rysunek~\ref{fig:lstm-cell}). W każdym kroku czasowym $t$ komórka
-LSTM otrzymuje bieżące rzutowane osadzenie $x_t$ wraz ze stanem ukrytym
-$h_{t-1}$ oraz stanem komórki $c_{t-1}$ przeniesionymi z poprzedniego kroku,
-a następnie generuje zaktualizowany stan ukryty $h_t$. Stan komórki pełni
-funkcję mechanizmu pamięci długoterminowej, umożliwiając sieci selektywne
-zachowywanie lub odrzucanie informacji pomiędzy dowolnie odległymi krokami
-czasowymi za pomocą mechanizmu bramek. BiLSTM rozszerza tę koncepcję poprzez
-uruchomienie dwóch niezależnych łańcuchów LSTM dla tej samej sekwencji,
-jednego w kierunku zgodnym z osią czasu i drugiego w kierunku przeciwnym,
-a następnie połączenie ich wyjść w każdej pozycji $t$ w jeden stan ukryty
-$h_t = [h_t^{\rightarrow}; h_t^{\leftarrow}]$, dzięki czemu model może
-uwzględniać zarówno kontekst przeszły, jak i przyszły względem danej pozycji.
+Enkodery rekurencyjne przetwarzają sekwencję krok po kroku, w kolejności
+klatek. W każdym kroku czasowym $t$ ta sama komórka otrzymuje bieżące
+rzutowane osadzenie $x_t$ oraz stan z poprzedniego kroku i wyznacza nowy
+stan ukryty $h_t$ (rysunek~\ref{fig:recurrent-cells}).
+
+Komórka LSTM (rysunek~\ref{fig:recurrent-cells}a) przenosi między krokami dwa
+stany: stan ukryty $h_{t-1}$ oraz stan komórki $c_{t-1}$, który pełni funkcję
+pamięci długoterminowej i biegnie górną ścieżką rysunku. Przepływem informacji
+sterują trzy bramki, wyznaczane z $h_{t-1}$ i $x_t$ funkcją sigmoidalną
+$\sigma$ o wartościach z przedziału $(0, 1)$. Bramka zapominania $f_t$
+decyduje, jaką część dotychczasowej pamięci $c_{t-1}$ zachować. Bramka
+wejściowa $i_t$ decyduje, jaką część nowej treści $\tilde c_t$ (wyznaczonej
+funkcją tanh) dopisać do pamięci; suma obu części daje nowy stan komórki
+$c_t$. Bramka wyjściowa $o_t$ wybiera, jaka część pamięci $c_t$ trafia do
+stanu ukrytego $h_t$, który jest wyjściem komórki w danym kroku. Ponieważ
+stan komórki zmienia się tylko przez mnożenie przez $f_t$ i dodawanie, sieć
+może przenosić informacje pomiędzy odległymi krokami czasowymi.
+
+Komórka GRU (rysunek~\ref{fig:recurrent-cells}b) upraszcza LSTM: zamiast
+dwóch stanów ma jeden stan ukryty $h_t$, a zamiast trzech bramek dwie.
+Bramka resetowania $r_t$ określa, w jakim stopniu wcześniejszy stan
+$h_{t-1}$ wpływa na kandydacki stan ukryty $\tilde h_t$. Bramka aktualizacji
+$z_t$ łączy role bramek zapominania i wejściowej z LSTM: część $z_t$
+poprzedniego stanu przechodzi dalej bez zmian, a pozostała część $1 - z_t$
+jest zastępowana przez $\tilde h_t$. Mniejsza liczba parametrów sprawia, że
+GRU jest mniej wymagający obliczeniowo niż LSTM, zachowując jednocześnie
+zdolność modelowania długoterminowych zależności czasowych.
+
+Komórki LSTM i~GRU przetwarzają sekwencję tylko w jednym kierunku, więc stan
+$h_t$ zna wyłącznie klatki od początku nagrania do chwili $t$. Warianty
+BiLSTM i~BiGRU (rysunek~\ref{fig:recurrent-cells}c) uruchamiają dwa
+niezależne łańcuchy komórek tego samego typu: jeden w kierunku zgodnym
+z osią czasu, drugi w kierunku przeciwnym. W~każdej pozycji $t$ ich stany
+są łączone w jeden wektor $h_t = [h_t^{\rightarrow}; h_t^{\leftarrow}]$,
+dzięki czemu model uwzględnia zarówno kontekst przeszły, jak i przyszły
+względem danej klatki. Dla rozpoznawania izolowanych glos jest to naturalne,
+bo całe nagranie znaku jest dostępne przed klasyfikacją.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/lstm-cell.png}
-  \caption{Komórka LSTM (po lewej) oraz jej dwukierunkowe rozszerzenie BiLSTM (po prawej).}
-  \label{fig:lstm-cell}
-\end{figure}
-
-Enkoder GRU również przetwarza sekwencję wejściową w kierunku zgodnym z osią
-czasu, lecz upraszcza komórkę LSTM poprzez zastąpienie oddzielnych stanów
-ukrytego i komórki jednym zunifikowanym stanem ukrytym $h_t$
-(Rysunek~\ref{fig:gru-cell}). Zamiast bramki wejściowej, bramki zapominania
-i bramki wyjściowej GRU wykorzystuje bramkę aktualizacji $z_t$, która
-kontroluje, jaka część poprzedniego stanu ukrytego jest przekazywana dalej,
-oraz bramkę resetowania $r_t$, określającą, w jakim stopniu wcześniejszy
-kontekst wpływa na kandydacki stan ukryty. Zredukowana liczba parametrów
-sprawia, że GRU jest mniej wymagający obliczeniowo niż LSTM, zachowując
-jednocześnie zdolność modelowania długoterminowych zależności czasowych.
-BiGRU stosuje tę samą zasadę rozszerzenia co BiLSTM, uruchamiając dwa
-niezależne łańcuchy GRU w przeciwnych kierunkach i łącząc ich wyjścia
-w każdym kroku czasowym.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.6\textwidth]{figures/gloss-recognition/gru-cell.png}
-  \caption{Komórka GRU (po lewej) oraz jej dwukierunkowe rozszerzenie BiGRU (po prawej).}
-  \label{fig:gru-cell}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/recurrent-cells.tex}}
+  \caption{Komórki rekurencyjne enkoderów czasowych: (a) komórka LSTM ze stanem
+    komórki $c_t$ i bramkami $f_t$, $i_t$, $o_t$, (b) komórka GRU z bramkami
+    $r_t$ i $z_t$, (c) wersja dwukierunkowa rozwinięta w czasie. Kółka
+    oznaczają operacje na elementach wektorów, prostokąty warstwy
+    z funkcją aktywacji.}
+  \label{fig:recurrent-cells}
 \end{figure}
 
 Enkoder Transformer zasadniczo różni się od podejścia rekurencyjnego:
