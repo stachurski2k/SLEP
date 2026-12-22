@@ -38,7 +38,10 @@ trzech kolejnych klatkach z wykrytą dłonią. Klatki są gromadzone w buforze
 o maksymalnej długości 150; segment jest zamykany po dziesięciu kolejnych
 klatkach bez wykrytej dłoni albo po zapełnieniu bufora. Sekwencje krótsze niż
 osiem klatek są odrzucane. Tryb ten jest przeznaczony dla gestów rozdzielonych
-wyraźną pauzą. Limit 150 klatek dotyczy bufora przed przetworzeniem; przy
+wyraźną pauzą. Jest to najprostsza postać wykrywania aktywności migowej:
+aktywność rozpoznaje się po obecności dłoni w kadrze, a nie osobnym modelem,
+jak w pracy~\cite{moryossef2020detection}
+(podrozdział~\ref{sec:stream-recognition}). Limit 150 klatek dotyczy bufora przed przetworzeniem; przy
 wnioskowaniu sekwencja jest następnie resamplowana do 60 klatek.
 
 Prototypowy tryb ciągły rozpoczyna rejestrowanie po jednej aktywnej klatce,
