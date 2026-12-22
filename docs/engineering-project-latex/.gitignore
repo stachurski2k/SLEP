@@ -17,3 +17,5 @@
 *.vrb
 *.dvi
 *.pdf
+# Rysunki w PDF (wykresy z research/isolated-sign-trainer) są częścią pracy.
+!figures/**/*.pdf

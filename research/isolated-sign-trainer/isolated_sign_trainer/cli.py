@@ -77,6 +77,9 @@ def main(argv=None):
     p.add_argument("--folds", type=int, default=5)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: enkoder)")
+    p.add_argument("--shots", nargs="+", type=int,
+                   help="dodatkowo krzywa: accuracy przy k losowych nagraniach wzorcowych na glosę (shots.json)")
+    p.add_argument("--repeats", type=int, default=20, help="liczba losowań wzorców dla każdego k")
 
     p = sub.add_parser("report", help="wykresy przebiegu, oceny albo testu z kamerą (CSV)")
     p.add_argument("paths", nargs="+")
@@ -90,6 +93,8 @@ def main(argv=None):
     p.add_argument("runs", nargs="+", help="katalogi przebiegów (po jednym na enkoder)")
     p.add_argument("--out", required=True)
     p.add_argument("--main", default="transformer", help="enkoder do macierzy pomyłek, t-SNE itd.")
+    p.add_argument("--eval", action="store_true",
+                   help="katalogi to wyniki `evaluate`: macierz pomyłek, t-SNE i krzywa wzorców (pjm-*)")
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
@@ -132,6 +137,9 @@ def main(argv=None):
         if args.folds < 2:
             raise SystemExit("--folds musi być co najmniej 2")
         evaluate(args.encoder, args.data, args.out, folds=args.folds, seed=args.seed, variant=args.variant)
+        if args.shots:
+            from isolated_sign_trainer.evaluate import shots_curve
+            shots_curve(args.encoder, args.data, args.out, args.shots, args.repeats, args.folds, args.seed)
     elif args.command == "report":
         from isolated_sign_trainer.report import report, report_live
         for path in args.paths:
@@ -141,8 +149,12 @@ def main(argv=None):
         from isolated_sign_trainer.compare import compare
         compare([Path(r) for r in args.runs], Path(args.out), args.group_by)
     elif args.command == "thesis-figures":
-        from isolated_sign_trainer.thesis_figures import thesis_figures
-        thesis_figures(args.runs, args.out, args.main)
+        from isolated_sign_trainer.thesis_figures import thesis_figures, thesis_figures_eval
+        if args.eval:
+            for run in args.runs:
+                thesis_figures_eval(run, args.out)
+        else:
+            thesis_figures(args.runs, args.out, args.main)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.index_data)
