@@ -71,7 +71,8 @@ jest znak, i przypisaniu im glosy. Przyjęto następujące zasady:
         wielkimi literami zgodnie z konwencją zapisu glosowego, np.
         \texttt{DZIĘKUJĘ}. Klasy są wspólne dla wszystkich zbiorów danych,
         dzięki czemu ten sam znak ma jedną nazwę niezależnie od źródła
-        nagrania.
+        nagrania. Tę samą rolę w korpusach języków migowych pełnią
+        identyfikatory glos (ID-glosy)~\cite{johnston2010archive}.
   \item \textbf{Słowa i litery.} Litery alfabetu palcowego są traktowane tak
         samo jak słowa: każda litera to osobna klasa gestu nazwana tą literą.
         Część liter PJM wymaga ruchu dłoni, a litery statyczne wymagają
@@ -417,8 +418,9 @@ do przesunięć granic klipów względem obrazu widzianego przez anotatora.
 \subsubsection{Ekstrakcja punktów charakterystycznych i format plików \texttt{.npy}}
 Po normalizacji zadanie wyznacza punkty charakterystyczne
 (\texttt{app/services/\allowbreak landmark\_extraction.py}) za pomocą dwóch modeli
-MediaPipe Tasks działających w trybie wideo: \texttt{HandLandmarker} (do dwóch
-dłoni) oraz \texttt{PoseLandmarker} (sylwetka jednej osoby). Klatki dekodowane są
+MediaPipe Tasks~\cite{lugaresi2019mediapipe} działających w trybie wideo:
+\texttt{HandLandmarker}~\cite{zhang2020mediapipehands} (do dwóch dłoni) oraz
+\texttt{PoseLandmarker}~\cite{bazarevsky2020blazepose} (sylwetka jednej osoby). Klatki dekodowane są
 biblioteką PyAV wraz z ich czasami z pliku, a te same czasy przekazywane są do
 modeli MediaPipe. Procedura ekstrakcji jest celowo identyczna z procedurą
 stosowaną przy trenowaniu modelu oraz podczas rozpoznawania gestów na żywo

@@ -18,6 +18,16 @@
             maxnames=3, minnames=1, giveninits=true, isbn=false, doi=true, url=true,
             eprint=true]{biblatex}
 \addbibresource{literatura.bib}
+% Wzór A z formularza Z4-PU12: [1] Nazwisko I., Tytuł, periodyk, miejscowość i rok, str. xx–xx.
+\DeclareNameAlias{default}{family-given}
+\DeclareNameAlias{sortname}{family-given}
+\renewcommand*{\revsdnamepunct}{}
+\renewcommand*{\multinamedelim}{\addcomma\space}
+\renewcommand*{\finalnamedelim}{\addcomma\space}
+\renewcommand*{\newunitpunct}{\addcomma\space}
+\DeclareFieldFormat*{title}{#1}
+\renewbibmacro{in:}{\ifentrytype{article}{}{\printtext{\bibstring{in}\intitlepunct}}}
+\DefineBibliographyStrings{polish}{page={str\adddot}, pages={str\adddot}}
 % Klikalne odnośniki: spis treści, \ref, \cite, \url i zakładki PDF; ładowany jako ostatni.
 \setlength{\paperwidth}{210mm}  % klasa nie ustawia rozmiaru papieru, a hyperref go potrzebuje
 \setlength{\paperheight}{297mm}
