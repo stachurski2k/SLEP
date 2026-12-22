@@ -54,7 +54,7 @@ def plot_recall(y_true, y_pred, names, out_dir, name="recall-per-class"):
     fig, ax = plt.subplots(figsize=(6, max(2.5, 0.22 * len(names) + 1)))
     ax.barh(np.array(names)[order], recall[order], color="#3b6ea5")
     ax.set_xlim(0, 1)
-    ax.set_xlabel("Czułość (recall)")
+    ax.set_xlabel("Recall")
     ax.grid(axis="x", alpha=0.3)
     _save(fig, out_dir, name)
 
@@ -96,7 +96,7 @@ def report_train_run(run_dir: Path):
     ax2.plot(epochs, logs["val_acc"] * 100, color="#2a7d4f")
     ax2.axvline(best, color="gray", linestyle="--", linewidth=0.8)
     ax2.set_xlabel("Epoka")
-    ax2.set_ylabel("Dokładność 1-NN na walidacji [%]")
+    ax2.set_ylabel("Accuracy na walidacji [%]")
     for ax in (ax1, ax2):
         ax.grid(alpha=0.3)
     _save(fig, out, "curves")

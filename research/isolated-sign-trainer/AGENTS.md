@@ -4,7 +4,7 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 
 ## Komendy
 - Środowisko: `uv sync` (z testami `uv sync --group dev`); Python 3.12, torch z CUDA 12.6.
-- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `publish`, `live`.
+- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `thesis-figures`, `publish`, `live`.
 - Testy: `uv run python -m pytest -q tests`.
 
 ## Zgodność z test_version i model-service

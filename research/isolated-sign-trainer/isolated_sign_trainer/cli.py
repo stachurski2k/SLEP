@@ -86,6 +86,11 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--group-by", help="pole z metrics.json (domyślnie: nazwa katalogu nadrzędnego)")
 
+    p = sub.add_parser("thesis-figures", help="rysunki do rozdziału 5: porównanie enkoderów i analiza Transformera")
+    p.add_argument("runs", nargs="+", help="katalogi przebiegów (po jednym na enkoder)")
+    p.add_argument("--out", required=True)
+    p.add_argument("--main", default="transformer", help="enkoder do macierzy pomyłek, t-SNE itd.")
+
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
     p.add_argument("--to", required=True, help="np. ../../src/model-service/storage")
@@ -135,6 +140,9 @@ def main(argv=None):
     elif args.command == "compare":
         from isolated_sign_trainer.compare import compare
         compare([Path(r) for r in args.runs], Path(args.out), args.group_by)
+    elif args.command == "thesis-figures":
+        from isolated_sign_trainer.thesis_figures import thesis_figures
+        thesis_figures(args.runs, args.out, args.main)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.index_data)

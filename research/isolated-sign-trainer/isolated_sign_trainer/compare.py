@@ -18,7 +18,7 @@ from isolated_sign_trainer.report import MODEL_NAMES, _save, load_metrics
 
 # (klucz w metrics.json przebiegu treningu, nagłówek, mnożnik, miejsca po przecinku)
 TRAIN_COLUMNS = [
-    ("val_accuracy", "Dokładność 1-NN [\\%]", 100, 2),
+    ("val_accuracy", "Accuracy [\\%]", 100, 2),
     ("val_loss", "Strata (walidacja)", 1, 4),
     # odległości jak w treningu: średnia z partii po 64 nagrania walidacji (distances.py)
     ("val_d_pos", "Odl. par poz. (partie)", 1, 4),
@@ -27,7 +27,7 @@ TRAIN_COLUMNS = [
     ("best_epoch", "Najlepsza epoka", 1, 0),
 ]
 EVAL_COLUMNS = [
-    ("accuracy_mean", "Dokładność 1-NN [\\%]", 100, 2),
+    ("accuracy_mean", "Accuracy [\\%]", 100, 2),
     # odległości po wszystkich parach zbioru (evaluate.py)
     ("all_d_pos", "Odl. par poz. (wszystkie)", 1, 4),
     ("all_d_neg", "Odl. par neg. (wszystkie)", 1, 4),

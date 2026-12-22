@@ -63,6 +63,9 @@ uv run python -m isolated_sign_trainer evaluate --encoder runs/asl/transformer/s
 uv run python -m isolated_sign_trainer report runs/asl/transformer/seed1 runs/eval/asl-to-pjm
 uv run python -m isolated_sign_trainer compare runs/asl/*/* --out runs/compare/asl   # table.md/.csv/.tex + wykres
 
+# rysunki do rozdziału 5 pracy (porównanie enkoderów + analiza Transformera), PDF i PNG
+uv run python -m isolated_sign_trainer thesis-figures runs/asl/*/seed42 --out runs/figures
+
 # pakiet dla model-service: enkoder z jednego przebiegu, słownik z dowolnego zbioru
 uv run python -m isolated_sign_trainer publish --encoder runs/asl/transformer/seed1 \
     --index-data pjm_training.zip --to ../../src/model-service/storage
@@ -97,6 +100,12 @@ runs/<...>/
 ├─ metrics.json           wynik najlepszej epoki (czyta go `compare`)
 └─ figures/               po `report`: krzywe, odległości, lr, macierz pomyłek, czułość, t-SNE (PNG i PDF)
 ```
+
+`report` daje robocze wykresy jednego przebiegu. `thesis-figures` rysuje wersje do pracy w jednym stylu
+(szerokość tekstu 15 cm, paleta z `figures/thesis-style.tex`, podpisy po polsku, przecinek dziesiętny, nazwy
+metryk *Accuracy* i *Recall*): `encoders-accuracy`, `encoders-loss`, `encoders-distances` z przebiegów
+wszystkich enkoderów oraz `confusion-matrix`, `recall-per-class`, `tsne`, `pos-neg-distances` i
+`lr-schedule` dla enkodera z `--main` (domyślnie Transformer).
 
 Ocena (`evaluate`) zapisuje `metrics.json` (dokładność w każdym podziale, średnia ± odchylenie) i
 `embeddings.npz` z predykcjami. Test z kamerą zapisuje każdą próbę do `runs/live/live-<data>.csv`, razem z
