@@ -57,46 +57,61 @@ NIGHT, NO, NOON, RED, SMILE, STUDENT, TRIP, UNIVERSITY, VALUE, WOMAN, YES.
 \end{quote}
 
 \label{sec:gloss-recognition-preprocessing}
-Proces przetwarzania wstępnego nie operuje na surowym obrazie wideo, lecz na
-sekwencjach punktów charakterystycznych dla kolejnych klatek, wyodrębnionych za
-pomocą MediaPipe i wygenerowanych przez platformę adnotacyjną opisaną w
-Sekcji~\ref{sec:annotation-data-format}. Każda klatka jest reprezentowana przez
-wektor o 144 wymiarach, obejmujący wybrany podzbiór punktów charakterystycznych
-pozy górnej części ciała oraz pełne zbiory punktów charakterystycznych lewej i
-prawej dłoni. MediaPipe działa na poziomie pojedynczej klatki, generując
-współrzędne dla zestawu anatomicznie zdefiniowanych punktów ciała -- w tym
-stawów takich jak nadgarstki, kostki dłoni i końcówki palców -- przy czym każdy
-punkt jest opisywany jako pozycja 3D względem określonego anatomicznego punktu
-odniesienia: środka bioder dla pozy ciała oraz nadgarstka dla punktów dłoni
-(Rysunek~\ref{fig:mediapipe-intuition} i
-Rysunek~\ref{fig:mediapipe-holistic-landmarks}). Operowanie na sekwencjach
-punktów charakterystycznych zamiast na surowych klatkach wideo sprzyja
-generalizacji pomiędzy osobami migającymi poprzez abstrahowanie od zmienności
-na poziomie wyglądu, takiej jak odcień skóry, ubiór czy oświetlenie, oraz kieruje
-uwagę modelu na sygnał najbardziej istotny dla języka migowego: uporządkowany
-ruch ludzkiego ciała w czasie.
+Model nie operuje na surowym obrazie wideo, lecz na sekwencjach punktów
+charakterystycznych (ang.\ \emph{landmarks}) wyznaczanych w każdej klatce
+osobno, tą samą procedurą co w platformie adnotacyjnej
+(podrozdział~\ref{sec:annotation-data-format}). Rysunek~\ref{fig:landmarks-from-frame}
+pokazuje tę zamianę na klatce nagrania glosy DZIEŃ. Z obrazu kamery
+(rysunek~\ref{fig:landmarks-from-frame}a) MediaPipe wyznacza punkty
+odpowiadające stawom i charakterystycznym miejscom ciała: 33 punkty sylwetki,
+od nosa i oczu po stopy, oraz po 21 punktów każdej dłoni
+(rysunek~\ref{fig:landmarks-from-frame}b). Do modelu trafia tylko ich część:
+barki, łokcie i nadgarstki oraz wszystkie punkty obu dłoni
+(rysunek~\ref{fig:landmarks-from-frame}c). Z takiej reprezentacji znikają
+odcień skóry, ubiór, tło i oświetlenie, a zostaje to, co w języku migowym
+niesie znaczenie: kształt dłoni i ruch rąk w czasie. Sprzyja to
+generalizacji pomiędzy osobami migającymi.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/gloss-recognition/mediapipe-intuition.png}
-  \caption{Intuicja stojąca za ekstrakcją punktów charakterystycznych za pomocą MediaPipe.}
-  \label{fig:mediapipe-intuition}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/landmarks-from-frame.tex}}
+  \caption{Od klatki nagrania do wejścia modelu: (a) klatka nagrania glosy
+    DZIEŃ, (b) wszystkie punkty wyznaczone przez MediaPipe i zapisywane przez
+    platformę, (c) punkty, które trafiają do modelu.}
+  \label{fig:landmarks-from-frame}
 \end{figure}
 
+Numerację punktów i układ wartości w wektorze cech pokazuje
+rysunek~\ref{fig:landmark-catalog}. Punkty sylwetki mają stałe numery od 0 do
+32 (model MediaPipe Pose), a punkty dłoni od 0 (nadgarstek) do 20 (model
+MediaPipe Hands), przy czym w każdym palcu cztery kolejne numery biegną od
+nasady do koniuszka. Każdy punkt opisują trzy wartości: $x$ i $y$
+znormalizowane do szerokości i wysokości klatki oraz $z$, czyli względna
+głębokość (dla sylwetki względem środka bioder, dla dłoni względem
+nadgarstka). Platforma zapisuje wszystkie 75 punktów, czyli 225 wartości na
+klatkę (tabela~\ref{tab:landmark-vector}). Model wybiera z nich punkty
+sylwetki 11--16 oraz obie dłonie, co daje 48 punktów i wektor o 144
+wymiarach. Pominięte punkty twarzy i nóg niewiele wnoszą do rozpoznawania
+znaków rękami, a nogi zwykle są poza kadrem kamery.
+
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.7\textwidth]{figures/gloss-recognition/mediapipe-holistic-landmarks.png}
-  \caption{Układ punktów charakterystycznych MediaPipe Holistic (poza, twarz i dłonie).}
-  \label{fig:mediapipe-holistic-landmarks}
+  \resizebox{\textwidth}{!}{\input{figures/gloss-recognition/landmark-catalog.tex}}
+  \caption{Numeracja punktów charakterystycznych MediaPipe i układ wartości
+    jednej klatki. Wyróżnione punkty sylwetki (11--16) i wszystkie punkty dłoni
+    trafiają do modelu; z zapisu platformy (225 wartości) powstaje wektor
+    wejściowy o 144 wartościach.}
+  \label{fig:landmark-catalog}
 \end{figure}
 
 Proces przetwarzania wstępnego przebiega w następujących etapach:
 
 \begin{enumerate}
   \item \textbf{Sprawdzenie aktywności dłoni} -- obecność dłoni jest oceniana
-        w całej sekwencji; jeśli dana dłoń jest nieobecna w większości klatek,
-        jej współrzędne punktów charakterystycznych są zastępowane pozycją
-        odpowiadającego jej stawu barkowego w tych klatkach. Zapewnia to modelowi
+        w całej sekwencji; jeśli dana dłoń występuje w mniej niż 15\% klatek
+        (gest jednoręczny), jej punkty we wszystkich klatkach są zastępowane
+        pozycją barku po tej samej stronie (punkt 11 lub 12 na
+        rysunku~\ref{fig:landmark-catalog}). Zapewnia to modelowi
         stabilny, zakotwiczony anatomicznie punkt zastępczy zamiast eksponowania
         go na w dużej mierze brakujący tor współrzędnych, który w przeciwnym
         razie mógłby prowadzić do powstawania przypadkowych gradientów lub
@@ -116,8 +131,8 @@ Proces przetwarzania wstępnego przebiega w następujących etapach:
         jednoczesnym zachowaniu zasadniczego przebiegu ruchu;
   \item \textbf{Normalizacja przestrzenna} -- współrzędne punktów
         charakterystycznych są normalizowane poprzez przesunięcie początku
-        układu współrzędnych do punktu środkowego pomiędzy dwoma barkami oraz
-        przeskalowanie względem odległości między barkami, dzięki czemu
+        układu współrzędnych do punktu środkowego pomiędzy barkami (punkty 11
+        i 12) oraz przeskalowanie względem odległości między nimi, dzięki czemu
         reprezentacja staje się niezmienna względem bezwzględnego położenia
         osoby migającej i jej fizycznej skali w kadrze;
   \item \textbf{Próbkowanie czasowe} -- każda wstępnie przetworzona sekwencja
@@ -130,12 +145,12 @@ Proces przetwarzania wstępnego przebiega w następujących etapach:
 \label{sec:gloss-recognition-model}
 
 Dla pełnego nagrania gestu każda klatka jest przetwarzana za pomocą MediaPipe
-w celu wyodrębnienia punktów charakterystycznych szkieletu obejmujących pozę
-ciała, dłonie i twarz. Aby uzyskać reprezentacje niezmienne względem pozy
+w celu wyodrębnienia punktów charakterystycznych ramion i dłoni
+(rysunek~\ref{fig:landmark-catalog}). Aby uzyskać reprezentacje niezmienne względem pozy
 i wyeliminować zależność od bezwzględnego położenia ciała w kadrze, współrzędne
 punktów charakterystycznych są normalizowane, a każdy zestaw punktów dla
 pojedynczej klatki jest spłaszczany do ciągłego wektora $\mathbb{R}^L$, gdzie
-$L$ oznacza całkowitą liczbę współrzędnych punktów charakterystycznych.
+$L = 144$ to całkowita liczba współrzędnych punktów charakterystycznych.
 Spłaszczenie usuwa jawną strukturę topologiczną grafu szkieletu -- anatomiczne
 połączenia pomiędzy punktami (np. fakt, że nadgarstek jest stawem nadrzędnym
 względem kości śródręcza) -- dlatego model musi w sposób niejawny wnioskować

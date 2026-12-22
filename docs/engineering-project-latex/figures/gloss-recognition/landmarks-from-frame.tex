@@ -1,0 +1,46 @@
+%% Od klatki wideo do punktów charakterystycznych (rysunek fig:landmarks-from-frame).
+%% Kolory: figures/thesis-style.tex. Klatka i punkty pochodzą z nagrania PJM (data-collection, id 16, glosa DZIEŃ, klatka 64);
+%% współrzędne: landmarks-from-frame-points.tex.
+\input{figures/gloss-recognition/landmarks-from-frame-points.tex}
+\begin{tikzpicture}[
+    panel/.style={draw=diagline, line width=0.4pt, inner sep=0pt, anchor=south west},
+    panelcap/.style={font=\sffamily\footnotesize, anchor=north, align=center, text width=5.2cm},
+  ]
+  \def\pw{4.4}\def\ph{3.3}\def\gap{0.9}
+
+  % (a) klatka
+  \node[panel] (a) at (0,0)
+    {\includegraphics[width=\pw cm,height=\ph cm]{figures/gloss-recognition/pjm-dzien-f64.jpg}};
+
+  % (b) klatka z wszystkimi zapisanymi punktami
+  \begin{scope}[shift={({\pw+\gap},0)},
+      lmline/.style={draw=white, line width=0.6pt},
+      lmpoint/.style={fill=shotmarkfill, draw=black!70, line width=0.15pt}]
+    \node[panel] (b) at (0,0)
+      {\includegraphics[width=\pw cm,height=\ph cm]{figures/gloss-recognition/pjm-dzien-f64.jpg}};
+    \def\lmr{0.9pt}
+    \begin{scope}
+      \clip (0,0) rectangle (\pw,\ph);
+      \landmarksAll
+    \end{scope}
+  \end{scope}
+
+  % (c) same punkty wejściowe modelu
+  \begin{scope}[shift={({2*(\pw+\gap)},0)},
+      lmline/.style={draw=diaghead, line width=0.6pt},
+      lmpoint/.style={fill=diaghead}]
+    \node[panel, fill=white, minimum width=\pw cm, minimum height=\ph cm] (c) at (0,0) {};
+    \def\lmr{0.9pt}
+    \begin{scope}
+      \clip (0,0) rectangle (\pw,\ph);
+      \landmarksModel
+    \end{scope}
+  \end{scope}
+
+  \draw[call] (a.east) -- (b.west);
+  \draw[call] (b.east) -- (c.west);
+
+  \node[panelcap] at (a.south) [yshift=-1.5mm] {(a) klatka nagrania};
+  \node[panelcap] at (b.south) [yshift=-1.5mm] {(b) wszystkie punkty MediaPipe: \\ 33 sylwetki i 2 $\times$ 21 dłoni};
+  \node[panelcap] at (c.south) [yshift=-1.5mm] {(c) wejście modelu: barki, łokcie, \\ nadgarstki i 2 $\times$ 21 dłoni};
+\end{tikzpicture}

@@ -1,0 +1,86 @@
+%% Katalog punktów charakterystycznych MediaPipe i układ wektora cech (rysunek fig:landmark-catalog).
+%% Kolory: figures/thesis-style.tex. Sylwetka i dłoń są schematyczne (numeracja według MediaPipe Pose i MediaPipe Hands);
+%% punkty używane przez model są wyróżnione, pozostałe wyszarzone. Pasek na dole: kolejność wartości w jednej klatce.
+\begin{tikzpicture}[
+    used/.style={fill=diaghead},
+    unused/.style={fill=diagmuted!70},
+    bone/.style={draw=diagline, line width=0.6pt},
+    boneused/.style={draw=diaghead, line width=1pt},
+    num/.style={font=\sffamily\tiny, inner sep=1pt, text=diagline},
+    numused/.style={font=\sffamily\tiny\bfseries, inner sep=1pt, text=diaghead},
+    ttl/.style={font=\sffamily\footnotesize\bfseries, anchor=south},
+    seg/.style={draw=diagline, line width=0.4pt, minimum height=0.6cm, inner sep=0pt,
+                font=\sffamily\scriptsize, align=center, anchor=west},
+  ]
+
+  % ===== sylwetka (MediaPipe Pose, 33 punkty); lewa strona osoby jest po prawej stronie rysunku =====
+  \begin{scope}[shift={(3.2,4.0)}]
+    \foreach \i/\x/\y in {0/0/4.15, 1/0.28/4.6, 2/0.5/4.63, 3/0.72/4.6, 4/-0.28/4.6, 5/-0.5/4.63, 6/-0.72/4.6,
+        7/1.1/4.35, 8/-1.1/4.35, 9/0.35/3.8, 10/-0.35/3.8,
+        11/1.2/2.9, 12/-1.2/2.9, 13/1.9/1.75, 14/-1.9/1.75, 15/2.5/0.65, 16/-2.5/0.65,
+        17/2.95/0.3, 18/-2.95/0.3, 19/2.75/0.0, 20/-2.75/0.0, 21/2.35/0.15, 22/-2.35/0.15,
+        23/0.7/0.5, 24/-0.7/0.5, 25/0.75/-1.3, 26/-0.75/-1.3, 27/0.8/-3.0, 28/-0.8/-3.0,
+        29/0.6/-3.3, 30/-0.6/-3.3, 31/1.2/-3.4, 32/-1.2/-3.4}
+      \coordinate (P\i) at (\x,\y);
+    \draw[diagmuted!60, line width=0.5pt] (0,4.3) ellipse (1.4 and 1.0);
+    \foreach \a/\b in {0/1,1/2,2/3,3/7,0/4,4/5,5/6,6/8,9/10,11/23,12/24,23/24,
+        15/17,15/19,15/21,17/19,16/18,16/20,16/22,18/20,
+        23/25,25/27,27/29,29/31,27/31,24/26,26/28,28/30,30/32,28/32}
+      \draw[bone] (P\a) -- (P\b);
+    \foreach \a/\b in {11/12,11/13,13/15,12/14,14/16}
+      \draw[boneused] (P\a) -- (P\b);
+    \foreach \i in {0,...,10,17,18,...,32} \fill[unused] (P\i) circle (1.3pt);
+    \foreach \i in {11,...,16} \fill[used] (P\i) circle (2pt);
+    % numery
+    \foreach \i/\d in {0/below, 9/below, 10/below, 7/right, 8/left,
+        17/right, 18/left, 19/below, 20/below, 21/left, 22/right,
+        23/right, 24/left, 25/right, 26/left, 27/right, 28/left,
+        29/below, 30/below, 31/right, 32/left}
+      \node[num, \d] at (P\i) {\i};
+    \foreach \i/\d in {1/above, 2/above, 3/above, 4/above, 5/above, 6/above}
+      \node[num, \d] at (P\i) {\i};
+    \foreach \i/\d in {11/above right, 12/above left, 13/right, 14/left, 15/above right, 16/above left}
+      \node[numused, \d, inner sep=2pt] at (P\i) {\i};
+    \node[ttl] (posettl) at (0,5.4) {Sylwetka (MediaPipe Pose)};
+  \end{scope}
+
+  % ===== dłoń (MediaPipe Hands, 21 punktów), widok od strony wnętrza prawej dłoni =====
+  \begin{scope}[shift={(8.9,1.4)}, scale=1.05]
+    \foreach \i/\x/\y in {0/0/0, 1/-0.8/0.45, 2/-1.35/0.95, 3/-1.75/1.4, 4/-2.05/1.85,
+        5/-0.6/1.9, 6/-0.72/2.7, 7/-0.8/3.25, 8/-0.86/3.75,
+        9/0/2.0, 10/0/2.85, 11/0/3.45, 12/0/4.0,
+        13/0.55/1.85, 14/0.66/2.6, 15/0.74/3.15, 16/0.8/3.6,
+        17/1.05/1.55, 18/1.3/2.1, 19/1.45/2.5, 20/1.57/2.88}
+      \coordinate (H\i) at (\x,\y);
+    \foreach \a/\b in {0/1,1/2,2/3,3/4,0/5,5/6,6/7,7/8,5/9,9/10,10/11,11/12,9/13,13/14,14/15,15/16,13/17,0/17,17/18,18/19,19/20}
+      \draw[boneused] (H\a) -- (H\b);
+    \foreach \i in {0,...,20} \fill[used] (H\i) circle (2pt);
+    \foreach \i/\d in {0/below, 1/below left, 2/below left, 3/below left, 4/left, 5/left, 6/left, 7/left, 8/above,
+        9/below, 10/right, 11/right, 12/above, 13/below, 14/right, 15/right, 16/above,
+        17/right, 18/right, 19/right, 20/above}
+      \node[numused, \d, inner sep=2pt] at (H\i) {\i};
+    \node[ttl] at (0,4.25) {Dłoń (MediaPipe Hands)};
+    \node[font=\sffamily\scriptsize, anchor=north west, align=left, text=diagline] at (2.1,2.3) {%
+      0 \ nadgarstek \\ 1--4 \ kciuk \\ 5--8 \ palec wskazujący \\ 9--12 \ palec środkowy \\
+      13--16 \ palec serdeczny \\ 17--20 \ palec mały \\[2pt]
+      w każdym palcu kolejno \\ od nasady do koniuszka};
+  \end{scope}
+
+  % ===== układ wartości jednej klatki =====
+  \def\u{0.06}  % cm na jedną wartość
+  \node[font=\sffamily\scriptsize\bfseries, anchor=south west] at (0,-1.05) {Zapis klatki w data-collection: 75 punktów $\times$ (x, y, z) = 225 wartości};
+  \node[seg, fill=filldata, minimum width={33*\u cm}] (dcp0) at (0,-1.45) {sylwetka 0--10};
+  \node[seg, fill=diaghead!35, minimum width={18*\u cm}] (dcp) at (dcp0.east) {11--16};
+  \node[seg, fill=filldata, minimum width={48*\u cm}] (dcp2) at (dcp.east) {sylwetka 17--32};
+  \node[seg, fill=fillapp, minimum width={63*\u cm}] (dcl) at (dcp2.east) {lewa dłoń 0--20 (63)};
+  \node[seg, fill=fillapp, minimum width={63*\u cm}] (dcr) at (dcl.east) {prawa dłoń 0--20 (63)};
+
+  \node[seg, fill=diaghead!35, minimum width={18*\u cm}] (mp) at ({33*\u},-3.0) {11--16};
+  \node[seg, fill=fillapp, minimum width={63*\u cm}] (ml) at (mp.east) {lewa dłoń (63)};
+  \node[seg, fill=fillapp, minimum width={63*\u cm}] (mr) at (ml.east) {prawa dłoń (63)};
+  \node[font=\sffamily\scriptsize\bfseries, anchor=north west] at ($(mp.south west)+(0,-0.1)$) {Wejście modelu: 48 punktów $\times$ (x, y, z) = 144 wartości};
+
+  \draw[call] (dcp.south) -- (mp.north);
+  \draw[call] (dcl.south) -- (ml.north);
+  \draw[call] (dcr.south) -- (mr.north);
+\end{tikzpicture}
