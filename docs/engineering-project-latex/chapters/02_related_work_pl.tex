@@ -102,7 +102,7 @@ podejść klasyfikacyjnych omówionych poniżej.
 
 Omówione publikacje wykorzystują różnorodne zbiory danych, które stanowią również
 punkt odniesienia przy projektowaniu porównania modeli w niniejszej pracy.
-\textbf{WLASL} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
+\textbf{WLASL}~\cite{li2020wlasl} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
 do porównania wyników uzyskiwanych dla dużego zasobu słownictwa prezentowanego
 przez wiele osób migających z wynikami dla mniejszego zasobu zarejestrowanego
 w kontrolowanych warunkach. \textbf{AUTSL} to duży multimodalny zbiór danych
@@ -112,8 +112,7 @@ szkieletowych udostępnionego wraz z modelem ST-GCN \cite{correia2019stgcn}.
 \textbf{IISL2020} to autorski zbiór danych obejmujący jedenaście klas, używany
 do oceny architektury z ułożonymi kolejno warstwami LSTM i GRU
 w pracy \cite{deepsign2022}. W niniejszej pracy porównanie modeli rozpoznawania
-izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}
-(Microsoft, 2023), szczegółowo opisanym
+izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}~\cite{desai2023aslcitizen}, szczegółowo opisanym
 w podrozdziale~\ref{sec:gloss-recognition-dataset}.
 
 \todo[inline]{DO UZUPEŁNIENIA: tabela zbiorów (zbiór, język, zadanie, liczba osób migających, rozmiar), m.in. ASL Citizen, WLASL, RWTH-PHOENIX-Weather 2014T, AUTSL; osobny akapit o PJM (korpus lingwistyczny a zbiory do uczenia) i wniosek o luce w danych; akapit wyżej przepisać, bo odwołuje się do prac omawianych dopiero w podrozdziale~\ref{sec:video-to-gloss-methods}.}
@@ -130,7 +129,7 @@ w podrozdziale~\ref{sec:gloss-recognition-dataset}.
 %% Pytania: II.4 (przegląd konkretnych modeli), II.1 (trend: skala, tłumaczenie bez glos).
 %% Przygotowuje: rozdz. 5 i 6.
 
-\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Prace \cite{agri2021bilstm} najwyżej jedno zdanie; \cite{modalities2022review} i \cite{deepsign2022} zastąpić, jeśli znajdzie się lepsze źródło; opis \cite{adaloglou2021comprehensive} sprawdzić z pełnym tekstem (modele grafowe), wynik \cite{bohacek2022spoter} dotyczy podzbioru WLASL100.}
+\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Prace \cite{agri2021bilstm} najwyżej jedno zdanie; \cite{modalities2022review} i \cite{deepsign2022} zastąpić, jeśli znajdzie się lepsze źródło; opis \cite{adaloglou2021comprehensive} sprawdzić z pełnym tekstem (modele grafowe).}
 
 W tym podrozdziale przedstawiono przegląd proponowanych w literaturze architektur
 rozpoznawania izolowanych znaków migowych oraz ciągłych wypowiedzi migowych,
@@ -151,7 +150,7 @@ między osobami i ich odległości od kamery, oraz schemat augmentacji dostosowa
 do danych szkieletowych (losowy obrót stawów, skalowanie i zniekształcenia zbliżone
 do perspektywicznych, stosowane bezpośrednio do punktów kluczowych zamiast do
 pikseli). Raportowane wyniki wskazują na dokładność top-1 wynoszącą 63,18\%
-na większym zbiorze WLASL, obejmującym wiele osób migających, wobec 100\%
+na podzbiorze WLASL100 (100 glos) zbioru WLASL~\cite{li2020wlasl}, obejmującym wiele osób migających, wobec 100\%
 na mniejszym zbiorze LSA64, zarejestrowanym w bardziej kontrolowanych warunkach.
 Pokazuje to, że lekka architektura pozwala znacząco ograniczyć rozmiar modelu
 oraz koszt wnioskowania kosztem pewnego spadku dokładności na zróżnicowanych danych
