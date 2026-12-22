@@ -1,0 +1,71 @@
+%% Zadania automatycznego przetwarzania języka migowego (rysunek fig:slt-problem-overview).
+%% Kolory: figures/thesis-style.tex. Przykład PJM ze wstępu (Rutkowski, Łozińska 2016): ,,Ile masz lat?'' = TY ŻYCIE ILE.
+%% Sylwetki są schematyczne (bez nagrań osób). Wyróżniona strzałka: zakres niniejszej pracy (wideo -> glosy).
+\begin{tikzpicture}[
+    flow/.style={draw=diagline, line width=0.6pt, -{Stealth[length=1.8mm]}},
+    scope/.style={draw=diaghead, line width=2pt, -{Stealth[length=2.8mm]}},
+    bar/.style={draw=diagline, line width=0.4pt, rounded corners=2pt, minimum width=14cm, minimum height=0.65cm,
+                inner sep=0pt, anchor=south west},
+    panel/.style={draw=diagline, line width=0.4pt, rounded corners=2pt},
+    ttl/.style={font=\sffamily\footnotesize\bfseries, anchor=south west, inner sep=1pt},
+    lbl/.style={font=\sffamily\scriptsize, text=diagline},
+    gl/.style={font=\sffamily\scriptsize, text=diagline, anchor=north},
+  ]
+  % schematyczna sylwetka: \signer{x}{y}{łokieć L}{dłoń L}{łokieć P}{dłoń P}{wypełnienie}
+  % (współrzędne łokci i dłoni względnie do środka sylwetki; L/P z perspektywy patrzącego)
+  \newcommand{\signer}[7]{%
+    \begin{scope}[shift={(#1,#2)}]
+      \fill[#7] (0,1.12) circle (0.17);
+      \fill[#7, rounded corners=2pt] (-0.32,0.86) -- (0.32,0.86) -- (0.26,0.05) -- (-0.26,0.05) -- cycle;
+      \draw[#7, line width=2.2pt, line cap=round, line join=round] (-0.3,0.8) -- ++#3 -- ++#4;
+      \draw[#7, line width=2.2pt, line cap=round, line join=round] (0.3,0.8) -- ++#5 -- ++#6;
+    \end{scope}}
+
+  % ===== nagranie wideo (prawy górny panel) =====
+  \filldraw[panel, fill=fillfront, draw=diaghead, line width=1pt] (7.8,3.4) rectangle (14,5.75);
+  \node[ttl] at (7.8,5.8) {Nagranie wideo};
+  \foreach \i/\x in {1/8.1, 2/9.6, 3/11.1, 4/12.6} {
+    \fill[white, draw=diagline!60, line width=0.3pt] (\x,3.65) rectangle ++(1.3,1.85);
+  }
+  \signer{8.75}{3.75}{(-0.12,-0.4)}{(-0.04,-0.36)}{(0.12,-0.4)}{(0.04,-0.36)}{diagline}
+  \signer{10.25}{3.75}{(-0.12,-0.38)}{(0.22,0.08)}{(0.12,-0.4)}{(0.04,-0.36)}{diagline}
+  \signer{11.75}{3.75}{(-0.18,-0.32)}{(0.34,0.22)}{(0.12,-0.4)}{(0.04,-0.36)}{diagline}
+  \signer{13.25}{3.75}{(-0.2,-0.3)}{(0.12,0.42)}{(0.2,-0.3)}{(-0.12,0.42)}{diagline}
+  \draw[flow, draw=diagline!70] (8.1,3.53) -- (13.3,3.53) node[lbl, right, inner sep=2pt] {$t$};
+
+  % ===== awatar (lewy górny panel) =====
+  \fill[panel, fill=fillapp] (0,3.4) rectangle (6.2,5.75);
+  \node[ttl] at (0,5.8) {Animacja awatara};
+  \signer{1.0}{4.05}{(-0.12,-0.38)}{(0.22,0.08)}{(0.12,-0.4)}{(0.04,-0.36)}{diagmuted}
+  \signer{2.55}{4.05}{(-0.18,-0.32)}{(0.34,0.22)}{(0.12,-0.4)}{(0.04,-0.36)}{diagmuted}
+  \signer{4.1}{4.05}{(-0.2,-0.3)}{(0.12,0.42)}{(0.2,-0.3)}{(-0.12,0.42)}{diagmuted}
+  \node at (5.3,4.6) {$\cdots$};
+  \node[gl] at (1.0,4.0) {TY};
+  \node[gl] at (2.55,4.0) {ŻYCIE};
+  \node[gl] at (4.1,4.0) {ILE};
+
+  % ===== glosy =====
+  \node[bar, fill=filldata] (gloss) at (0,1.95) {};
+  \node[font=\sffamily\small] at (7,2.275) {TY \quad ŻYCIE \quad ILE};
+  \node[ttl] at (0,2.65) {Glosy};
+  \node[lbl, anchor=east] at (13.85,2.275) {mimika pytania pominięta};
+
+  % ===== tekst =====
+  \node[bar, fill=white] (text) at (0,0) {\small Ile masz lat?};
+  \node[ttl] at (0,0.7) {Tekst w języku polskim};
+
+  % ===== zadania =====
+  \draw[scope] (11,3.4) -- node[lbl, left, text=diaghead, font=\sffamily\scriptsize\bfseries] {wideo $\rightarrow$ glosy} (11,2.6);
+  \draw[flow] (11,1.95) -- node[lbl, left] {glosy $\rightarrow$ tekst} (11,0.65);
+  \draw[flow] (4.4,0.65) -- node[lbl, right] {tekst $\rightarrow$ glosy} (4.4,1.95);
+  \draw[flow] (4.4,2.6) -- node[lbl, right] {glosy $\rightarrow$ awatar} (4.4,3.4);
+  \node[font=\sffamily\scriptsize\bfseries, text=diaghead, anchor=west, align=left] at (11.15,3.0) {zakres pracy};
+
+  % tłumaczenie bez glos (bezpośrednie)
+  \draw[flow, rounded corners=6pt] (14,4.6) -- (14.5,4.6) -- node[lbl, rotate=-90, anchor=south, inner sep=3pt] {wideo $\rightarrow$ tekst} (14.5,0.325) -- (14,0.325);
+  \draw[flow, rounded corners=6pt] (0,0.325) -- (-0.5,0.325) -- node[lbl, rotate=90, anchor=south, inner sep=3pt] {tekst $\rightarrow$ wideo} (-0.5,4.6) -- (0,4.6);
+
+  % strony
+  \node[lbl, anchor=north, font=\sffamily\scriptsize\itshape] at (11,-0.1) {rozpoznawanie};
+  \node[lbl, anchor=north, font=\sffamily\scriptsize\itshape] at (4.4,-0.1) {generowanie};
+\end{tikzpicture}
