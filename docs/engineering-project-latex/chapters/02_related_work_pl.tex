@@ -9,7 +9,16 @@
 \section{Podstawy teoretyczne i przegląd rozwiązań}
 \label{chap:related-work}
 
-\todo[inline]{DO UZUPEŁNIENIA: krótki wstęp rozdziału: dwie części (podstawy teoretyczne potrzebne do czytania rozdziałów 4--7 oraz przegląd rozwiązań w kolejności tych rozdziałów).}
+Rozdział składa się z dwóch części. Podstawy teoretyczne
+(podrozdział~\ref{sec:theory}) wprowadzają pojęcia potrzebne w dalszych
+rozdziałach i idą śladem przetwarzania: od budowy znaku migowego i zadań
+automatycznego przetwarzania, przez reprezentację ruchu, modelowanie sekwencji
+i uczenie przy małej liczbie przykładów, po rozpoznawanie w strumieniu wideo.
+Przegląd rozwiązań (podrozdział~\ref{sec:review}) omawia zbiory danych, sposoby
+ich zbierania i opisu, metody rozpoznawania oraz systemy wspierające naukę,
+w kolejności rozdziałów~\ref{chap:annotation-platform}--\ref{chap:educational-platform}.
+Rozdział zamyka podsumowanie, które umiejscawia niniejszą pracę na tle
+omówionych rozwiązań.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Podstawy teoretyczne}
@@ -145,7 +154,7 @@ a model SPOTER działa wyłącznie na nich~\cite{bohacek2022spoter}. Wektor
 kilkuset liczb na klatkę jest też znacznie mniejszy od obrazu i nie zawiera
 obrazu twarzy ani otoczenia. Ceną jest utrata części informacji. W systemie opisanym w pracy
 pomijane są punkty twarzy, a wraz z nimi mimika, która w języku migowym pełni
-funkcje gramatyczne (rozdział~\ref{chap:introduction}). Model dziedziczy też
+funkcje gramatyczne (podrozdział~\ref{sec:sign-structure}). Model dziedziczy też
 błędy estymatora: dłoń niewykryta w części klatek, na przykład przy szybkim
 ruchu lub zasłonięciu, trzeba uzupełnić w przetwarzaniu wstępnym
 (podrozdział~\ref{sec:gloss-recognition-preprocessing}).
@@ -188,18 +197,17 @@ w podrozdziale~\ref{sec:gloss-recognition-model}.
 
 Rozpoznawanie glos na podstawie wideo jest nietrywialne nawet w wariancie
 izolowanym, w którym każde nagranie wejściowe zawiera pojedynczy, uprzednio
-wyodrębniony znak. Znak odpowiadający tej samej glosie jest wykonywany odmiennie
-przez różne osoby migające: różnice w układzie dłoni, trajektorii ruchu, tempie
-migania i proporcjach ciała powodują znaczną zmienność wewnątrzklasową.
-Konwencjonalne klasyfikatory z funkcją softmax, które dzielą przestrzeń wejściową
-za pomocą ustalonych granic decyzyjnych, słabo radzą sobie z uwzględnianiem tej
-zmienności, szczególnie przy ograniczonej ilości danych, typowej dla korpusów
-języka migowego. Obserwacja ta uzasadnia przyjęte w niniejszej pracy podejście do
-rozpoznawania izolowanych glos oparte na wyszukiwaniu i uczeniu metryki
-(zob. rozdział~\ref{chap:isolated-gloss-recognition}), w odróżnieniu od dominujących
-podejść klasyfikacyjnych.
+wyodrębniony znak. Ten sam znak jest wykonywany odmiennie przez różne osoby
+migające: różnice w układzie dłoni, trajektorii ruchu, tempie migania
+i proporcjach ciała powodują znaczną zmienność wewnątrzklasową, a w zbiorach
+języka migowego na jeden znak przypada zwykle niewiele nagrań
+(podrozdział~\ref{sec:existing-systems-benchmarks}). Większość metod
+omówionych w podrozdziale~\ref{sec:video-to-gloss-methods} rozwiązuje to
+zadanie jako klasyfikację. W niniejszej pracy przyjęto podejście oparte na
+uczeniu metryki i wyszukiwaniu
+(rozdział~\ref{chap:isolated-gloss-recognition}), z powodów opisanych poniżej.
 
-Klasyfikator z warstwą softmax ma ponadto stałą listę klas, ustaloną przed
+Klasyfikator z warstwą softmax ma stałą listę klas, ustaloną przed
 treningiem. Dodanie nowego znaku wymaga zmiany warstwy wyjściowej i ponownego
 treningu, a dobre wyniki osiąga się dopiero przy wielu przykładach na klasę.
 Uczenie metryki odwraca ten układ. Sieć nie uczy się nazw klas, lecz
@@ -533,4 +541,49 @@ poprawności znaku, a nie wskazania, który jego parametr wykonano źle.
 \label{sec:related-work-summary}
 %% Podsumowanie prozą, bez tabeli.
 
-\todo[inline]{DO UZUPEŁNIENIA: podsumowanie prozą: gdzie jest praca względem omówionych rozwiązań (reprezentacja, zadanie, sposób uczenia, dane, język, zastosowanie) i co z tego wynika dla rozdziałów 3--7.}
+Zadaniem pracy jest tłumaczenie w przyjętym w niej rozumieniu, czyli przekład
+nagrania wypowiedzi w PJM na zapis glosowy
+(podrozdział~\ref{sec:slr-slt-background}). Podstawowym wariantem jest
+rozpoznawanie znaków izolowanych; w strumieniu z kamery ten sam model daje
+ciąg glos dzięki wykrywaniu aktywności i oknu przesuwnemu
+(podrozdział~\ref{sec:stream-recognition}), bez uczenia na nagraniach
+ciągłych, których dla PJM brakuje.
+
+Wejściem modelu są punkty charakterystyczne MediaPipe: obie dłonie oraz barki,
+łokcie i nadgarstki, podobnie jak w modelu SPOTER i bibliotece OpenHands
+(podrozdział~\ref{sec:motion-representation}). Taka reprezentacja jest lekka,
+nie zawiera obrazu twarzy ani otoczenia i ułatwia działanie na żywo, ale
+pomija elementy niemanualne (podrozdział~\ref{sec:sign-structure}).
+Zamiast klasyfikatora z ustaloną listą klas, przeważającego wśród metod
+z podrozdziału~\ref{sec:video-to-gloss-methods}, zastosowano uczenie metryki
+i wyszukiwanie najbliższego wzorca w indeksie FAISS
+(podrozdział~\ref{sec:few-shot-learning}). Nową glosę dodaje się przez
+dopisanie jej nagrań wzorcowych do indeksu, bez ponownego treningu, co
+odpowiada sytuacji języka, dla którego zbiór opisanych znaków rośnie stopniowo.
+
+Dla PJM istnieją duże zasoby lingwistyczne, ale brakuje zbioru przygotowanego
+do uczenia modeli rozpoznawania (podrozdział~\ref{sec:existing-systems-benchmarks}).
+Dlatego częścią pracy jest platforma do zbierania i opisu nagrań, działająca
+w modelu społecznościowym, podobnie jak przy zbiorze ASL Citizen, ze
+standardem anotacji i eksportem zawierającym wyłącznie punkty charakterystyczne
+(podrozdział~\ref{sec:data-collection-practices}). Metody dobrano na podzbiorze
+32 glos zbioru ASL Citizen, a następnie sprawdzono na własnym zbiorze PJM
+obejmującym 7 glos i 250 nagrań. Zbiór PJM jest więc mały w porównaniu ze
+zbiorami omówionymi w podrozdziale~\ref{sec:existing-systems-benchmarks},
+a losowy podział nagrań w obrębie glos sprawia, że wyniki są górnym
+oszacowaniem skuteczności dla nowych osób.
+
+Rozpoznawanie udostępniono w platformie do nauki, która ocenia znak wykonany
+przed kamerą internetową. Wśród omówionych rozwiązań takie narzędzia są
+prototypami badawczymi dla ASL, a dla PJM nie znaleziono żadnego
+(podrozdział~\ref{sec:learning-systems}).
+
+Wkładem pracy nie jest więc nowy model o najlepszym wyniku na publicznym
+zbiorze testowym, lecz pełny cykl dla PJM: od zebrania i opisania nagrań,
+przez model i działanie na strumieniu z kamery, po zastosowanie w nauce.
+Kolejne rozdziały opisują ten cykl: rozdział~\ref{chap:system-concept}
+koncepcję całego systemu, rozdział~\ref{chap:annotation-platform} platformę
+do zbierania i anotacji danych, rozdział~\ref{chap:isolated-gloss-recognition}
+model dla izolowanych glos, rozdział~\ref{chap:realtime-recognition} działanie
+w czasie rzeczywistym, a rozdział~\ref{chap:educational-platform} platformę
+do nauki.

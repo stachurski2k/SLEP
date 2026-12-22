@@ -44,8 +44,11 @@ Zadania te oraz miejsce niniejszego projektu wśród nich omówiono bardziej
 szczegółowo w rozdziale~\ref{chap:related-work}.
 
 Dostępność danych jest nierówna między językami migowymi. Najwięcej
-opisanych nagrań i gotowych modeli powstało dla ASL i DGS, natomiast dla PJM
-publicznie dostępnych nagrań opisanych glosami jest niewiele. Brak danych
+opisanych nagrań i gotowych modeli powstało dla ASL i DGS. Dla PJM istnieją
+duże zasoby lingwistyczne, takie jak korpus i słownik, ale brakuje zbioru
+przygotowanego do uczenia modeli rozpoznawania: z wieloma osobami migającymi,
+tymi samymi znakami w wielu wykonaniach i licencją pozwalającą na trening
+(podrozdział~\ref{sec:existing-systems-benchmarks}). Brak takich danych
 utrudnia zarówno trenowanie modeli rozpoznawania, jak i budowę narzędzi,
 które mogłyby z nich korzystać, na przykład aplikacji wspierających naukę
 języka migowego przez osoby słyszące.
@@ -53,8 +56,9 @@ języka migowego przez osoby słyszące.
 \subsection{Problem i cel pracy}
 \label{sec:goals-scope}
 
-Problemem rozwiązywanym w pracy jest rozpoznawanie znaków PJM na podstawie
-obrazu z kamery w sytuacji, gdy dostępnych nagrań jest niewiele. Problem ten
+Problemem rozwiązywanym w pracy jest tłumaczenie wypowiedzi w PJM z obrazu
+kamery na zapis glosowy w sytuacji, gdy brakuje nagrań przygotowanych do
+uczenia modeli. Problem ten
 ma trzy części: dane trzeba zebrać i opisać, model musi działać przy małej
 liczbie przykładów na znak, a rozpoznawanie musi odbywać się na bieżąco,
 na strumieniu z kamery, a nie tylko na uprzednio wyciętych nagraniach.
@@ -149,8 +153,8 @@ osób migających jednocześnie.
 
 Dalsza część pracy ma następującą strukturę.
 Rozdział~\ref{chap:related-work} przedstawia podstawy teoretyczne oraz przegląd
-dotychczasowych badań i istniejących rozwiązań w zakresie rozpoznawania języka
-migowego.
+dotychczasowych badań i istniejących rozwiązań: zbiorów danych, metod
+rozpoznawania i systemów wspierających naukę języka migowego.
 Rozdział~\ref{chap:system-concept} opisuje koncepcję całego systemu: wymagania,
 architekturę, przepływ danych i najważniejsze decyzje projektowe.
 Rozdział~\ref{chap:annotation-platform} opisuje platformę stworzoną w celu
