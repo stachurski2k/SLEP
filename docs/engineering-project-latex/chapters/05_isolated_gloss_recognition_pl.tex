@@ -34,9 +34,9 @@ wizualizację t-SNE~\cite{vandermaaten2008tsne} oraz śledzenie odległości par
 Eksperymenty przedstawione w tym rozdziale przeprowadzono na podzbiorze zbioru
 danych ASL Citizen~\cite{desai2023aslcitizen}, wielkoskalowego korpusu amerykańskiego
 języka migowego, zebranego z naciskiem na różnorodność osób migających oraz
-wiarygodność warunków rzeczywistych. Pełny zbiór danych obejmuje 1{,}068
-opatrzonych adnotacjami nagrań migania, obejmujących szeroki zakres leksykalny.
-Na potrzeby benchmarku wybrano podzbiór 32 glos, reprezentujących różnorodne
+wiarygodność warunków rzeczywistych. Pełny zbiór obejmuje 83\,399 nagrań
+2731 znaków wykonanych przez 52 osoby~\cite{desai2023aslcitizen}.
+Na potrzeby benchmarku wybrano podzbiór 32 glos (1068 nagrań), reprezentujących różnorodne
 kategorie semantyczne -- przedmioty codziennego użytku, czynności, określenia
 czasowe, kolory oraz role społeczne:
 
@@ -390,33 +390,9 @@ Augmentacja nie zwiększa liczby zapisanych próbek. Zwiększa natomiast różno
 W zastosowanych encoderach wyjściowe reprezentacje kolejnych klatek są uśredniane wzdłuż osi czasu (mean(dim=1)). Otrzymany wektor przechodzi następnie przez głowicę embeddingu, która tworzy 64‑wymiarową reprezentację całego gestu.
 Pooling zapewnia stały rozmiar embeddingu i agreguje informację z całej sekwencji, ograniczając zależność reprezentacji od dokładnego położenia gestu w czasie. Jednocześnie uśrednianie może osłabiać wpływ krótkich, charakterystycznych fragmentów ruchu.
 
-\begin{figure}[htbp]
-  \centering
-  \begin{subfigure}[t]{0.55\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/train-results/val-class-full.png}
-    \caption{Trening pełny}
-    \label{fig:class_aug}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/train-results/val-class-no-aug.png}
-    \caption{Trening bez augmentacji}
-    \label{fig:class_no_aug}
-  \end{subfigure}
-  \begin{subfigure}[t]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/train-results/val-class-no-pool.png}
-    \caption{Trening bez poolingu}
-    \label{fig:class_no_pool}
-  \end{subfigure}
-  \caption{Porówniane wpływu metod treningu na wizualizacji t-SNE}
-  \label{fig:tsne-training-comparison}
-\end{figure}
-
 Trening wykorzystuje optymalizator Adam z początkowym współczynnikiem uczenia
-$\times10^{-4}$ oraz harmonogram Cosine Annealing with Warm Restarts
-($T_0=10$, $T_{mult}=0.5$, $\eta_{min}=1\times10^{-6}$;
+$3\times10^{-4}$ oraz harmonogram Cosine Annealing with Warm Restarts
+($T_0=30$, $T_{mult}=2$, $\eta_{min}=1\times10^{-6}$;
 Rysunek~\ref{fig:lr-schedule}), w którym współczynnik uczenia maleje zgodnie
 z krzywą cosinusoidalną od aktualnej wartości maksymalnej do $\eta_{min}$,
 po czym jest okresowo ponownie zwiększany; odstęp pomiędzy kolejnymi
@@ -432,35 +408,16 @@ enkoder bez zdominowania celu uczenia metrycznego.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.65\textwidth]{figures/gloss-recognition/lr-schedule.png}
+  \includegraphics[width=0.65\textwidth]{figures/gloss-recognition/lr-schedule.pdf}
   \caption{Harmonogram współczynnika uczenia w trakcie treningu.}
   \label{fig:lr-schedule}
 \end{figure}
 
-\newpage
 Od epoki 30 utrzymywana jest średnia krocząca wykładnicza (EMA) wag modelu
 ze współczynnikiem zaniku 0.98; od tego momentu model EMA jest używany
 wyłącznie do walidacji i zapisywania checkpointów zamiast surowego stanu
 parametrów, co zazwyczaj zapewnia bardziej stabilną i lepiej generalizującą
-ewaluację. 
-
-\begin{figure}[htbp]
-  \centering
-  \begin{subfigure}[t]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/train-results/train-full.png}
-    \caption{Przebieg treningu z EMA.}
-    \label{fig:train_full}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/train-results/train-no-ema.png}
-    \caption{Przebieg treningu bez EMA.}
-    \label{fig:train_no_ema}
-  \end{subfigure}
-  \caption{Porównanie przebiegu treningu z EMA i bez EMA.}
-  \label{fig:training-ema-comparison}
-\end{figure}
+ewaluację.
 
 Wydajność modelu oceniana jest na zbiorze walidacyjnym za pomocą
 dokładności 1-najbliższego sąsiada (1-NN) w nauczonej przestrzeni osadzeń --
@@ -489,52 +446,81 @@ pomiędzy parami różnych glos; wyższa wartość jest lepsza) oraz
 \emph{distance margin} (różnica pomiędzy średnią odległością par negatywnych
 i pozytywnych, podsumowująca strukturę dyskryminacyjną w jednej wartości).
 
+Tabela~\ref{tab:encoder-comparison} zestawia wyniki najlepszej epoki każdego enkodera,
+rysunek~\ref{fig:encoders-accuracy} przebieg dokładności w kolejnych epokach,
+rysunek~\ref{fig:encoders-loss} przebieg złożonej funkcji straty, a
+rysunek~\ref{fig:encoders-distances} odległości par w przestrzeni osadzeń.
+Wszystkie enkodery wytrenowano na tym samym podziale danych i z tym samym ziarnem
+losowości (jeden przebieg na enkoder).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Porównanie enkoderów czasowych na zbiorze walidacyjnym (32 glosy, 225 nagrań);
+    wartości dla najlepszej epoki, odległości liczone w partiach po 64 nagrania.}
+    \label{tab:encoder-comparison}
+    \begin{tabular}{p{2.0cm}p{1.7cm}p{2.2cm}p{2.1cm}p{2.1cm}p{1.6cm}p{1.8cm}}
+      \hline
+      \raggedright\textbf{Enkoder} & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Strata walidacyjna}
+      & \raggedright\textbf{Odl. par tej samej glosy} & \raggedright\textbf{Odl. par różnych glos}
+      & \raggedright\textbf{Margines} & \raggedright\textbf{Najlepsza epoka} \tabularnewline
+      \hline
+      Transformer & \textbf{91{,}11} & \textbf{0{,}556} & \textbf{0{,}528} & \textbf{1{,}429} & \textbf{0{,}901} & 240 \tabularnewline
+      BiGRU       & 86{,}67 & 0{,}712 & 0{,}699 & 1{,}413 & 0{,}714 & 164 \tabularnewline
+      GRU         & 86{,}22 & 0{,}685 & 0{,}732 & 1{,}412 & 0{,}680 & 240 \tabularnewline
+      BiLSTM      & 82{,}67 & 0{,}782 & 0{,}727 & 1{,}408 & 0{,}681 & 110 \tabularnewline
+      LSTM        & 82{,}67 & 0{,}716 & 0{,}742 & 1{,}401 & 0{,}659 & 135 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=1\textwidth]{figures/train-results/acc-per-model.png}
-  \caption{Dokłądność na zbiorze walidacyjnym.}
-  \label{fig:acc-per-model}
+  \includegraphics[width=\textwidth]{figures/train-results/encoders-accuracy.pdf}
+  \caption{Accuracy enkoderów na zbiorze walidacyjnym: (a) w najlepszej epoce, (b) w kolejnych
+  epokach treningu (punkt oznacza najlepszą epokę).}
+  \label{fig:encoders-accuracy}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=1\textwidth]{figures/train-results/train-val-loss.png}
-  \caption{Porównianie złożoności funkcji straty na treningu i walidacji.}
-  \label{fig:train-val-loss}
+  \includegraphics[width=\textwidth]{figures/train-results/encoders-loss.pdf}
+  \caption{Złożona funkcja straty na zbiorze treningowym i walidacyjnym w kolejnych epokach
+  (linia kropkowana: najlepsza epoka).}
+  \label{fig:encoders-loss}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.8\textwidth]{figures/train-results/pos-distances.png}\hfill
-  \includegraphics[width=0.8\textwidth]{figures/train-results/neg-distances.png}\hfill
-  \includegraphics[width=0.8\textwidth]{figures/train-results/diff-distances.png}\hfill
-  \caption{Odległość par pozytywnych, odległość par negatywnych oraz różnica między nimi dla pięciu analizowanych enkoderów czasowych.}
-  \label{fig:distance-metrics}
+  \includegraphics[width=\textwidth]{figures/train-results/encoders-distances.pdf}
+  \caption{Średnie odległości osadzeń na zbiorze walidacyjnym w najlepszej epoce: (a) pary
+  nagrań tej samej glosy, (b) pary nagrań różnych glos, (c) margines, czyli różnica (b) i (a).}
+  \label{fig:encoders-distances}
 \end{figure}
 
-\newpage 
-Jak przedstawiono na Rysunkach~\ref{fig:acc-per-model},
-\ref{fig:train-val-loss} oraz \ref{fig:distance-metrics}, enkoder Transformer osiąga najlepsze wyniki
-w większości raportowanych metryk, uzyskując najwyższą dokładność 1-NN
-(\textbf{91.11\%}), najniższą złożoną funkcję straty na zbiorz treningowym, największy margines
-odległości oraz najmniejszą odległość par pozytywnych. Jedynym wyjątkiem
-jest złożoność funkcji straty na zbiorze walidacyjnym, gdzie nieznacznie ustępuje enkoderowi BiLSTM; różnica ta jest jednak
-pomijalnie mała i nie wpływa znacząco na ogólny ranking. Łącznie wyniki te
-wskazują, że Transformer jest najbardziej skutecznym enkoderem czasowym
-w ramach proponowanej architektury. Cała dalsza analiza jest zatem
-prowadzona wyłącznie z wykorzystaniem enkodera Transformer.
+Transformer osiąga najlepszy wynik we wszystkich metrykach: najwyższą accuracy (91,11\%),
+najniższą stratę walidacyjną, najmniejszą odległość par tej samej glosy i największy margines.
+Uczy się też najszybciej: już po około 20 epokach przekracza 80\% accuracy, podczas gdy
+enkodery rekurencyjne osiągają ten poziom dopiero po ponad 100 epokach
+(rysunek~\ref{fig:encoders-accuracy}b). Odległość par różnych glos jest u wszystkich enkoderów
+prawie taka sama (1,40--1,43), więc przewaga Transformera wynika ze ściślejszego skupienia
+nagrań tej samej glosy, a nie z mocniejszego rozsunięcia różnych glos
+(rysunek~\ref{fig:encoders-distances}). Wersje dwukierunkowe sieci rekurencyjnych nie dają
+wyraźnej poprawy: BiGRU i GRU różnią się o jedno nagranie walidacyjne, a BiLSTM i LSTM mają
+taki sam wynik. Na wszystkich krzywych straty (rysunek~\ref{fig:encoders-loss}) strata
+treningowa maleje przez cały trening, a walidacyjna po kilkudziesięciu epokach przestaje
+spadać; rosnąca różnica między nimi oznacza dopasowanie do zbioru treningowego, typowe
+przy kilkudziesięciu nagraniach na glosę.
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=1\textwidth]{figures/train-results/models-compared.png}
-  \caption{Porównianie modeli w najważniejszych kategoriach.}
-  \label{fig:models-compared}
-\end{figure}
-
-\todo{PLACEHOLDER: Wstawić dokładne wartości dokładności 1-NN, straty,
-odległości par pozytywnych/negatywnych oraz marginesu odległości dla enkoderów
-LSTM, BiLSTM, GRU i BiGRU (w raporcie źródłowym dostępna była jedynie wartość
-90.75\% dokładności Transformera), aby uzupełnić tabelę porównawczą.}
+Wyniki pochodzą z jednego przebiegu na enkoder, a zbiór walidacyjny służy zarówno do wyboru
+najlepszej epoki, jak i do raportowania wyniku. Jedno nagranie walidacyjne to około
+0,44 punktu procentowego, więc różnice rzędu jednego punktu między enkoderami rekurencyjnymi
+mieszczą się w zmienności między przebiegami; przewaga Transformera (ponad 4 punkty
+procentowe) jest wyraźniejsza. Cała dalsza analiza dotyczy enkodera Transformer.
 
 \subsection{Wyniki na zbiorze PJM}
 \label{sec:gloss-recognition-pjm}
@@ -552,8 +538,8 @@ LSTM, BiLSTM, GRU i BiGRU (w raporcie źródłowym dostępna była jedynie warto
 Następnie przedstawiamy pogłębioną analizę kompletnego proponowanego systemu,
 wykorzystując Transformer jako enkoder czasowy. Macierz pomyłek
 (Rysunek~\ref{fig:confusion-matrix}) nie wykazuje systematycznego obciążenia
-pomiędzy klasami -- brak dowodów na to, że model konsekwentnie myli jedną
-konkretną glosę z inną. Zamiast tego obserwowane błędne klasyfikacje są
+pomiędzy klasami. Z 20 błędów tylko jedna para glos powtarza się dwukrotnie
+(FISH rozpoznane jako DOG); pozostałe pomyłki występują pojedynczo i są
 rozłożone nieregularnie pomiędzy parami glos, co sugeruje, że błędy wynikają
 ze zmienności wewnątrzklasowej danych wejściowych, a nie ze strukturalnej
 niejednoznaczności przestrzeni osadzeń: ta sama glosa jest często wykonywana
@@ -567,28 +553,26 @@ niż klasyfikator softmax o stałych granicach klas.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/train-results/confusion-matrix.png}
-  \caption{Macierz pomyłek dla zbioru walidacyjnego obejmującego 32 glosy
-  (enkoder Transformer).}
+  \includegraphics[width=0.85\textwidth]{figures/train-results/confusion-matrix.pdf}
+  \caption{Macierz pomyłek dla zbioru walidacyjnego obejmującego 32 glosy (enkoder Transformer);
+  kolor oznacza odsetek nagrań glosy, a liczby poza przekątną liczbę błędnie rozpoznanych nagrań.}
   \label{fig:confusion-matrix}
 \end{figure}
 
-Czułość dla poszczególnych klas we wszystkich 32 glosach
-(Rysunek~\ref{fig:recall-per-class}) pokazuje, że wszystkie klasy osiągają
-czułość przekraczającą 0.75, co świadczy o stabilnej jakości wyszukiwania
-w całym zakresie ocenianego słownictwa, obejmującym zarówno znaki wyraźnie
-odróżniające się wizualnie, jak i potencjalnie niejednoznaczne. Znaczna liczba
-glos osiąga idealną czułość równą 1.0. Brak jakiejkolwiek klasy poniżej progu
-0.75 jest istotny, ponieważ sugeruje, że model nie wykazuje charakterystycznego
-dla niezrównoważonych lub silnie zmiennych zbiorów załamania jakości dla
-poszczególnych klas, w którym klasy mniejszościowe lub wizualnie podobne
-są często poświęcane na rzecz ogólnej dokładności.
+Recall dla poszczególnych glos (Rysunek~\ref{fig:recall-per-class}) wynosi
+średnio 90,9\%. Osiemnaście z 32 glos jest rozpoznawanych bezbłędnie, a
+najniższy recall, 66,7\%, mają FISH i KID. Na jedną glosę przypada w zbiorze
+walidacyjnym od 6 do 9 nagrań, więc jedno błędnie rozpoznane nagranie obniża
+recall glosy o 11--17 punktów procentowych; różnice między glosami o recall
+powyżej 80\% nie są więc istotne. Żadna glosa nie jest jednak rozpoznawana
+słabiej niż w dwóch na trzy przypadki, co oznacza, że jakość nie załamuje się
+dla pojedynczych glos.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/train-results/recall-per-class.png}
-  \caption{Czułość dla poszczególnych klas dla 32 ocenianych glos
-  (enkoder Transformer).}
+  \includegraphics[width=\textwidth]{figures/train-results/recall-per-class.pdf}
+  \caption{Recall dla poszczególnych glos (enkoder Transformer); kolorem wyróżniono glosy
+  rozpoznawane bezbłędnie i glosy z recall poniżej 80\%, linia przerywana to średnia.}
   \label{fig:recall-per-class}
 \end{figure}
 
@@ -596,32 +580,30 @@ Jakość geometryczną nauczonej przestrzeni osadzeń oceniamy poprzez wizualiza
 osadzeń Transformera dla zbiorów treningowego i walidacyjnego za pomocą t-SNE
 (t-Distributed Stochastic Neighbour Embedding), które zachowuje lokalną
 strukturę sąsiedztwa i dobrze nadaje się do ujawniania geometrii skupisk.
-Przestrzeń osadzeń zbioru treningowego (Rysunek~\ref{fig:tsne-training})
+Przestrzeń osadzeń zbioru treningowego (Rysunek~\ref{fig:tsne-training}a)
 wykazuje dobrze zdefiniowane, niepokrywające się skupiska -- po jednym dla
 każdej glosy -- o wysokiej zwartości wewnątrzklasowej, potwierdzając, że
 złożona funkcja straty skutecznie ukształtowała przestrzeń osadzeń tak, aby
 odzwierciedlała tożsamość glos. Przestrzeń osadzeń zbioru walidacyjnego
-(Rysunek~\ref{fig:tsne-validation}) zachowuje ogólną strukturę skupisk
+(Rysunek~\ref{fig:tsne-training}b) zachowuje ogólną strukturę skupisk
 obserwowaną podczas treningu -- wszystkie 32 glosy pozostają rozdzielne --
 jednak skupiska są zauważalnie bardziej rozproszone, a na ich granicach
 występuje pewien stopień nakładania się klas. Ta rozbieżność pomiędzy geometrią
 zbioru treningowego i walidacyjnego jest zgodna z omówioną wcześniej
-zmiennością wewnątrzklasową: model nauczył się zwartej reprezentacji instancji
-każdej glosy obecnych w treningu, lecz nieznane osoby migające wprowadzają
-zmienność powodującą przesuwanie się niektórych osadzeń walidacyjnych
-w kierunku granic sąsiednich skupisk. Co istotne, zachowanie globalnie
-spójnej struktury skupisk w przestrzeni walidacyjnej potwierdza, że model
-nauczył się generalizowalnych reprezentacji glos, zamiast przeuczyć się
-na konkretne osoby migające obecne w zbiorze treningowym.
+zmiennością wewnątrzklasową: model nauczył się zwartej reprezentacji nagrań
+każdej glosy obecnych w treningu, a nagrania spoza treningu, wykonane innym
+tempem lub z inną trajektorią ruchu, przesuwają część osadzeń walidacyjnych
+w kierunku granic sąsiednich skupisk. Zachowanie spójnej struktury skupisk
+w przestrzeni walidacyjnej wskazuje, że model nie zapamiętał pojedynczych
+nagrań, lecz nauczył się reprezentacji glos przenoszącej się na nagrania
+spoza treningu.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.48\textwidth]{figures/train-results/train-class-full.png}\hfill
-  \includegraphics[width=0.48\textwidth]{figures/train-results/val-class-full.png}
-  \caption{Wizualizacja t-SNE nauczonej przestrzeni osadzeń dla zbioru
-  treningowego (po lewej) i walidacyjnego (po prawej).}
+  \includegraphics[width=\textwidth]{figures/train-results/tsne.pdf}
+  \caption{Wizualizacja t-SNE nauczonej przestrzeni osadzeń (enkoder Transformer) dla zbioru
+  (a) treningowego i (b) walidacyjnego; nazwa glosy stoi przy jej skupisku.}
   \label{fig:tsne-training}
-  \label{fig:tsne-validation}
 \end{figure}
 
 Na koniec analizujemy ewolucję średnich odległości par pozytywnych
@@ -636,19 +618,19 @@ postępujące zagęszczanie skupisk wewnątrzklasowych; jednocześnie utrzymuje 
 stała różnica pomiędzy krzywymi treningową i walidacyjną, przy czym walidacyjne
 odległości par pozytywnych pozostają konsekwentnie wyższe. Rozbieżność ta jest
 bezpośrednim przejawem omówionej wcześniej zmienności wewnątrzklasowej:
-podczas gdy model skutecznie zagęszcza osadzenia instancji każdej glosy
-w zbiorze treningowym, nieznane osoby migające w zbiorze walidacyjnym
-wprowadzają różnice w wykonaniu, na które model nie był wcześniej wystawiony,
-powodując większe rozproszenie ich osadzeń wewnątrz skupiska. Różnica ta
+podczas gdy model skutecznie zagęszcza osadzenia nagrań każdej glosy
+w zbiorze treningowym, nagrania walidacyjne różnią się wykonaniem od tych,
+na których model był trenowany, co powoduje większe rozproszenie ich osadzeń
+wewnątrz skupiska. Różnica ta
 kwantyfikuje zatem w geometrii przestrzeni osadzeń podstawowe wyzwanie,
 jakim jest zmienność zależna od osoby migającej w rozpoznawaniu języka
 migowego.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.6\textwidth]{figures/train-results/pos-neg-distances.png}
-  \caption{Ewolucja średnich odległości par pozytywnych i negatywnych
-  w trakcie treningu.}
+  \includegraphics[width=0.8\textwidth]{figures/train-results/pos-neg-distances.pdf}
+  \caption{Średnie odległości par nagrań tej samej glosy i par różnych glos w kolejnych epokach
+  treningu (enkoder Transformer; linia kropkowana: najlepsza epoka).}
   \label{fig:pos-neg-distances}
 \end{figure}
 
