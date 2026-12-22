@@ -1,0 +1,374 @@
+"""Rozpoznawanie ze strumienia: segmentacja po pauzie i okno przesuwne.
+
+Klasy ``GestureSegmenter``, ``SlidingWindowRecognizer`` oraz ``recognize_gesture`` i ``embed_sequence``
+są przeniesione bez zmian z research/test_version/Recognition/recognition_utils.py, a parametry
+``SEGMENTER_PARAMS`` i ``SLIDING_PARAMS`` ze stałych w test_version/Recognition/live_recognition.py
+(te same wartości opisuje rozdział 6 pracy).
+"""
+from collections import deque
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from pathlib import Path
+
+import faiss
+import numpy as np
+import torch
+import torch.nn as nn
+
+from isolated_sign_trainer.embeddings import load_encoder
+from isolated_sign_trainer.preprocessing import preprocess
+
+TARGET_LEN = 60
+
+SEGMENTER_PARAMS = dict(
+    activity_start_frames=3,
+    activity_end_frames=10,
+    max_buffer_frames=150,
+    min_gesture_frames=8,
+    target_len=TARGET_LEN,
+)
+SLIDING_PARAMS = dict(
+    activity_start_frames=1,
+    activity_end_frames=3,
+    target_len=TARGET_LEN,
+    window_frames=5,
+    step_frames=2,
+    min_score=0.75,
+    min_margin=0.03,
+    custom_min_score=0.1,
+    custom_min_margin=0.03,
+    stability_window=3,
+    required_votes=2,
+    cooldown_frames=3,
+    min_hand_ratio=0.6,
+    switch_required_votes=3,
+)
+
+
+def faiss_search(index, query_embedding, k=10):
+    query = np.ascontiguousarray(query_embedding.reshape(1, -1), dtype=np.float32)
+    faiss.normalize_L2(query)
+    distances, indices = index.search(query, k)
+    return distances[0], indices[0]
+
+
+def build_faiss_index(embeddings):
+    emb = np.ascontiguousarray(embeddings, dtype=np.float32)
+    faiss.normalize_L2(emb)
+    index = faiss.IndexFlatIP(emb.shape[1])
+    index.add(emb)
+    return index
+
+
+def load_package(path: Path, device: str):
+    """Katalog przebiegu (best_encoder.pt + train_embeddings.npz) albo pakiet z ``publish``.
+
+    Zwraca też rodzaj słownika: ``base`` (osadzenia treningowe, jak dawny *_db_base) albo ``custom``
+    (słownik z innego zbioru, ``publish --index-data``, jak dawny *_db_custom). Od niego zależą progi okna
+    przesuwnego (``min_score`` albo ``custom_min_score``).
+    """
+    import json
+
+    path = Path(path)
+    index_kind = "base"
+    if (path / "encoder" / "best_encoder.pt").exists():
+        checkpoint_path = path / "encoder" / "best_encoder.pt"
+        embeddings_path = path / "embeddings" / "train_embeddings.npz"
+        manifest = path / "manifest.json"
+        if manifest.exists() and json.loads(manifest.read_text())["index"].get("kind") == "custom":
+            index_kind = "custom"
+    else:
+        checkpoint_path = path / "best_encoder.pt"
+        embeddings_path = path / "train_embeddings.npz"
+    model, checkpoint = load_encoder(checkpoint_path, device)
+    bundle = EncoderBundle(model=model, label_map=checkpoint["label_map"],
+                           normalize_embeddings=checkpoint["config"].get("normalize_embeddings", False))
+    with np.load(embeddings_path, allow_pickle=True) as data:
+        embeddings, labels, id_to_label = data["embeddings"], data["labels"], data["id_to_label"]
+    return bundle, build_faiss_index(embeddings), labels, id_to_label, index_kind
+
+
+class RecognizerState(Enum):
+    WAITING = auto()
+    RECORDING = auto()
+
+
+@dataclass
+class EncoderBundle:
+    model: nn.Module
+    label_map: dict
+    normalize_embeddings: bool
+
+
+@dataclass
+class RecognitionResult:
+    label: str
+    score: float
+    margin: float
+
+
+@torch.no_grad()
+def embed_sequence(bundle: EncoderBundle, preprocessed_sequence: np.ndarray, device: str) -> np.ndarray:
+    x = torch.tensor(preprocessed_sequence, dtype=torch.float32, device=device).unsqueeze(0)  # [1, target_len, feat_dim]
+    embedding, _ = bundle.model(x)
+
+    if bundle.normalize_embeddings:
+        embedding = torch.nn.functional.normalize(embedding, p=2, dim=1)
+
+    return embedding.cpu().numpy()
+
+
+def recognize_gesture(embedding: np.ndarray, faiss_index, train_labels, id_to_label, k: int) -> RecognitionResult:
+    class_count = len(id_to_label)
+    search_k = min(getattr(faiss_index, "ntotal", max(20, k)), max(20, k, class_count * 3))
+    scores, candidate_indices = faiss_search(faiss_index, embedding.reshape(-1), search_k)
+
+    best_index = candidate_indices[0]
+    if best_index == -1:
+        raise ValueError("FAISS returned no valid neighbors")
+
+    predicted_label_id = train_labels[best_index]
+    label = str(id_to_label[predicted_label_id])
+    score = float(scores[0])
+
+    margin = float("inf")
+    for candidate_score, candidate_index in zip(scores[1:], candidate_indices[1:]):
+        if candidate_index == -1:
+            continue
+
+        candidate_label_id = train_labels[candidate_index]
+        candidate_label = str(id_to_label[candidate_label_id])
+        if candidate_label != label:
+            margin = score - float(candidate_score)
+            break
+
+    return RecognitionResult(label=label, score=score, margin=margin)
+
+
+def try_recognize(raw_sequence, encoder_bundle, faiss_index, train_labels, id_to_label, device, target_len, k=1):
+    try:
+        processed = preprocess(raw_sequence, target_len=target_len)
+        embedding = embed_sequence(encoder_bundle, processed, device=device)
+        return recognize_gesture(embedding, faiss_index, train_labels, id_to_label, k=k)
+    except Exception as exc:
+        print(f"Error processing: {exc}")
+        return None
+
+
+@dataclass
+class BaseGestureRecognizer:
+    encoder_bundle: EncoderBundle
+    faiss_index: object
+    train_labels: np.ndarray
+    id_to_label: np.ndarray
+    device: str
+    activity_start_frames: int = 3
+    activity_end_frames: int = 10
+    target_len: int = 60
+    top_k: int = 1
+
+    state: RecognizerState = field(default=RecognizerState.WAITING, init=False)
+    active_streak: int = field(default=0, init=False)
+    inactive_streak: int = field(default=0, init=False)
+
+    @property
+    def status(self) -> str:
+        return self.state.name
+
+    def _update_streaks(self, hand_detected: bool) -> None:
+        if hand_detected:
+            self.active_streak += 1
+            self.inactive_streak = 0
+        else:
+            self.inactive_streak += 1
+            self.active_streak = 0
+
+    def _recognize(self, sequence: np.ndarray) -> RecognitionResult | None:
+        return try_recognize(
+            sequence,
+            self.encoder_bundle,
+            self.faiss_index,
+            self.train_labels,
+            self.id_to_label,
+            self.device,
+            self.target_len,
+            self.top_k,
+        )
+
+
+@dataclass
+class GestureSegmenter(BaseGestureRecognizer):
+    max_buffer_frames: int = 150
+    min_gesture_frames: int = 8
+
+    buffer: deque = field(init=False)
+
+    def __post_init__(self):
+        self.buffer = deque(maxlen=self.max_buffer_frames)
+
+    def update(self, feature_vector: np.ndarray, hand_detected: bool) -> RecognitionResult | None:
+        self._update_streaks(hand_detected)
+
+        if self.state == RecognizerState.WAITING:
+            if self.active_streak >= self.activity_start_frames:
+                self.state = RecognizerState.RECORDING
+                self.buffer.clear()
+                self.buffer.append(feature_vector)
+            return None
+
+        self.buffer.append(feature_vector)
+
+        if self.inactive_streak >= self.activity_end_frames or len(self.buffer) >= self.max_buffer_frames:
+            self.state = RecognizerState.WAITING
+            sequence = np.array(self.buffer, dtype=np.float32)
+            self.buffer.clear()
+            self.active_streak = 0
+            self.inactive_streak = 0
+            if sequence.shape[0] < self.min_gesture_frames:
+                return None
+
+            return self._recognize(sequence)
+
+        return None
+
+
+@dataclass
+class SlidingWindowRecognizer(BaseGestureRecognizer):
+    activity_end_frames: int = 3
+    window_frames: int = 90
+    step_frames: int = 5
+    min_score: float = 0.75
+    min_margin: float = 0.03
+    custom_min_score: float = 0.5
+    custom_min_margin: float = 0.03
+    stability_window: int = 4
+    required_votes: int = 3
+    cooldown_frames: int = 20
+    min_hand_ratio: float = 0.5
+    switch_required_votes: int = 3
+    is_custom_database: bool = False
+
+    frame_buffer: deque = field(init=False)
+    hand_buffer: deque = field(init=False)
+    candidates: deque[RecognitionResult] = field(init=False)
+    switch_candidates: deque[RecognitionResult] = field(init=False)
+    frame_count: int = field(default=0, init=False)
+    cooldown_left: int = field(default=0, init=False)
+    locked_label: str | None = field(default=None, init=False)
+    last_candidate: RecognitionResult | None = field(default=None, init=False)
+
+    def __post_init__(self):
+        self.frame_buffer = deque(maxlen=self.window_frames)
+        self.hand_buffer = deque(maxlen=self.window_frames)
+        self.candidates = deque(maxlen=self.stability_window)
+        self.switch_candidates = deque(maxlen=self.stability_window)
+
+    def update(self, feature_vector: np.ndarray, hand_detected: bool) -> RecognitionResult | None:
+        self._update_streaks(hand_detected)
+
+        if self.state == RecognizerState.WAITING:
+            if self.active_streak >= self.activity_start_frames:
+                self.state = RecognizerState.RECORDING
+                self._clear_recording_buffers()
+                self._append_frame(feature_vector, hand_detected)
+            return None
+
+        self.frame_count += 1
+        self._append_frame(feature_vector, hand_detected)
+
+        if self.cooldown_left > 0:
+            self.cooldown_left -= 1
+
+        if self.inactive_streak >= self.activity_end_frames:
+            self._reset()
+            return None
+
+        if not hand_detected:
+            return None
+
+        if len(self.frame_buffer) < self.window_frames:
+            return None
+
+        if self.frame_count % self.step_frames != 0:
+            return None
+
+        if np.mean(self.hand_buffer) < self.min_hand_ratio:
+            self._reset()
+            return None
+
+        result = self._recognize(np.array(self.frame_buffer, dtype=np.float32))
+
+        if result is None or not self._is_confident(result):
+            self.candidates.clear()
+            self.last_candidate = result
+            return None
+
+        self.last_candidate = result
+
+        if self.locked_label is not None:
+            return self._handle_locked_state(result)
+
+        self.candidates.append(result)
+        stable_result = self._stable_result(self.candidates, self.required_votes)
+        if stable_result is None:
+            return None
+
+        self.locked_label = stable_result.label
+        self.cooldown_left = self.cooldown_frames
+        self.candidates.clear()
+        return stable_result
+
+    def _is_confident(self, result: RecognitionResult) -> bool:
+        if self.is_custom_database:
+            return result.score >= self.custom_min_score and result.margin >= self.custom_min_margin
+        return result.score >= self.min_score and result.margin >= self.min_margin
+
+    def _stable_result(self, results: deque[RecognitionResult], required_votes: int) -> RecognitionResult | None:
+        if len(results) < results.maxlen:
+            return None
+
+        labels = [result.label for result in results]
+        best_label = max(set(labels), key=labels.count)
+        if labels.count(best_label) < required_votes or self.cooldown_left > 0:
+            return None
+
+        latest = results[-1]
+        if latest.label != best_label:
+            return None
+
+        return latest
+
+    def _handle_locked_state(self, result: RecognitionResult) -> RecognitionResult | None:
+        if result.label == self.locked_label:
+            self.switch_candidates.clear()
+            return None
+
+        self.switch_candidates.append(result)
+        stable_result = self._stable_result(self.switch_candidates, self.switch_required_votes)
+        if stable_result is None:
+            return None
+
+        self.locked_label = stable_result.label
+        self.cooldown_left = self.cooldown_frames
+        self.switch_candidates.clear()
+        return stable_result
+
+    def _reset(self) -> None:
+        self.state = RecognizerState.WAITING
+        self.active_streak = 0
+        self.inactive_streak = 0
+        self._clear_recording_buffers()
+
+    def _append_frame(self, feature_vector: np.ndarray, hand_detected: bool) -> None:
+        self.frame_buffer.append(feature_vector)
+        self.hand_buffer.append(hand_detected)
+
+    def _clear_recording_buffers(self) -> None:
+        self.frame_buffer.clear()
+        self.hand_buffer.clear()
+        self.candidates.clear()
+        self.switch_candidates.clear()
+        self.frame_count = 0
+        self.cooldown_left = 0
+        self.locked_label = None
+        self.last_candidate = None

@@ -1,0 +1,38 @@
+[project]
+name = "isolated-sign-trainer"
+version = "0.1.0"
+description = "Trening, ocena i publikacja enkodera rozpoznawania izolowanych glos (uczenie metryki + FAISS)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # Te same wersje co research/test_version i model-service (MediaPipe i FAISS muszą się zgadzać).
+    "mediapipe==0.10.35",
+    "opencv-python>=4.8",
+    "numpy>1.24,<2.0",
+    "scipy>=1.10",
+    "tqdm>=4.65",
+    "pytorch-metric-learning>=2.7",
+    "torch>=2.0.0",
+    "scikit-learn>=1.2.0",
+    "faiss-cpu==1.14.2",
+    "matplotlib>=3.8",
+    "gradio>=5.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[project.scripts]
+isolated-sign-trainer = "isolated_sign_trainer.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
