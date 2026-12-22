@@ -13,8 +13,8 @@ wyszukiwania najbliższych sąsiadów w tej przestrzeni. Takie sformułowanie le
 ze zmiennością wewnątrzklasową niż klasyfikator softmax, naturalnie skaluje się
 do nowego słownictwa bez konieczności ponownego trenowania głowicy
 klasyfikacyjnej oraz zapewnia bazę reprezentacyjną odpowiednią do rozszerzeń
-opartych na dopasowaniu i rozpoznawania ciągłego, omówionych w
-Sekcji~\ref{sec:gloss-recognition-discussion}.
+opartych na dopasowaniu i rozpoznawania ciągłego, wskazanych jako dalsze prace
+w podrozdziale~\ref{sec:conclusions-future-work}.
 
 Wkład niniejszego rozdziału obejmuje: (i) sformułowanie rozpoznawania izolowanych
 glos z obrazu wideo jako problemu opartego na wyszukiwaniu, w którym rozpoznawanie
@@ -146,8 +146,8 @@ Spłaszczenie usuwa jawną strukturę topologiczną grafu szkieletu -- anatomicz
 połączenia pomiędzy punktami (np. fakt, że nadgarstek jest stawem nadrzędnym
 względem kości śródręcza) -- dlatego model musi w sposób niejawny wnioskować
 o relacjach przestrzennych pomiędzy punktami zamiast korzystać z nich jako
-ze strukturalnie zakodowanej informacji; ograniczenie to omówiono ponownie
-w Sekcji~\ref{sec:gloss-recognition-discussion}.
+ze strukturalnie zakodowanej informacji; sieci grafowe, które kodują tę strukturę
+jawnie, wskazano jako dalsze prace (podrozdział~\ref{sec:conclusions-future-work}).
 
 Powstała sekwencja wektorów reprezentujących poszczególne klatki jest najpierw
 rzutowana do przestrzeni o wyższym wymiarze za pomocą warstwy liniowej
@@ -295,28 +295,35 @@ a ruchem ręki); ich wyjścia są łączone i rzutowane liniowo.
 \subsubsection{Dekoder rekonstrukcyjny, agregacja i wyszukiwanie}
 
 Wyjście enkodera jest kierowane do dwóch równoległych gałęzi. Pierwsza z nich,
-dekoder rekonstrukcyjny -- stos warstw gęstych rozłożonych w czasie -- próbuje
-odtworzyć oryginalne wektory punktów charakterystycznych dla poszczególnych
-klatek na podstawie ich zakodowanych reprezentacji. Ten pomocniczy cel pełni
+dekoder rekonstrukcyjny -- jedna warstwa liniowa stosowana do wyjścia enkodera
+w każdej klatce -- odtwarza wektor punktów charakterystycznych danej klatki
+(144 wartości) z jego zakodowanej reprezentacji. Ten pomocniczy cel pełni
 funkcję mechanizmu regularyzacyjnego: wymagając od enkodera zachowania
-wystarczającej ilości informacji do rekonstrukcji wejścia, ogranicza ryzyko
-załamania reprezentacji i sprzyja uczeniu gęstych osadzeń wiernych geometrii.
+informacji o położeniu punktów w każdej klatce, ogranicza ryzyko załamania
+reprezentacji.
 
-Druga gałąź stosuje agregację czasową -- Global Mean Pooling wzdłuż wymiaru
-czasowego wyjścia enkodera, obliczając średnią elementową dla wszystkich
-$T$ kroków czasowych w celu uzyskania pojedynczego wektora o stałej długości
-$z \in \mathbb{R}^d$ -- a następnie stos w pełni połączonych warstw gęstych,
-które nieliniowo rzutują $z$ do wysokowymiarowej przestrzeni osadzeń. Ta
-końcowa projekcja nie podejmuje bezpośrednio decyzji klasyfikacyjnej;
-jej wyjściem jest ciągły wektor osadzenia stanowiący przestrzeń wejściową
-dla klasyfikatora $k$ najbliższych sąsiadów (KNN). Warstwy gęste są więc
-trenowane nie po to, aby bezpośrednio rozróżniać klasy glos, lecz aby
-kształtować geometrię przestrzeni osadzeń tak, by osadzenia tej samej glosy
-tworzyły zwarte skupiska, podczas gdy osadzenia różnych glos były od siebie
-oddalane. Klasyfikacja jest w całości delegowana do KNN, który wyszukuje
-$k$ najbardziej podobnych osadzeń w oznaczonym zbiorze referencyjnym
-i określa przewidywaną glosę na podstawie głosowania większościowego
-wśród ich etykiet.
+Druga gałąź stosuje agregację czasową -- uśrednianie (\emph{Global Mean Pooling})
+wyjścia enkodera wzdłuż wszystkich $T$ kroków czasowych, dające pojedynczy wektor
+$z \in \mathbb{R}^d$ -- a następnie głowicę osadzenia złożoną z dwóch warstw
+w pełni połączonych z aktywacją ReLU pomiędzy nimi, która rzutuje $z$ do
+64-wymiarowej przestrzeni osadzeń. Głowica nie podejmuje decyzji klasyfikacyjnej:
+jej warstwy są trenowane tak, by osadzenia tej samej glosy tworzyły zwarte
+skupiska, a osadzenia różnych glos były od siebie oddalone. Glosę wyznacza
+wyszukiwanie najbliższego sąsiada (1-NN): nagranie otrzymuje etykietę najbliższego
+osadzenia w oznaczonym zbiorze referencyjnym.
+
+Wyszukiwanie realizuje biblioteka FAISS~\cite{johnson2019faiss}. Indeks jest
+budowany z osadzeń nagrań referencyjnych; w obecnej implementacji jest to indeks
+dokładny \texttt{IndexFlatIP}, porównujący iloczyny skalarne. Osadzenia
+referencyjne i osadzenie zapytania są normalizowane normą L2, więc ranking według
+iloczynu skalarnego jest równoważny rankingowi według podobieństwa cosinusowego.
+Oprócz etykiety najbliższego wzorca system zwraca jego podobieństwo
+(\emph{score}) oraz margines (\emph{margin}), czyli różnicę między podobieństwem
+najlepszego wzorca a najlepszego wzorca innej glosy; rozpoznawanie ze strumienia
+kamery wykorzystuje obie wartości do odrzucania niepewnych predykcji
+(rozdział~\ref{chap:realtime-recognition}). Ponieważ indeks jest oddzielony od wag
+enkodera, słownik można zmienić bez ponownego treningu: wystarczy zakodować tym
+samym enkoderem nagrania wzorcowe nowych glos i zbudować z nich nowy indeks.
 
 \subsubsection{Złożona funkcja straty}
 
@@ -634,138 +641,6 @@ migowego.
   \label{fig:pos-neg-distances}
 \end{figure}
 
-\subsubsection{Podsumowanie}
-
-Przedstawiliśmy system rozpoznawania izolowanego języka migowego oparty na
-wyszukiwaniu dla zadania video-to-gloss. Począwszy od surowego obrazu wideo,
-potok ekstrakcji oparty na MediaPipe generuje sekwencje szkieletowych punktów
-charakterystycznych dla poszczególnych klatek, które są następnie poddawane
-przetwarzaniu wstępnemu obejmującemu sprawdzanie aktywności dłoni,
-interpolację czasową, usuwanie klatek statycznych, wygładzanie filtrem
-Savitzky'ego-Golaya, normalizację przestrzenną oraz ponowne próbkowanie do
-stałej długości 60 klatek. Wstępnie przetworzone sekwencje są przenoszone
-do przestrzeni cech o wyższym wymiarze za pomocą warstwy projekcji
-rozkładanej w czasie, a następnie przekazywane do enkodera czasowego,
-porównywanego w pięciu wariantach. Enkoder Transformer konsekwentnie
-przewyższa wszystkie warianty rekurencyjne w większości ocenianych metryk
-i zostaje wybrany jako podstawa dalszej analizy. Enkoder jest trenowany
-z wykorzystaniem złożonego celu łączącego funkcję straty Multi-Similarity
-z regularyzacyjnym składnikiem rekonstrukcji ($\gamma=0.25$), tworząc
-geometrycznie uporządkowaną przestrzeń osadzeń, w której tożsamość glosy
-jest odzwierciedlona przez przynależność do skupiska, a klasyfikator
-$k$ najbliższych sąsiadów generuje ostateczne przewidywanie glosy.
-Oceniany na podzbiorze 32 glos zbioru ASL Citizen system osiąga czułość
-przekraczającą 0.75 dla wszystkich klas, przy czym znaczna liczba glos
-osiąga idealną czułość. Głównym ograniczeniem zidentyfikowanym we wszystkich
-wymiarach ewaluacji jest zmienność wewnątrzklasowa wynikająca z różnic
-w sposobie wykonywania znaków przez poszczególne osoby migające, która
-przejawia się zwiększonymi odległościami par pozytywnych i większym
-rozproszeniem skupisk dla osób niewidzianych podczas treningu.
-
-\subsubsection{Zaimplementowane i planowane rozszerzenia}
-
-Kilka konkretnych kierunków rozwoju obecnego systemu odpowiada na określone
-ograniczenia architektoniczne, metodologiczne oraz związane z zakresem zadania,
-zidentyfikowane powyżej.
-
-\textbf{Dynamic Time Warping (DTW) podczas wyszukiwania.} Oprócz
-bezpośredniego wyszukiwania w przestrzeni embeddingów implementacja zawiera
-opcjonalny etap DTW. FAISS najpierw wybiera zbiór kandydatów, po czym sekwencja
-zapytania jest porównywana z sekwencjami kandydatów, a wybierana jest etykieta
-o najmniejszej odległości DTW. DTW znajduje optymalne czasowe wyrównanie dwóch
-sekwencji i jest odporne na przesunięcia czasowe oraz różnice prędkości -- oba
-te czynniki są częstymi źródłami zmienności wewnątrzklasowej w produkcji języka
-migowego. W przeciwieństwie do odległości euklidesowej, która wyrównuje
-sekwencje według znaczników czasu niezależnie od wartości cech, DTW wyrównuje
-je na podstawie zawartości. Mechanizm jest obecnie dostępny w benchmarku jako
-drugi etap po wybraniu kandydatów przez FAISS; tryb rozpoznawania na żywo
-wykorzystuje bezpośrednie wyszukiwanie FAISS oraz stabilizację predykcji
-opisaną w Rozdziale~\ref{chap:realtime-recognition}. Aby odległości
-wyrównania wyznaczane przez DTW były znaczące, porównywane sekwencje muszą
-znajdować się we wspólnej, geometrycznie spójnej przestrzeni. Jest to rolą
-dekodera rekonstrukcyjnego wprowadzonego w tym rozdziale, który ogranicza
-enkoder do generowania reprezentacji pozostających strukturalnie zakotwiczonych
-w przestrzeni współrzędnych punktów charakterystycznych.
-
-\textbf{Soft-DTW jako cel treningowy.} Standardowy DTW jest różniczkowalny
-w sposób nieciągły i nie może być bezpośrednio stosowany w treningu
-opartym na gradientach. Soft-DTW \cite{cuturi2017softdtw} rozwiązuje ten
-problem poprzez zastąpienie twardego minimum po ścieżkach wyrównania
-miękkim minimum po wszystkich kosztach wyrównania, wygładzanym za pomocą
-parametru temperatury $\gamma_{DTW}$, który odzyskuje standardowy DTW
-dla $\gamma_{DTW} \to 0$; zarówno wartość funkcji, jak i jej gradient
-można obliczać w czasie kwadratowym za pomocą programowania dynamicznego,
-dzięki czemu metoda jest możliwa do zastosowania jako funkcja straty
-podczas treningu. Planujemy zbadać zastąpienie funkcji straty rekonstrukcji
-MSE $\mathcal{L}_{rec}$ (Równanie~\ref{eq:mse-loss}) funkcją soft-DTW jako
-celem dekodera, trenując dekoder -- a przez niego również enkoder --
-z wykorzystaniem funkcji straty jawnie niezmiennej względem przesunięć
-czasowych i zmian prędkości.
-
-\textbf{FAISS dla wyszukiwania wektorowego.} Wyszukiwanie najbliższych
-sąsiadów jest naturalnym wyborem dla przyjętego uczenia metrycznego: enkoder
-kształtuje przestrzeń tak, aby podobne przykłady miały bliskie embeddingi,
-a etykieta może być odczytana z najbliższego wektora referencyjnego bez
-osobnej głowicy softmax. W zaimplementowanym systemie etap wyszukiwania
-realizuje biblioteka
-FAISS (Facebook AI Similarity Search) \cite{johnson2019faiss}. Indeks jest
-budowany z embeddingów nagrań referencyjnych i zapisywany w pliku
-\texttt{index.faiss}; odpowiadające im etykiety oraz mapowanie identyfikatorów
-na nazwy glos są przechowywane w pliku \texttt{index\_labels.npz}. Dzięki
-oddzieleniu indeksu od wag enkodera słownik można zmienić przez ponowne
-zakodowanie przykładów nowych gestów tym samym modelem i podmianę indeksu wraz
-z etykietami. Nie wymaga to trenowania modelu na nowych danych, o ile
-przykłady przechodzą zgodny potok ekstrakcji i przetwarzania wstępnego.
-
-Obecna implementacja używa indeksu \texttt{IndexFlatIP}, czyli dokładnego
-wyszukiwania według iloczynu skalarnego. Przed dodaniem do indeksu embeddingi
-referencyjne są normalizowane normą L2; identyczna normalizacja jest wykonywana
-dla embeddingu zapytania. W tych warunkach ranking według iloczynu skalarnego
-jest równoważny rankingowi według podobieństwa cosinusowego.
-
-Podczas wnioskowania system pobiera zbiór kandydatów większy niż pojedynczy
-najbliższy sąsiad. Predykcją jest etykieta najlepszego wektora referencyjnego,
-a dodatkowo obliczane są podobieństwo \emph{score} oraz margines
-\emph{margin}. Margines oznacza różnicę między wynikiem najlepszego kandydata
-a wynikiem najwyżej sklasyfikowanego kandydata należącego do innej klasy.
-Wartości te są wykorzystywane w trybie ciągłego rozpoznawania do odrzucania
-niepewnych predykcji. Ograniczeniem pozostaje rozróżnianie gestów wizualnie
-lub ruchowo podobnych: enkoder może umieścić ich przykłady bardzo blisko siebie
-w wielowymiarowej przestrzeni embeddingów. Wówczas najbliższy sąsiad może
-należeć do niewłaściwej klasy, a sama podmiana lub rozbudowa bazy nie usuwa
-tej niejednoznaczności. Może być potrzebny dokładniejszy zbiór referencyjny,
-zmiana sposobu rozpoznawania albo ponowne trenowanie modelu z danymi
-pomagającymi rozdzielić te klasy.
-
-\textbf{Sieci splotowe grafów dla kodowania przestrzennego.} Obecny potok
-przetwarzania wstępnego spłaszcza zestawy punktów charakterystycznych
-dla poszczególnych klatek do nieustrukturyzowanych wektorów, usuwając
-topologiczną strukturę grafu szkieletu (zob. Sekcja~\ref{sec:video-to-gloss-methods}
-i \cite{correia2019stgcn}). Sieci Graph Convolutional Networks stanowią
-zasadniczą alternatywę, kodując szkielet punktów charakterystycznych jako
-graf z wcześniej zdefiniowaną macierzą sąsiedztwa odzwierciedlającą
-połączenia anatomiczne i propagując informację wzdłuż krawędzi szkieletu
-w celu uzyskania osadzeń poszczególnych węzłów jawnie uwzględniających
-strukturę ich sąsiedztwa. Planujemy zbadać enkodery GCN działające na
-poziomie pojedynczej klatki jako zamiennik warstwy liniowej rozłożonej
-w czasie.
-
-\textbf{Quaternion LSTM dla kodowania czasowego uwzględniającego rotację.}
-Trójwymiarowe współrzędne punktów charakterystycznych opisują położenia
-stawów, które z natury mają charakter rotacyjny: ruch stawu dłoni lub
-palca jest zasadniczo rotacją w $SO(3)$, a nie translacją w $\mathbb{R}^3$.
-Standardowe LSTM o wartościach rzeczywistych traktują te współrzędne jako
-niezależne cechy skalarne i nie posiadają wbudowanego założenia dotyczącego
-struktury rotacyjnej. Quaternion LSTM operuje w algebrze kwaternionów
-$\mathbb{H}$, reprezentując rotacje za pomocą kwaternionów jednostkowych
-i wykonując operacje bramkowania z wykorzystaniem iloczynu Hamiltona,
-co nadaje sieci jawny priorytet strukturalny dotyczący transformacji
-rotacyjnych. Planujemy ocenić enkoder czasowy oparty na quaternion-LSTM
-jako alternatywę dla standardowego LSTM.
-
-\textbf{Ciągłe tłumaczenie wielu gestów za pomocą CTC.} Obecny system
-obsługuje wyłącznie rozpoznawanie izolowane: każda sekwencja wejściowa
-odpowiada pojedynczej, wstępnie wysegmentowanej glosie. Rozszerzenie
-w kierunku ciągłych, niesegmentowanych sekwencji migania -- w których
-granice pomiędzy glosami są nieznane i muszą być wyznaczane jednocześnie
-z tożsamością glosy -- jest przedmiotem Rozdziału~\ref{chap:realtime-recognition}.
+System z tego rozdziału rozpoznaje nagrania zawierające pojedynczy, uprzednio wycięty
+znak. Rozdział~\ref{chap:realtime-recognition} opisuje, jak ten sam enkoder i indeks
+FAISS działają na nieprzerwanym strumieniu z kamery.
