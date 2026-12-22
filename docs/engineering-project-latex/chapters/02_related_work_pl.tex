@@ -324,101 +324,84 @@ charakterystycznych (tabela~\ref{tab:export-formats}).
 %% Pytania: II.4 (przegląd konkretnych modeli), II.1 (trend: skala, tłumaczenie bez glos).
 %% Przygotowuje: rozdz. 5 i 6.
 
-\todo[inline]{DO UZUPEŁNIENIA: krótko rozwój metod (ręczne cechy i HMM, sieci na klatkach, punkty charakterystyczne, duże zbiory i pretrening); poniższy tekst skrócić i dopasować. Prace \cite{agri2021bilstm} najwyżej jedno zdanie; \cite{modalities2022review} i \cite{deepsign2022} zastąpić, jeśli znajdzie się lepsze źródło; opis \cite{adaloglou2021comprehensive} sprawdzić z pełnym tekstem (modele grafowe).}
+Pierwsze systemy rozpoznawania języka migowego opierały się na cechach
+projektowanych ręcznie, które słabo uogólniały na nowe nagrania; zastąpiły je
+sieci neuronowe uczące się cech bezpośrednio z danych~\cite{bohacek2022spoter}.
+Wśród nich wyróżnia się dwie rodziny: modele działające na obrazie, w tym sieci
+trójwymiarowe, takie jak I3D~\cite{carreira2017i3d}, zastosowana między innymi
+jako model bazowy zbioru WLASL~\cite{li2020wlasl}, oraz modele działające na
+pozie. Szeroki przegląd metod rozpoznawania pojedynczych znaków z ostatniej
+dekady przedstawiają Sarhan i Frintrop~\cite{sarhan2023survey}. W rozpoznawaniu
+i tłumaczeniu ciągłych wypowiedzi obecnym kierunkiem są modele uczone na dużych
+zbiorach i tłumaczące bez glos, choć według przeglądu~\cite{review2024dlprocessing}
+metody wykorzystujące glosy jako dodatkowy nadzór nadal osiągają lepsze wyniki
+niż metody, które z nich rezygnują.
 
-W tym podrozdziale przedstawiono przegląd proponowanych w literaturze architektur
-rozpoznawania izolowanych znaków migowych oraz ciągłych wypowiedzi migowych,
-obejmujący podejścia oparte na szkielecie, wyglądzie oraz rozwiązania hybrydowe.
+Różnicę między obiema rodzinami w rozpoznawaniu pojedynczych znaków dobrze
+pokazuje praca \emph{Sign Pose-based Transformer for Word-level Sign Language
+Recognition}~\cite{bohacek2022spoter}, w której przedstawiono model SPOTER.
+Model działa wyłącznie na pozie: w każdej klatce wyznacza 54 dwuwymiarowe punkty
+sylwetki, głowy i dłoni (po 21 na dłoń), a sekwencję tak uzyskanych wektorów
+przetwarza Transformer złożony z enkodera i dekodera, w którym dekoder otrzymuje
+jedno wyuczone zapytanie o klasę znaku. Przed klasyfikacją współrzędne
+sylwetki są przeliczane względem przestrzeni migania, wyznaczanej
+z odległości między barkami, a punkty każdej dłoni względem jej własnego
+otoczenia; sama ta normalizacja podnosi dokładność na podzbiorze WLASL100
+z 44,96\% do 58,97\%. Kolejne punkty procentowe dają augmentacje wykonywane
+bezpośrednio na punktach: obrót, ściśnięcie, przekształcenie perspektywiczne
+i niewielkie obroty stawów ramion. SPOTER osiąga 63,18\% na podzbiorze
+WLASL100, ustępując najlepszym modelom działającym na obrazie (do 77,55\%),
+ale ma ponad dwa razy mniej parametrów niż I3D i łącznie z estymacją pozy
+potrzebuje około 1,4 zamiast 5,2 miliarda operacji zmiennoprzecinkowych na
+nagranie. Uczony na 10\% danych zbioru LSA64 osiąga 88,68\%, podczas gdy I3D
+45,47\%. Modele działające na pozie są więc mniej dokładne na dużych zbiorach,
+ale tańsze i lepiej radzą sobie przy małej liczbie przykładów, co odpowiada
+warunkom niniejszej pracy.
 
-W pracy \emph{Sign Pose-Based Transformer for Word-Level Sign Language Recognition}
-\cite{bohacek2022spoter} przedstawiono SPOTER -- system, który całkowicie pomija
-surowe klatki RGB i operuje wyłącznie na dwuwymiarowych punktach kluczowych
-szkieletu, uzyskanych za pomocą estymatora pozy (stawy ciała i dłoni). Każda klatka
-jest reprezentowana jako wektor współrzędnych stawów; sekwencja tych wektorów
-z całego nagrania stanowi wejście standardowego transformera o architekturze
-enkoder--dekoder. Pojedynczy uczony token zapytania o klasę wykorzystuje mechanizm
-uwagi nad zakodowaną sekwencją klatek (podobnie jak w podejściu DETR do detekcji
-obiektów), aby uzyskać końcową klasyfikację. Do kluczowych elementów rozwiązania
-należą etap normalizacji, który przeskalowuje współrzędne stawów względem stałego
-układu odniesienia ciała w celu wyeliminowania zmienności wynikającej z różnic
-między osobami i ich odległości od kamery, oraz schemat augmentacji dostosowany
-do danych szkieletowych (losowy obrót stawów, skalowanie i zniekształcenia zbliżone
-do perspektywicznych, stosowane bezpośrednio do punktów kluczowych zamiast do
-pikseli). Raportowane wyniki wskazują na dokładność top-1 wynoszącą 63,18\%
-na podzbiorze WLASL100 (100 glos) zbioru WLASL~\cite{li2020wlasl}, obejmującym wiele osób migających, wobec 100\%
-na mniejszym zbiorze LSA64, zarejestrowanym w bardziej kontrolowanych warunkach.
-Pokazuje to, że lekka architektura pozwala znacząco ograniczyć rozmiar modelu
-oraz koszt wnioskowania kosztem pewnego spadku dokładności na zróżnicowanych danych
-o dużym zasobie słownictwa.
-
-W pracy \emph{A Comprehensive Study on Deep Learning-Based Methods for Sign Language
-Recognition} \cite{adaloglou2021comprehensive} ponownie zaimplementowano
- i wytrenowano kilka rodzin modeli w identycznych warunkach eksperymentalnych
-(te same zbiory danych, przetwarzanie wstępne i podziały danych), aby oddzielić
-wpływ architektury od czynników zakłócających, które zwykle różnią się między
-publikacjami. Oceniane rodziny obejmują klasyfikatory klatek oparte na 2D-CNN,
-sieci 3D-CNN (np.\ sploty czasoprzestrzenne w stylu I3D), hybrydy CNN+RNN oraz
-modele grafowe operujące na punktach kluczowych pozy. Oceniono je osobno dla
-rozpoznawania izolowanych znaków oraz rozpoznawania ciągłych wypowiedzi w języku
-migowym (CSLR, zwykle trenowanego z funkcją straty CTC). Główny wniosek jest taki,
-że żadna architektura nie dominuje we wszystkich zbiorach danych i zadaniach:
-modele oparte na pozie i grafach zwykle lepiej uogólniają na różne osoby migające,
-natomiast modele CNN/3D-CNN oparte na wyglądzie zazwyczaj osiągają wyższe wyniki
-na zbiorach o ograniczonym zróżnicowaniu osób migających. Podkreśla to silną
-zależność raportowanej dokładności od zbioru danych. Ten wniosek metodologiczny
-bezpośrednio uzasadnia przeprowadzone w rozdziale~\ref{chap:isolated-gloss-recognition}
-kontrolowane porównanie pięciu enkoderów czasowych w jednakowych warunkach.
-
-Szerszy przegląd architektur obejmujący zarówno rozpoznawanie, jak i tłumaczenie
-\cite{review2024dlprocessing} omawia podejścia 3D-CNN, w których czasoprzestrzenne
-jądra splotowe stosuje się bezpośrednio do stosów klatek wideo, oraz systemy
-tłumaczenia języka migowego oparte na transformerach (np.\ Camgoza i in.). Te
-ostatnie zastępują potok CNN+RNN mechanizmem samouwagi nad cechami wideo lub
-wyodrębnionymi sekwencjami glos, eliminując ograniczenie wynikające z sekwencyjnego
-przetwarzania w sieciach RNN. Przegląd obejmuje również multimodalne modele
-bazowe wykorzystujące uczenie transferowe, w których enkodery wizualne są
-wstępnie trenowane na dużych korpusach rozpoznawania czynności (np.\ Kinetics),
-a następnie dostrajane na mniejszych zbiorach danych języka migowego. Podejście
-to konsekwentnie poprawia dokładność rozpoznawania w zadaniu docelowym względem
-trenowania od podstaw.
-
-Kilka kolejnych badań charakteryzuje praktyczne możliwości podejść opartych
-na wyglądzie i rozwiązań hybrydowych. Potok GoogLeNet--BiLSTM trenowany na
-nagraniach terenowych, przy niekontrolowanym oświetleniu i tle
-\cite{agri2021bilstm}, osiąga średnią dokładność 76,21\% na autorskim zbiorze danych
-z dziedziny rolnictwa. Jest to wynik wyraźnie niższy od raportowanych dla
-porównywalnych modeli hybrydowych trenowanych na nagraniach studyjnych, co autorzy
-przypisują niekontrolowanym warunkom pozyskiwania danych, a nie słabości
-architektury. Przegląd uwzględniający
-modalności danych \cite{modalities2022review} wyróżnia systemy wizyjne (RGB/RGB-D
-jako wejście potoków CNN lub CNN-RNN), systemy oparte na szkielecie lub pozie
-(sekwencje punktów kluczowych jako wejście sieci GCN lub transformerów) oraz
-systemy wykorzystujące czujniki noszone na ciele (IMU/EMG jako wejście sieci RNN).
-Autorzy zauważają, że w benchmarkach multimodalnych, takich jak AUTSL, zazwyczaj
-raportuje się wyższą dokładność niż na jednomodalnych zbiorach RGB dzięki
-dodatkowej informacji rozróżniającej klasy, pochodzącej ze strumieni głębi
- i danych szkieletowych.
-
-\emph{Deepsign} \cite{deepsign2022} stosuje pojedynczą warstwę LSTM, po której
-następuje warstwa GRU, do przetwarzania cech wyznaczanych na poziomie klatek.
-W badaniu empirycznym wykazano, że spośród czterech możliwych dwuwarstwowych
-konfiguracji LSTM/GRU najlepsze wyniki daje układ LSTM, a następnie GRU, osiągający
-około 97\% dokładności dla jedenastu klas gestów na autorskim zbiorze danych.
-
-Wreszcie w pracy \emph{Spatial-Temporal Graph Convolutional Networks for Sign Language
-Recognition} \cite{correia2019stgcn} pozycja szkieletu w każdej klatce jest
+W pracy \emph{Spatial-Temporal Graph Convolutional Networks for Sign Language
+Recognition}~\cite{correia2019stgcn} pozycja szkieletu w każdej klatce jest
 reprezentowana jako graf, którego węzłami są stawy, a krawędziami połączenia
-anatomiczne (np.\ nadgarstek--łokieć, łokieć--bark). Przestrzenny splot grafowy
-agreguje informacje między połączonymi stawami w obrębie klatki, natomiast splot
-czasowy łączy ten sam staw w kolejnych klatkach, zgodnie z podejściem ST-GCN,
-pierwotnie opracowanym do ogólnego rozpoznawania czynności na podstawie szkieletu.
-W ten sposób struktura kinematyczna jest jawnie zakodowana jako założenie
-indukcyjne, w przeciwieństwie do podejść, które otrzymują jedynie spłaszczony
-wektor współrzędnych dla każdej klatki. Brak takiego jawnego kodowania stanowi
-ograniczenie architektury modelu przyjętej
-w rozdziale~\ref{chap:isolated-gloss-recognition}; możliwość jego wprowadzenia
-ponownie omówiono w podrozdziale~\ref{sec:gloss-recognition-discussion} jako
-kierunek dalszych prac.
+anatomiczne. Przestrzenny splot grafowy agreguje informacje między połączonymi
+stawami w obrębie klatki, a splot czasowy łączy ten sam staw w kolejnych
+klatkach, zgodnie z podejściem ST-GCN opracowanym do rozpoznawania
+czynności~\cite{yan2018stgcn}. Autorzy wybrali 27 punktów wyznaczonych przez
+OpenPose i udostępnili zbiór ASLLVD-Skeleton obejmujący 2745 znaków. Na podzbiorze
+20 znaków model osiągnął 61\% dokładności top-1, a na pełnym słowniku 16,5\%,
+przy średnio niespełna czterech nagraniach na znak. Wynik ten pokazuje, jak
+trudne jest rozpoznawanie dużego słownika przy niewielkiej liczbie przykładów
+na klasę. W modelu przyjętym w rozdziale~\ref{chap:isolated-gloss-recognition}
+punkty są spłaszczane do jednego wektora na klatkę, bez jawnej struktury
+szkieletu; możliwość jej wprowadzenia omówiono
+w podrozdziale~\ref{sec:gloss-recognition-discussion}.
+
+Sieci rekurencyjne stosowano głównie na mniejszych, autorskich zbiorach.
+Model \emph{Deepsign}~\cite{deepsign2022} przetwarza cechy klatek warstwą LSTM,
+po której następuje warstwa GRU; spośród czterech dwuwarstwowych układów LSTM
+i GRU ten dał najlepszy wynik, około 97\% dokładności dla jedenastu słów
+indyjskiego języka migowego. Połączenie sieci splotowej GoogLeNet z BiLSTM
+osiągnęło średnio 76,21\% na zbiorze 13 słów tego samego języka, nagranych przez
+cztery osoby w polu uprawnym, przy zmiennym oświetleniu i ruchomym
+tle~\cite{agri2021bilstm}. Obie prace dotyczą niewielkich słowników i kilku osób
+migających, więc ich wyników nie da się wprost porównywać z wynikami na zbiorach
+takich jak WLASL.
+
+Raportowane wyniki zależą od zbioru, podziału danych i szczegółów treningu,
+dlatego cenne są porównania wykonane w jednakowych warunkach.
+W pracy~\cite{adaloglou2021comprehensive} ponownie zaimplementowano cztery modele
+działające na obrazie i oceniono je na kilku zbiorach, z tym samym przetwarzaniem
+wstępnym, w tym na podziałach niezależnych od osoby. Sieci trójwymiarowe okazały
+się skuteczniejsze w rozpoznawaniu pojedynczych znaków, a sieci dwuwymiarowe
+z pośrednią reprezentacją glos w rozpoznawaniu wypowiedzi ciągłych. Tę samą zasadę
+jednakowych warunków przyjęto w rozdziale~\ref{chap:isolated-gloss-recognition},
+porównując pięć enkoderów czasowych. W rozpoznawaniu wypowiedzi ciągłych
+dominuje funkcja straty CTC, a modele działające na szkielecie wciąż ustępują
+modelom działającym na obrazie, głównie z powodu błędów estymacji
+punktów~\cite{review2024dlprocessing}. Ten sam przegląd zwraca uwagę, że system
+działający na żywo musi być oszczędny obliczeniowo, odpowiadać bez opóźnień
+i radzić sobie ze zmiennością nagrań, a większość modeli tworzonych z myślą
+o wynikach na zbiorach testowych tych warunków nie spełnia. Te wymagania
+przyjęto dla rozpoznawania w czasie rzeczywistym opisanego
+w rozdziale~\ref{chap:realtime-recognition}.
 
 \subsubsection{Systemy wspierające naukę języka migowego}
 \label{sec:learning-systems}
