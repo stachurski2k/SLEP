@@ -54,14 +54,78 @@ pozostaje kierunkiem dalszych prac (podrozdział~\ref{sec:conclusions-future-wor
 %% II.3 (metody wyznaczania punktów: OpenPose, MediaPipe).
 %% Przygotowuje: rozdz. 4 (format danych), rozdz. 5 (przetwarzanie wstępne).
 
-\todo[inline]{DO UZUPEŁNIENIA: porównanie reprezentacji wejściowych (piksele, głębia, punkty charakterystyczne) i zasada estymacji pozy; MediaPipe z własnym źródłem.}
+Model rozpoznawania nie musi otrzymywać nagrania w postaci surowych klatek.
+Stosuje się trzy rodzaje wejścia, różniące się kosztem i tym, jaką część
+informacji zachowują. Pierwszy to piksele: sieci splotowe, w tym sieci
+trójwymiarowe, w których splot obejmuje również czas, uczą się cech
+bezpośrednio z obrazu, ale potrzebują do tego dużych zbiorów i zwykle uczenia
+wstępnego na danych z innych zadań, na przykład na zbiorze nagrań czynności
+Kinetics~\cite{carreira2017i3d}. Taki model widzi wszystko, co jest w kadrze,
+więc uczy się także tła, ubioru i oświetlenia. Drugi rodzaj to obraz głębi,
+w którym każdy piksel przechowuje odległość od kamery; wymaga on specjalnego
+czujnika, takiego jak Kinect lub kamera ToF, jak w zbiorze
+AUTSL~\cite{sincan2020autsl} i w zbiorach PJM opisanych
+w podrozdziale~\ref{sec:existing-systems-benchmarks}~\cite{kapuscinski2015depth}.
+Trzeci rodzaj to punkty charakterystyczne wyznaczone przez estymator pozy.
+Twórcy zbioru WLASL porównali oba podejścia, model działający na wyglądzie
+i model działający na pozie dwuwymiarowej~\cite{li2020wlasl}.
+
+Estymator pozy to sieć neuronowa, która w każdej klatce wyznacza współrzędne
+stawów i charakterystycznych miejsc ciała. OpenPose rozpoznaje w ten sposób
+wiele osób w kadrze jednocześnie i w czasie rzeczywistym, wykrywając najpierw
+części ciała, a następnie przypisując je do konkretnych
+osób~\cite{cao2021openpose}. Biblioteka MediaPipe~\cite{lugaresi2019mediapipe},
+używana w niniejszej pracy, dostarcza osobne modele dla sylwetki i dłoni,
+projektowane z myślą o działaniu na urządzeniach mobilnych. Model sylwetki
+BlazePose wyznacza 33 punkty jednej osoby z szybkością ponad 30 klatek na
+sekundę na telefonie, a jego autorzy wymieniają rozpoznawanie języka migowego
+jako jedno z zastosowań~\cite{bazarevsky2020blazepose}. Model dłoni działa
+dwuetapowo: najpierw wykrywa dłoń w obrazie, a następnie wyznacza 21 punktów
+jej szkieletu~\cite{zhang2020mediapipehands}. Numerację tych punktów pokazuje
+rysunek~\ref{fig:landmark-catalog} w rozdziale~\ref{chap:isolated-gloss-recognition}.
+
+W rozpoznawaniu języka migowego punkty charakterystyczne skracają trening
+i przyspieszają działanie modelu, dlatego biblioteka OpenHands proponuje je jako
+standardowe wejście modeli dla wielu języków migowych~\cite{selvaraj2022openhands},
+a model SPOTER działa wyłącznie na nich~\cite{bohacek2022spoter}. Wektor
+kilkuset liczb na klatkę jest też znacznie mniejszy od obrazu i nie zawiera
+obrazu twarzy ani otoczenia. Ceną jest utrata części informacji. W systemie opisanym w pracy
+pomijane są punkty twarzy, a wraz z nimi mimika, która w języku migowym pełni
+funkcje gramatyczne (rozdział~\ref{chap:introduction}). Model dziedziczy też
+błędy estymatora: dłoń niewykryta w części klatek, na przykład przy szybkim
+ruchu lub zasłonięciu, trzeba uzupełnić w przetwarzaniu wstępnym
+(podrozdział~\ref{sec:gloss-recognition-preprocessing}).
 
 \subsubsection{Modelowanie sekwencji w czasie}
 \label{sec:sequence-modelling}
 %% Pytania: II.4 (jak modeluje się sekwencję punktów w czasie).
 %% Przygotowuje: rozdz. 5. Bez wzorów; szczegóły LSTM, GRU i Transformera są w rozdz. 5.
 
-\todo[inline]{DO UZUPEŁNIENIA: na czym polega modelowanie czasu w nagraniu znaku; rodziny modeli: rekurencyjne, splotowe i grafowe, oparte na mechanizmie uwagi; odesłanie do podrozdziału~\ref{sec:gloss-recognition-model}.}
+Znak migowy jest ruchem, więc o jego znaczeniu decyduje nie pojedyncza klatka,
+lecz ich sekwencja. Ten sam znak trwa przy tym różnie długo i jest wykonywany
+w różnym tempie, zależnie od osoby i sytuacji. Dwa nagrania tego samego znaku
+trzeba więc porównywać z uwzględnieniem przesunięć i zmian tempa. Klasycznie
+służyły do tego dwie metody przeniesione z rozpoznawania mowy: dynamiczne
+dopasowanie czasowe (ang.\ \emph{Dynamic Time Warping}, DTW), które znajduje
+najlepsze wyrównanie dwóch sekwencji~\cite{sakoe1978dtw}, oraz ukryte modele
+Markowa, opisujące znak jako ciąg stanów o probabilistycznych
+przejściach~\cite{rabiner1989hmm}. Obie metody stosowano również w pracach
+nad rozpoznawaniem PJM~\cite{kapuscinski2005words,kapuscinski2020office}.
+
+Sieci neuronowe rozwiązują ten problem inaczej: uczą się łączyć informację
+z wielu klatek w jeden opis całego nagrania. Stosuje się trzy główne sposoby
+takiego łączenia. Sieci rekurencyjne, takie jak LSTM~\cite{hochreiter1997lstm}
+i GRU~\cite{cho2014gru}, przetwarzają klatki po kolei i przenoszą między nimi
+stan, a ich wersje dwukierunkowe przechodzą sekwencję w obu
+kierunkach~\cite{schuster1997birnn}. Sieci grafowe ST-GCN traktują szkielet jako
+graf, w którym informacja przepływa między sąsiednimi stawami w obrębie klatki
+oraz między kolejnymi klatkami tego samego stawu~\cite{yan2018stgcn}; zastosowano
+je również do języka migowego~\cite{correia2019stgcn}. Wreszcie Transformer,
+oparty na mechanizmie uwagi, porównuje ze sobą wszystkie pary klatek
+jednocześnie, bez przekazywania stanu krok po kroku~\cite{vaswani2017attention};
+na nim opiera się model SPOTER~\cite{bohacek2022spoter}. W niniejszej pracy
+porównano enkodery rekurencyjne i Transformer; ich budowę opisano
+w podrozdziale~\ref{sec:gloss-recognition-model}.
 
 \subsubsection{Uczenie przy małej liczbie przykładów}
 \label{sec:few-shot-learning}
@@ -79,9 +143,36 @@ zmienności, szczególnie przy ograniczonej ilości danych, typowej dla korpusó
 języka migowego. Obserwacja ta uzasadnia przyjęte w niniejszej pracy podejście do
 rozpoznawania izolowanych glos oparte na wyszukiwaniu i uczeniu metryki
 (zob. rozdział~\ref{chap:isolated-gloss-recognition}), w odróżnieniu od dominujących
-podejść klasyfikacyjnych omówionych poniżej.
+podejść klasyfikacyjnych.
 
-\todo[inline]{DO UZUPEŁNIENIA: klasyfikacja a uczenie metryki: przestrzeń osadzeń, najbliżsi sąsiedzi, uczenie z kilku przykładów, dodanie znaku bez ponownego treningu.}
+Klasyfikator z warstwą softmax ma ponadto stałą listę klas, ustaloną przed
+treningiem. Dodanie nowego znaku wymaga zmiany warstwy wyjściowej i ponownego
+treningu, a dobre wyniki osiąga się dopiero przy wielu przykładach na klasę.
+Uczenie metryki odwraca ten układ. Sieć nie uczy się nazw klas, lecz
+przekształcenia nagrania w wektor, zwany osadzeniem (ang.\ \emph{embedding}),
+w przestrzeni, w której odległość odpowiada podobieństwu: nagrania tego samego
+znaku leżą blisko siebie, a nagrania różnych znaków daleko. Takie
+przekształcenie uczy się na parach przykładów oznaczonych jako podobne lub
+niepodobne~\cite{hadsell2006contrastive}, na trójkach złożonych z przykładu,
+przykładu tej samej klasy i przykładu innej klasy~\cite{schroff2015facenet}, albo
+na wszystkich parach w partii danych, jak w funkcji straty Multi-Similarity
+użytej w niniejszej pracy~\cite{wang2019msloss}. Rozpoznanie sprowadza się wtedy
+do znalezienia najbliższego wzorca w bazie oznaczonych
+nagrań~\cite{cover1967nn}, a dla dużych baz do wyszukiwania wektorowego,
+na przykład w bibliotece FAISS~\cite{johnson2019faiss}.
+
+Ponieważ sieć uczy się samego podobieństwa, wyuczona przestrzeń pozwala
+rozpoznawać także klasy, których nie było w treningu, na podstawie kilku ich
+przykładów. Na tej zasadzie działają sieci prototypowe, które przypisują nowy
+przykład do klasy o najbliższym średnim osadzeniu~\cite{snell2017prototypical}.
+W rozpoznawaniu języka migowego prowadzi to do wyszukiwania znaku w słowniku
+przez pokazanie go kamerze, zaproponowanego przez autorów zbioru
+ASL Citizen~\cite{desai2023aslcitizen}, a w skrajnym przypadku do rozpoznawania
+znaków bez żadnego nagrania, na podstawie ich opisów
+słownikowych~\cite{bilge2023zeroshot}. W systemie opisanym
+w rozdziale~\ref{chap:isolated-gloss-recognition} nową glosę dodaje się przez
+przeliczenie jej nagrań wzorcowych na osadzenia i dopisanie ich do indeksu,
+bez ponownego treningu enkodera.
 
 \subsubsection{Rozpoznawanie w strumieniu wideo}
 \label{sec:stream-recognition}
