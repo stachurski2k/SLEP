@@ -100,29 +100,133 @@ podejść klasyfikacyjnych omówionych poniżej.
 %% I.2 (dlaczego ASL Citizen), I.3 (które zadania pokrywają zbiory).
 %% Przygotowuje: rozdz. 4 i 5.
 
-Omówione publikacje wykorzystują różnorodne zbiory danych, które stanowią również
-punkt odniesienia przy projektowaniu porównania modeli w niniejszej pracy.
-\textbf{WLASL}~\cite{li2020wlasl} i \textbf{LSA64} wykorzystano w pracy \cite{bohacek2022spoter}
-do porównania wyników uzyskiwanych dla dużego zasobu słownictwa prezentowanego
-przez wiele osób migających z wynikami dla mniejszego zasobu zarejestrowanego
-w kontrolowanych warunkach. \textbf{AUTSL} to duży multimodalny zbiór danych
-tureckiego języka migowego, wykorzystywany do oceny modeli bazowych CNN-LSTM
- i 3D-CNN \cite{modalities2022review}. \textbf{ASLLVD} stanowi podstawę zbioru danych
-szkieletowych udostępnionego wraz z modelem ST-GCN \cite{correia2019stgcn}.
-\textbf{IISL2020} to autorski zbiór danych obejmujący jedenaście klas, używany
-do oceny architektury z ułożonymi kolejno warstwami LSTM i GRU
-w pracy \cite{deepsign2022}. W niniejszej pracy porównanie modeli rozpoznawania
-izolowanych glos przeprowadzono na podzbiorze zbioru \textbf{ASL Citizen}~\cite{desai2023aslcitizen}, szczegółowo opisanym
-w podrozdziale~\ref{sec:gloss-recognition-dataset}.
+Brak danych jest jedną z głównych przeszkód w rozwoju automatycznego
+przetwarzania języków migowych: wskazują na to zarówno przeglądy
+interdyscyplinarne~\cite{bragg2019interdisciplinary}, jak i autorzy
+największych współczesnych zbiorów~\cite{uthus2023youtubeasl}. Języki migowe
+nie mają powszechnie używanej formy pisanej, więc każdy przykład uczący trzeba
+nagrać i ręcznie opisać, a nagranie pokazuje twarz i sylwetkę konkretnej
+osoby. Dostępne zbiory
+różnią się przy tym zadaniem, do którego powstały, liczbą osób migających
+i rozmiarem, a te cechy przesądzają o tym, co da się na nich zbadać.
 
-\todo[inline]{DO UZUPEŁNIENIA: tabela zbiorów (zbiór, język, zadanie, liczba osób migających, rozmiar), m.in. ASL Citizen, WLASL, RWTH-PHOENIX-Weather 2014T, AUTSL; osobny akapit o PJM (korpus lingwistyczny a zbiory do uczenia) i wniosek o luce w danych; akapit wyżej przepisać, bo odwołuje się do prac omawianych dopiero w podrozdziale~\ref{sec:video-to-gloss-methods}.}
+Zbiory pojedynczych znaków zawierają osobne nagrania każdego znaku, wykonane
+przez wiele osób. WLASL obejmuje ponad 2000 słów amerykańskiego języka migowego
+w wykonaniu ponad 100 osób~\cite{li2020wlasl}. ASL Citizen zawiera 83\,399
+nagrań 2731 znaków wykonanych przez 52 osoby, nagranych przez nie samodzielnie
+w różnych otoczeniach~\cite{desai2023aslcitizen}. AUTSL to zbiór tureckiego
+języka migowego z 38\,336 nagraniami 226 znaków w wykonaniu 43 osób,
+zarejestrowanymi czujnikiem Kinect jako obraz kolorowy, mapa głębi
+i szkielet~\cite{sincan2020autsl}. Drugą grupę tworzą zbiory migania ciągłego,
+w których anotacja obejmuje całe wypowiedzi. RWTH-PHOENIX-Weather 2014T zawiera
+prognozy pogody w niemieckim języku migowym z telewizji, opisane glosami
+i przetłumaczone na język niemiecki, ze słownikiem ponad 1000
+znaków~\cite{camgoz2018neural}; How2Sign obejmuje ponad 80 godzin ciągłych
+wypowiedzi w ASL wraz z transkrypcjami w języku angielskim i nagraniami
+głębi~\cite{duarte2021how2sign}. Trzecią grupę stanowią duże zbiory zebrane
+z internetu, takie jak YouTube-ASL: około 1000 godzin nagrań ponad 2500 osób,
+opisanych napisami zamiast glos~\cite{uthus2023youtubeasl}. Zbiory pojedynczych
+znaków służą do zadania rozważanego w rozdziale~\ref{chap:isolated-gloss-recognition},
+zbiory migania ciągłego do rozpoznawania i tłumaczenia wypowiedzi, a zbiory
+z internetu do uczenia modeli tłumaczenia na dużą skalę.
+
+Dla oceny metody najważniejsza jest liczba osób migających i sposób podziału
+danych. ASL Citizen raportuje wyniki wyłącznie na nagraniach osób nieobecnych
+w zbiorze treningowym i walidacyjnym~\cite{desai2023aslcitizen}, a AUTSL definiuje
+osobny podział niezależny od osoby~\cite{sincan2020autsl}. Wynik uzyskany na tych
+samych osobach, które występowały w treningu, mówi bowiem, jak model rozpoznaje
+osoby już mu znane, a nie nowe. Reprezentacja oparta na punktach
+charakterystycznych MediaPipe ma ułatwiać przenoszenie modelu na nowe osoby:
+usuwa z wejścia ubiór, tło i oświetlenie, a normalizacja współrzędnych względem
+barków, stosowana także w pracy~\cite{bohacek2022spoter}, usuwa różnice
+w proporcjach ciała i odległości od kamery. Pozostaje jednak indywidualny sposób
+wykonywania znaków, co widać w wynikach w rozdziale~\ref{chap:isolated-gloss-recognition}.
+W eksperymentach opisanych w niniejszej pracy nagrania dzielono na zbiór
+treningowy i walidacyjny losowo w obrębie każdej glosy, więc te same osoby mogą
+występować w obu zbiorach; uzyskane wyniki należy traktować jako górne
+oszacowanie skuteczności dla nowych osób.
+
+Dla polskiego języka migowego istnieją duże zasoby lingwistyczne. Korpus PJM,
+gromadzony od 2010 roku w Pracowni Lingwistyki Migowej Uniwersytetu
+Warszawskiego, obejmuje nagrania 150 Głuchych osób migających z całej Polski,
+rejestrowanych parami w studiu podczas opowiadania historyjek i rozmów, łącznie
+565 godzin nagrań~\cite{wojcicka2020repozytorium,hamburg2025pjmcorpus}. Nagrania opisano w programie iLex:
+podzielono na znaki, zlematyzowano, zapisano w notacji HamNoSys i przetłumaczono
+na język polski. Część materiału udostępniono jako Otwarte Repozytorium Korpusu
+PJM na licencji CC BY-SA~4.0~\cite{wojcicka2020repozytorium,kuder2022repository}:
+filmy z tłumaczeniem są dostępne bez ograniczeń, natomiast pliki anotacji
+z glosami udostępnia się badaczom po rozpatrzeniu wniosku, a opublikowano tylko
+część zadań, ze względu na ochronę danych wrażliwych. Na podstawie korpusu
+powstał Korpusowy słownik PJM~\cite{lindeusiekniewicz2014dictionary,lacheta2016slownik},
+w którym każde hasło ma nagranie znaku w formie podstawowej, opis jego budowy
+i przykłady użycia.
+
+Zasoby te nie są jednak przygotowane do uczenia rozpoznawania pojedynczych
+znaków. Korpus zawiera miganie ciągłe, a w nim znaki odbiegają od formy
+podstawowej, czyli formy słownikowej~\cite{johnston1999lexeme}: kształt dłoni
+upodabnia się do znaków sąsiednich~\cite{ormel2017coarticulation}, a między
+znakami pojawiają się ruchy przejściowe~\cite{yang2010epenthesis}. Słownik
+zawiera formy podstawowe, ale po jednym nagraniu na znak, co nie wystarcza ani do uczenia modelu, ani do jego oceny na nowych
+osobach. Oba zasoby nagrano w studiu, a nie kamerą internetową, przed którą
+miga osoba ucząca się, a strona słownika nie określa warunków ponownego
+wykorzystania nagrań. Zbiory przygotowane do rozpoznawania PJM są nieliczne
+i małe. Zbiór z pracy~\cite{kapuscinski2020office} obejmuje 121 zdań, każde
+wykonane pięciokrotnie przez cztery osoby głuche i nagrane kamerą rejestrującą
+obraz i głębię; wcześniejsze prace tego zespołu dotyczyły pojedynczych słów
+nagrywanych kamerą stereo, czujnikiem Kinect lub kamerą
+głębi~\cite{kapuscinski2005words,oszust2013kinect,kapuscinski2015depth}.
+
+W przejrzanej literaturze nie znaleziono publicznego zbioru PJM, w którym te
+same znaki w formie podstawowej wykonuje wiele osób, nagranego zwykłą kamerą
+i udostępnionego na warunkach pozwalających uczyć na nim modele. Dla PJM nie
+brakuje więc nagrań, lecz zbioru przygotowanego do rozpoznawania. Z tego powodu
+metodę rozpoznawania dobrano na zbiorze ASL Citizen
+(podrozdział~\ref{sec:gloss-recognition-dataset}), a dane PJM zebrano
+w opracowanej platformie (rozdział~\ref{chap:annotation-platform}).
 
 \subsubsection{Zbieranie, opis i udostępnianie danych}
 \label{sec:data-collection-practices}
 %% Pytania: I.4--I.5 (jak zbiory są zbierane, opisywane i udostępniane).
 %% Przygotowuje: rozdz. 4.
 
-\todo[inline]{DO UZUPEŁNIENIA: nagrania studyjne a zbieranie społecznościowe, narzędzia do anotacji i konwencje glosowania, formaty (wideo a same punkty charakterystyczne), licencje, zgody i prywatność osób nagrywanych.}
+Zbiory danych języków migowych powstają na trzy sposoby. Pierwszy to nagrania
+w studiu, w jednakowych warunkach i z kontrolą nad tym, co i jak jest
+migane; tak powstały Korpus PJM~\cite{hamburg2025pjmcorpus} i
+How2Sign~\cite{duarte2021how2sign}. Drugi to wykorzystanie gotowego materiału:
+programów telewizyjnych, jak w RWTH-PHOENIX-Weather~\cite{camgoz2018neural},
+albo nagrań z internetu, jak w WLASL~\cite{li2020wlasl}
+i YouTube-ASL~\cite{uthus2023youtubeasl}; daje to dużo danych, ale bez wpływu
+na to, co i w jakich warunkach nagrano.
+Trzeci sposób to zbieranie społecznościowe: osoby migające nagrywają się same
+w przeglądarce lub w telefonie, we własnym otoczeniu, jak
+w ASL Citizen~\cite{desai2023aslcitizen} i PopSign~\cite{starner2023popsign}.
+Platforma opisana w rozdziale~\ref{chap:annotation-platform} należy do tej
+trzeciej grupy: nagrania powstają kamerą internetową lub są wgrywane z plików,
+w warunkach zbliżonych do tych, w których model będzie używany.
+
+Nagranie staje się danymi dopiero po opisaniu. W badaniach języków migowych
+używa się do tego narzędzi łączących anotację z osią czasu nagrania, takich jak
+ELAN~\cite{wittenburg2006elan}, oraz iLex~\cite{hanke2002ilex}, który dodatkowo
+wiąże każde wystąpienie znaku w transkrypcji z jego hasłem w słowniku; w iLex
+opisano Korpus PJM. Spójność opisu zapewniają identyfikatory glos (ang.\
+\emph{ID-glosses}): każdy typ znaku ma jedną stałą etykietę powiązaną ze
+słownikiem referencyjnym, a w anotacji wskazuje się etykietę, zamiast za
+każdym razem opisywać formę znaku~\cite{johnston2010archive}. Standard anotacji
+przyjęty w niniejszej pracy (podrozdział~\ref{sec:annotation-standard}) stosuje
+tę zasadę w prostszej postaci: glosa jest etykietą z listy zdefiniowanej dla
+zbioru, przypisaną do zakresu klatek nagrania.
+
+Nagrania migania zawierają twarz i sylwetkę osoby, czyli dane biometryczne.
+Zbiory pobierane z internetu niosą z tego powodu ryzyko dla prywatności,
+któremu próbuje się zaradzić między innymi przez anonimizację
+twarzy~\cite{rust2024privacy}. Zbiory nagrywane celowo opierają się na zgodzie
+uczestników, jak ASL Citizen~\cite{desai2023aslcitizen}, i na ograniczaniu
+dostępu: Otwarte Repozytorium Korpusu PJM publikuje tylko część zadań, a pełne
+anotacje udostępnia po rozpatrzeniu wniosku~\cite{wojcicka2020repozytorium}.
+Inną możliwością jest udostępnianie samych punktów charakterystycznych zamiast
+wideo. Taki wybór przyjęto w platformie: nagrania pozostają w magazynie
+platformy, a eksport zbioru do treningu zawiera wyłącznie macierze punktów
+charakterystycznych (tabela~\ref{tab:export-formats}).
 
 \subsubsection{Metody rozpoznawania}
 \label{sec:video-to-gloss-methods}
