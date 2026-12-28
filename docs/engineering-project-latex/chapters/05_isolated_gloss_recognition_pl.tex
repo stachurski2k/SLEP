@@ -696,11 +696,10 @@ wzorcowych ma przy tym duże znaczenie (rysunek~\ref{fig:pjm-shots}): przy jedny
 na glosę accuracy wynosi 49\%, przy pięciu 73\%, przy dziesięciu 80\%, a przy wszystkich klipach części treningowej (26--34 na glosę)
 87\%. Krzywa wciąż rośnie, więc kolejne nagrania
 wzorcowe nadal poprawiają wynik. Najsłabiej rozpoznawana jest glosa DO (21 z 33 klipów),
-mylona głównie z PRZEPRASZAM (rysunek~\ref{fig:pjm-confusion}). PRZEPRASZAM i PROSZĘ,
-które w teście z kamerą okno przesuwne rozpoznawało jako DZIĘKUJĘ
-(rozdział~\ref{chap:realtime-recognition}), w nagraniach izolowanych trafiają do DZIĘKUJĘ
-odpowiednio raz i ani razu; tamte pomyłki wynikają więc głównie ze sposobu wycinania fragmentów
-strumienia, a nie z samego enkodera.
+mylona głównie z PRZEPRASZAM (rysunek~\ref{fig:pjm-confusion}). Pomyłki okna przesuwnego
+w teście z kamerą mają inne źródło: wynikają z bardzo krótkiego okna, które ocenia ułożenia
+rąk w trakcie przechodzenia do znaku, a nie z samego enkodera
+(podrozdział~\ref{sec:realtime-experiments}).
 
 Trening na PJM podnosi accuracy do 97--98\%. Douczenie enkodera ASL (c) nie daje przewagi
 nad treningiem od zera (b); różnica mieści się w odchyleniu między podziałami. Zysk

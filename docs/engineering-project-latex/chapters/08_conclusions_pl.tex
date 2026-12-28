@@ -24,9 +24,9 @@ zbudowane i działają razem:
         wyszukiwania 1-NN na podzbiorze 32 glos zbioru ASL Citizen, a każda
         klasa uzyskała czułość powyżej 0,75
         (rozdział~\ref{chap:isolated-gloss-recognition});
-  \item rozpoznawanie ze strumienia kamery na nowych nagraniach 7 glos PJM
-        rozpoznało poprawnie 21 z 21 prób w trybie segmentacji i 18 z 21 prób
-        w trybie okna przesuwnego (rozdział~\ref{chap:realtime-recognition});
+  \item rozpoznawanie ze strumienia kamery 7 glos PJM rozpoznało poprawnie 41 z 42 prób
+        w trybie segmentacji i 26 z 42 prób w trybie okna przesuwnego, przy czasie odpowiedzi
+        serwera ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
         rozpoznawana z kamery przez usługę \texttt{model-service}.
@@ -55,11 +55,11 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 5 & \raggedright Moduł zbierania danych (wideo i zdjęcia) & \raggedright zrealizowany & \raggedright Wyłącznie wideo, z uzasadnieniem w podrozdziale~\ref{sec:concept-decisions} \tabularnewline
       \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Anotację zrealizowano w data-collection; automatyczna detekcja aktywności działa w rozpoznawaniu ze strumienia, a nie w module anotacji \tabularnewline
       \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
-      \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Segmentacja po pauzie, 21 z 21 poprawnych prób \tabularnewline
-      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright częściowo & \raggedright Wynikiem jest sekwencja glos (okno przesuwne, 18 z 21 prób); tłumaczenie glos na zdania pozostaje kierunkiem dalszych prac \tabularnewline
+      \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Segmentacja po pauzie, 41 z 42 poprawnych prób w teście z kamerą \tabularnewline
+      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright częściowo & \raggedright Wynikiem jest sekwencja glos; segmentacja rozpoznała 41 z 42 prób, okno przesuwne (bez pauz) 26 z 42; tłumaczenie glos na zdania pozostaje kierunkiem dalszych prac \tabularnewline
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
       \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
-      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright częściowo & \raggedright Zmierzono skuteczność obu trybów; brak pomiarów opóźnienia i liczby klatek na sekundę \tabularnewline
+      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Zmierzono skuteczność obu trybów, czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczbę klatek na sekundę (podrozdział~\ref{sec:realtime-performance}); wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
       \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright niezrealizowany & \raggedright Testy obejmują backendy aplikacji; brak testów komunikacji interfejsu z \texttt{model-service} \tabularnewline
       \hline
     \end{tabular}
@@ -116,12 +116,15 @@ eksport zbioru, lecz ma kilka znanych ograniczeń:
 Ograniczenia rozpoznawania ze strumienia kamery
 (rozdział~\ref{chap:realtime-recognition}) i całego systemu:
 \begin{itemize}
-  \item testy praktyczne objęły 21 prób i 7 glos, więc pokazują działanie
-        prototypu, ale nie pozwalają na ocenę statystyczną; okno przesuwne
-        myliło podobne ruchowo znaki (\texttt{PRZEPRASZAM} i \texttt{PROSZĘ}
-        rozpoznane jako \texttt{DZIĘKUJĘ});
-  \item wdrożona usługa korzysta z okna przesuwnego, które w testach było
-        mniej skuteczne niż segmentacja, i nie stosuje okresu chłodzenia
+  \item testy z kamerą objęły 42 próby na tryb, 7 glos i jedną osobę migającą,
+        więc pokazują działanie obu trybów, ale nie pozwalają na ocenę statystyczną
+        ani na ocenę na osobach spoza treningu;
+  \item okno przesuwne ma pięć klatek, czyli przy osiąganym tempie ok. 0{,}4~s ruchu;
+        rozpoznaje więc ułożenia rąk mijane w drodze do znaku i w testach myliło się
+        w 16 z 42 prób, często wskazując \texttt{PRZEPRASZAM}; parametry okna są
+        wyrażone w klatkach, więc ich znaczenie zależy od tempa strumienia;
+  \item wdrożona usługa korzysta z okna przesuwnego o tych samych parametrach,
+        przy tempie poniżej 10 klatek na sekundę, i nie stosuje okresu chłodzenia
         obecnego w prototypie;
   \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
         niemanualne, takie jak mimika i ruch ust;
@@ -183,7 +186,11 @@ następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
         migowy;
   \item lekcje wprowadzające nowe znaki przed ćwiczeniem, z nagraniem
         wzorcowym wykonania gestu;
+  \item dostrojenie okna przesuwnego: parametry wyrażone w sekundach zamiast
+        klatek i dobrane na zapisanych strumieniach z ciągłymi sekwencjami wielu
+        znaków, które pozwalają porównywać ustawienia bez ponownego nagrywania;
   \item pomiary i optymalizacja opóźnienia rozpoznawania, w tym uruchomienie
-        MediaPipe na GPU, oraz testy integracyjne interfejsu z usługą
+        MediaPipe na GPU lub w przeglądarce (do serwera trafiałyby wtedy same punkty
+        charakterystyczne zamiast obrazu), oraz testy integracyjne interfejsu z usługą
         \texttt{model-service}.
 \end{itemize}
