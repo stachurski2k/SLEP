@@ -22,7 +22,7 @@
         <p>Użytkownik loguje się w <a data-app="language-learning" href="https://localhost:3443/">Sign language learning</a> i pokazuje znaki do kamery, a model z <a href="model-service.html">model-service</a> rozpoznaje je na żywo. Interfejs jest po angielsku.</p>
         <ul>
           <li><strong>Lessons</strong>: lista działów (units) i lekcji z paskiem postępu kursu. Każdy dział ma język migowy (PJM albo ASL), który wybiera model rozpoznawania dla wszystkich jego lekcji. Lekcja to seria ćwiczeń „pokaż znak X”; za poprawne znaki są punkty, a za pierwsze ukończenie lekcji XP.</li>
-          <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania, w wybranym języku migowym; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
+          <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania, w wybranym języku migowym, z opcjonalnym czytaniem rozpoznanych glos na głos; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
           <li><strong>Statistics</strong>: suma XP, ukończone lekcje i działy, trafność, liczba aktywnych dni oraz aktywność w wybranym tygodniu.</li>
           <li><strong>Settings</strong>: nazwa wyświetlana, kod kraju, motyw jasny/ciemny, dzienny cel i powiadomienia.</li>
           <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń, publikacja lekcji oraz podmiana modeli rozpoznawania i przywracanie modeli domyślnych.</li>
@@ -236,6 +236,7 @@ npm.cmd run dev</code></pre>
 
         <h3>Playground</h3>
         <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Język wybiera lista nad podglądem (zapamiętywana w <code>localStorage</code>, domyślnie ASL); zmiana otwiera kamerę i strumień na nowo. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code> albo „—”, gdy go brak) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
+        <p>Rozpoznane glosy można odsłuchać syntezą mowy przeglądarki (Web Speech API, hook <code>useSpeech</code>): przełącznik <strong>Read aloud</strong> (zapamiętywany w <code>localStorage</code>) czyta każdą nową glosę, a <strong>Speak all</strong> czyta całą listę jako jedną wypowiedź. Głos ma język wybranego modelu: PJM po polsku (<code>pl-PL</code>), ASL po angielsku (<code>en-US</code>); etykiety są czytane małymi literami. Czytane są same etykiety glos, a nie zdania. Dostępne głosy zależą od przeglądarki i systemu; gdy brak głosu dla języka, pojawia się <code>toast.error</code> i nic nie jest czytane. Zmiana języka i wyjście z widoku przerywają czytanie.</p>
         <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict?language=…</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
       </section>
 
