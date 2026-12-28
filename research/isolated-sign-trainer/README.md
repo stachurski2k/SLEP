@@ -51,7 +51,7 @@ Dwa katalogi robocze, oba poza gitem:
 | `evaluate` | ocena gotowego enkodera na innym zbiorze, bez treningu | przebieg + zbiór | [katalog oceny](#ocena-evaluate) w `--out` |
 | `report` | robocze wykresy | przebieg, ocena albo CSV z `live` | `<przebieg>/figures/`, `<ocena>/figures/`, `runs/live/live-<sesja>/` |
 | `compare` | tabela średnia ± odchylenie | wiele przebiegów i ocen | [`--out`](#tabela-compare): `table.md/.csv/.tex`, `accuracy.pdf/.png` |
-| `thesis-figures` | rysunki do rozdziału 5 pracy | przebiegi (po jednym na enkoder) albo ocena | `--out/*.pdf` i `*.png` |
+| `thesis-figures` | rysunki do rozdziałów 5 i 6 pracy | przebiegi (po jednym na enkoder), ocena (`--eval`) albo CSV z `live` (`--live`) | `--out/*.pdf` i `*.png` |
 | `publish` | pakiet dla model-service | przebieg (Transformer) + opcjonalnie zbiór na słownik | [pakiet](#pakiet-publish) w `--to` |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 
@@ -116,6 +116,20 @@ uv run isolated-sign-trainer live --package runs/packages/asl-dc9-transformer__p
 #   po teście:   uv run isolated-sign-trainer report runs/live/live-<sesja>.csv
 ```
 
+### Wyniki do rozdziału 6: test z kamerą
+
+Tak powstały rysunki 6.4: model `runs/pjm/b-scratch/fold1` (wariant (b), trening tylko na PJM), po dwie sesje
+po 21 prób w każdym trybie.
+
+```bash
+uv run isolated-sign-trainer live --package runs/pjm/b-scratch/fold1 --port 7860
+uv run isolated-sign-trainer thesis-figures --live runs/live/live-<sesja1>.csv runs/live/live-<sesja2>.csv … \
+    --out runs/figures-ch6
+#   -> live-accuracy, live-confusion-matrices, live-score-margin, live-trial-length
+```
+
+Tryb każdej próby jest zapisany w CSV, więc pliki obu trybów podaje się razem.
+
 ### Własne filmy zamiast eksportu z DC
 
 ```bash
@@ -159,7 +173,8 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
 pole) i nie łączy przebiegów treningu z ocenami.
 
 **`thesis-figures`**: przebiegi po jednym na enkoder, `--out`, `--main` (enkoder do analizy, domyślnie
-Transformer); z `--eval` katalogi ocen. Styl pracy: szerokość 15 cm, paleta z `figures/thesis-style.tex`,
+Transformer); z `--eval` katalogi ocen, z `--live` pliki CSV z testów z kamerą (accuracy dla każdej glosy,
+macierze pomyłek, `score` i margines, liczba klatek do decyzji; obie wersje trybów na jednym rysunku). Styl pracy: szerokość 15 cm, paleta z `figures/thesis-style.tex`,
 podpisy po polsku, przecinek dziesiętny, nazwy metryk *Accuracy* i *Recall*.
 
 **`publish`**: `--encoder`, `--to`, `--index-data` (zbiór na słownik). Tylko Transformer, bo tylko taki

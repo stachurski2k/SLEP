@@ -345,3 +345,123 @@ def thesis_figures_eval(eval_dir, out):
     eval_tsne(eval_dir, out)
     if (Path(eval_dir) / "shots.json").exists():
         shots_figure(eval_dir, out)
+
+
+# --- Rozdział 6: testy z kamerą (CSV z `live`) ---
+
+LIVE_MODES = {"segmentacja": ("Segmentacja", HEAD), "okno przesuwne": ("Okno przesuwne", ACCENT)}
+
+
+def _live_rows(csv_paths):
+    import csv
+    rows = []
+    for path in csv_paths:
+        with open(path, newline="") as f:
+            rows += [r for r in csv.DictReader(f) if r["predicted_label"] != "(pominięta)"]
+    if not rows:
+        raise ValueError("Brak prób w podanych plikach CSV")
+    modes = [m for m in LIVE_MODES if any(r["mode"] == m for r in rows)]
+    labels = sorted({r["true_label"] for r in rows})
+    return rows, modes, labels
+
+
+def live_accuracy(rows, modes, labels, out, name="live-accuracy"):
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.3))
+    x = np.arange(len(labels))
+    width = 0.8 / len(modes)
+    for i, mode in enumerate(modes):
+        title, color = LIVE_MODES[mode]
+        mode_rows = [r for r in rows if r["mode"] == mode]
+        acc = [100 * np.mean([r["correct"] == "True" for r in mode_rows if r["true_label"] == label])
+               for label in labels]
+        total = 100 * np.mean([r["correct"] == "True" for r in mode_rows])
+        ax.bar(x + (i - (len(modes) - 1) / 2) * width, acc, width, color=color,
+               label=f"{title} (łącznie {comma(total, 1)}%)")
+    ax.set_xticks(x, [_display(label) for label in labels], rotation=45, ha="right")
+    ax.set_ylabel("Accuracy [%]")
+    ax.set_ylim(0, 100)
+    ax.yaxis.set_major_formatter(COMMA_TICKS)
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=len(modes))
+    _save(fig, Path(out), name)
+
+
+def live_confusion(rows, modes, labels, out, name="live-confusion-matrices"):
+    names = [_display(label) for label in labels]
+    index = {label: i for i, label in enumerate(labels)}
+    fig, axes = plt.subplots(1, len(modes), figsize=(TEXT_WIDTH_IN, TEXT_WIDTH_IN * 0.47 * (2 / len(modes)) ** 0.2))
+    axes = np.atleast_1d(axes)
+    for ax, mode, letter in zip(axes, modes, "abc"):
+        cm = np.zeros((len(labels), len(labels)), dtype=int)
+        for r in rows:
+            if r["mode"] == mode and r["predicted_label"] in index:
+                cm[index[r["true_label"]], index[r["predicted_label"]]] += 1
+        rows_sum = cm.sum(axis=1, keepdims=True)
+        norm = np.divide(cm, rows_sum, out=np.zeros_like(cm, dtype=float), where=rows_sum != 0)
+        ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
+        ax.set_xticks(range(len(names)), names, rotation=45, ha="right")
+        ax.set_yticks(range(len(names)), names)
+        ax.grid(False)
+        for i in range(len(names)):
+            for j in range(len(names)):
+                if cm[i, j]:
+                    ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=7,
+                            color="white" if norm[i, j] > 0.5 else "#222222")
+        ax.set_title(f"({letter}) {LIVE_MODES[mode][0].lower()}")
+        ax.set_xlabel("Glosa przewidziana")
+    axes[0].set_ylabel("Glosa prawdziwa")
+    fig.tight_layout(w_pad=2.0)
+    _save(fig, Path(out), name)
+
+
+def live_score_margin(rows, modes, labels, out, name="live-score-margin"):
+    fig, axes = plt.subplots(1, 2, figsize=(TEXT_WIDTH_IN, 2.3), sharey=True)
+    x = np.arange(len(labels))
+    width = 0.8 / len(modes)
+    for ax, key, title in zip(axes, ["score", "margin"], ["(a) podobieństwo (score)", "(b) margines"]):
+        for i, mode in enumerate(modes):
+            label_name, color = LIVE_MODES[mode]
+            values = [np.mean([float(r[key]) for r in rows if r["mode"] == mode and r["true_label"] == label
+                               and r[key] not in ("", None)] or [np.nan]) for label in labels]
+            ax.bar(x + (i - (len(modes) - 1) / 2) * width, values, width, color=color, label=label_name)
+        ax.set_title(title)
+        ax.set_xticks(x, [_display(label) for label in labels], rotation=45, ha="right")
+        ax.set_ylim(0, 1.05)
+        ax.yaxis.set_major_formatter(COMMA_TICKS)
+    axes[0].set_ylabel("Średnia z prób")
+    handles, names = axes[0].get_legend_handles_labels()
+    fig.legend(handles, names, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=len(modes))
+    fig.tight_layout(w_pad=1.5)
+    _save(fig, Path(out), name)
+
+
+def live_trial_length(rows, modes, out, name="live-trial-length"):
+    """Liczba klatek od początku próby do decyzji: poprawne i błędne predykcje w każdym trybie."""
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN * 0.7, 2.3))
+    rng = np.random.default_rng(0)
+    ticks = []
+    for i, mode in enumerate(modes):
+        ax.text(i * 2.5 + 0.5, -0.2, LIVE_MODES[mode][0], transform=ax.get_xaxis_transform(), ha="center",
+                va="top", fontsize=8)
+        for j, (correct, marker, label) in enumerate([("True", "o", "poprawne"), ("False", "x", "błędne")]):
+            frames = [int(r["frames_in_trial"]) for r in rows if r["mode"] == mode and r["correct"] == correct]
+            pos = i * 2.5 + j
+            ticks.append((pos, f"{label} ({len(frames)})"))
+            ax.scatter(pos + rng.uniform(-0.18, 0.18, len(frames)), frames, s=10, marker=marker,
+                       color=LIVE_MODES[mode][1], linewidths=0.9 if marker == "x" else 0, alpha=0.85)
+            if frames:
+                ax.hlines(np.median(frames), pos - 0.3, pos + 0.3, color="#222222", linewidth=1.0)
+    ax.set_xticks([t[0] for t in ticks], [t[1] for t in ticks])
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_ylabel("Klatki do decyzji")
+    ax.grid(axis="x", visible=False)
+    _save(fig, Path(out), name)
+
+
+def thesis_figures_live(csv_paths, out):
+    rows, modes, labels = _live_rows(csv_paths)
+    print(f"Rysunki testu z kamerą ({len(rows)} prób) -> {out}")
+    live_accuracy(rows, modes, labels, out)
+    live_confusion(rows, modes, labels, out)
+    live_score_margin(rows, modes, labels, out)
+    live_trial_length(rows, modes, out)

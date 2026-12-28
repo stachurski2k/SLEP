@@ -75,112 +75,168 @@ ciągu gestów rozpoznanych podczas bieżącej sesji.
 \subsection{Eksperymenty i wyniki}
 \label{sec:realtime-experiments}
 
-Implementacja udostępnia tryb diagnostyczny. Dla każdej próby zapisywane są
-prawdziwa i przewidziana etykieta, poprawność predykcji, podobieństwo oraz
-margines. Pozwala to analizować nie tylko dokładność rozpoznania, lecz również
-pewność decyzji podejmowanych przez wyszukiwanie FAISS i stabilizator.
-
-\subsubsection{Wyniki testów praktycznych}
-
-Testy wykonano na nagraniach, które nie uczestniczyły w treningu modelu.
-Każdy tryb oceniono na 21 próbach obejmujących po trzy przykłady siedmiu
-glos: \texttt{DO}, \texttt{DOBRY}, \texttt{DZIĘKUJĘ}, \texttt{DZIEŃ},
-\texttt{PROSZĘ}, \texttt{PRZEPRASZAM} i \texttt{WIDZIEĆ}. Jest to
-niewielka próba praktyczna, pokazująca działanie prototypu na nowych
-nagraniach, a nie szeroka ocena statystyczna jego jakości.
+Prototyp badawczy ma tryb diagnostyczny (rysunek~\ref{fig:realtime-diagnostic-frame}):
+program losuje kolejność glos, osoba migająca pokazuje każdą z nich, a dla każdej próby
+zapisywane są prawdziwa i przewidziana etykieta, podobieństwo (\texttt{score}) oraz
+margines. Testy opisane niżej wykonano jego odpowiednikiem z pakietu
+\texttt{research/\allowbreak isolated-sign-trainer} (polecenie \texttt{live}). Segmentacja
+i okno przesuwne działają w nim tym samym kodem i z tymi samymi parametrami co w prototypie
+(podrozdział~\ref{sec:realtime-segmentation}). Obraz pochodzi jednak z kamery w przeglądarce
+i trafia do serwera przez WebSocket jako klatki JPEG, a każda próba zapisuje dodatkowo czasy
+przetwarzania, liczbę klatek do decyzji i czas odpowiedzi serwera.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.88\textwidth]{figures/practice-test/practice-diagnostic.png}
-  \caption{Kadr z testu praktycznego z nakładką punktów charakterystycznych i informacją diagnostyczną.}
+  \caption{Kadr z trybu diagnostycznego prototypu badawczego z nakładką punktów charakterystycznych i informacją diagnostyczną.}
   \label{fig:realtime-diagnostic-frame}
 \end{figure}
 
-W trybie segmentacji, w którym gest zamykany jest po wykryciu przerwy
-w obecności dłoni, wszystkie 21 prób rozpoznano poprawnie (100\%). Średni
-wynik podobieństwa wyniósł 0{,}91, a średni margines 0{,}17. W trybie okna
-przesuwnego poprawnych było 18 z 21 prób (85{,}71\%), przy średnim wyniku
-podobieństwa 0{,}92 i marginesie 0{,}14. W tej próbce skuteczność okna
-przesuwnego była niższa o 14{,}29 punktu procentowego. Nieco wyższe średnie
-podobieństwo w tym trybie nie oznaczało lepszej klasyfikacji: część błędnych
-predykcji również miała wysokie podobieństwo, a wynik zależy także od różnicy
-względem konkurencyjnej klasy i stabilności kolejnych wskazań.
+\subsubsection{Przebieg testu}
 
-Macierze pomyłek pokazują, że błędy okna przesuwnego dotyczyły podobnych
-gestów: dwa przykłady \texttt{PRZEPRASZAM} rozpoznano jako
-\texttt{DZIĘKUJĘ}, a jeden przykład \texttt{PROSZĘ} jako
-\texttt{DZIĘKUJĘ}. Pozostałe klasy rozpoznano poprawnie. W tym teście okno
-przesuwne uzyskało więc wynik niższy od segmentacji, a jednocześnie pozwalało
-rozpoznawać gesty wykonywane bez wyraźnych pauz. Daje to większą swobodę
-w płynnym dopisywaniu kolejnych glos i tworzeniu sekwencji gestów.
+Rozpoznawanie korzystało z enkodera Transformer trenowanego wyłącznie na zbiorze PJM
+(wariant~(b) z podrozdziału~\ref{sec:gloss-recognition-transfer}, jeden z pięciu podziałów
+walidacji krzyżowej). Słownikiem było 200 klipów treningowych tego podziału. Test objął
+siedem glos: \texttt{DO}, \texttt{DOBRY}, \texttt{DZIEŃ}, \texttt{DZIĘKUJĘ},
+\texttt{PROSZĘ}, \texttt{PRZEPRASZAM} i \texttt{WIDZIEĆ}. W każdym trybie przeprowadzono
+dwie sesje po 21 prób (każda glosa trzy razy, w losowej kolejności), czyli 42 próby na tryb.
+Nagrania z kamery są nowe, ale wszystkie próby wykonała jedna osoba i nie ustalono, czy jej
+nagrania występują w zbiorze treningowym, więc wyniku nie należy traktować jako oceny na
+osobach spoza treningu. Jest to niewielka próba praktyczna, pokazująca działanie obu trybów,
+a nie ocena statystyczna.
 
-Rysunki~\ref{fig:realtime-segmentation-result} i
-\ref{fig:realtime-sliding-window-result} przedstawiają zestawienia prób,
-natomiast macierze pomyłek oraz wykresy podobieństwa i marginesu pozwalają
-porównać zachowanie obu trybów w podziale na klasy.
+\subsubsection{Wyniki}
+
+Tabela~\ref{tab:realtime-test-results} zestawia wyniki obu trybów. W trybie segmentacji
+poprawnie rozpoznano 41 z 42 prób (97{,}6\%). Jedyny błąd to \texttt{DZIEŃ} rozpoznany
+jako \texttt{DOBRY}, przy marginesie 0{,}36, wyraźnie niższym od średniej. Okno przesuwne
+rozpoznało poprawnie 26 z 42 prób (61{,}9\%). Najsłabiej wypadły \texttt{DZIEŃ} (1 z 6)
+i \texttt{PROSZĘ} (3 z 6) (rysunek~\ref{fig:realtime-accuracy}). Błędy okna są rozproszone
+po wielu parach glos (rysunek~\ref{fig:realtime-confusion-matrices}), ale 7 z 16 wskazuje
+\texttt{PRZEPRASZAM}, w tym trzy z sześciu prób \texttt{PROSZĘ}.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Wyniki testów z kamerą (42 próby w każdym trybie). Klatki do decyzji
+      liczone są od początku próby.}
+    \label{tab:realtime-test-results}
+    \begin{tabular}{p{2.8cm}p{1.2cm}p{1.6cm}p{1.8cm}p{1.6cm}p{1.8cm}p{2.4cm}}
+      \hline
+      \raggedright\textbf{Tryb} & \raggedright\textbf{Próby} & \raggedright\textbf{Poprawne}
+      & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Śr. score}
+      & \raggedright\textbf{Śr. margines} & \raggedright\textbf{Klatki do decyzji (mediana)} \tabularnewline
+      \hline
+      \raggedright Segmentacja & 42 & 41 & 97{,}6 & 0{,}98 & 0{,}83 & 63 \tabularnewline
+      \raggedright Okno przesuwne & 42 & 26 & 61{,}9 & 0{,}94 & 0{,}72 & 46 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.88\textwidth]{figures/practice-test/seg-result.png}
-  \caption{Wyniki 21 prób rozpoznawania w trybie segmentacji na nagraniach nieuwzględnionych w treningu.}
-  \label{fig:realtime-segmentation-result}
+  \includegraphics[width=\textwidth]{figures/practice-test/live-accuracy.pdf}
+  \caption{Accuracy w teście z kamerą dla każdej glosy (po 6 prób na glosę w każdym trybie).}
+  \label{fig:realtime-accuracy}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.88\textwidth]{figures/practice-test/sw-result.png}
-  \caption{Wyniki 21 prób rozpoznawania w trybie okna przesuwnego na nagraniach nieuwzględnionych w treningu.}
-  \label{fig:realtime-sliding-window-result}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/practice-test/seg-cm.png}
-    \caption{Segmentacja.}
-  \end{subfigure}\hfill
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/practice-test/sw-cm.png}
-    \caption{Okno przesuwne.}
-  \end{subfigure}
-  \caption{Macierze pomyłek dla 21 prób obejmujących siedem klas gestów.}
+  \includegraphics[width=\textwidth]{figures/practice-test/live-confusion-matrices.pdf}
+  \caption{Macierze pomyłek testu z kamerą: (a) segmentacja, (b) okno przesuwne. Liczby to próby.}
   \label{fig:realtime-confusion-matrices}
 \end{figure}
 
+Wysokie podobieństwo nie chroni przed błędem. Błędne predykcje okna przesuwnego miały
+średnio \texttt{score} 0{,}92 i margines 0{,}66, więc progi 0{,}75 i 0{,}03 ich nie
+odrzucały (rysunek~\ref{fig:realtime-score-margins}). Margines jest tu różnicą względem
+najbliższego nagrania innej glosy w całym słowniku (podrozdział~\ref{sec:gloss-recognition-model}).
+
 \begin{figure}[htbp]
   \centering
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/practice-test/seq-score.png}
-    \caption{Segmentacja.}
-  \end{subfigure}\hfill
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/practice-test/sw-score.png}
-    \caption{Okno przesuwne.}
-  \end{subfigure}
-  \caption{Średnie podobieństwo najlepszej klasy i margines względem klasy konkurencyjnej w podziale na glosy.}
+  \includegraphics[width=\textwidth]{figures/practice-test/live-score-margin.pdf}
+  \caption{Średnie (a) podobieństwo najlepszego nagrania i (b) margines względem najbliższego nagrania innej glosy, z prób poprawnych i błędnych.}
   \label{fig:realtime-score-margins}
 \end{figure}
 
-\begin{table}[htbp]
+Źródło błędów okna przesuwnego widać w czasie decyzji
+(rysunek~\ref{fig:realtime-trial-length}). Poprawne decyzje obu trybów zapadały medianowo
+po 63--69 klatkach od początku próby, a błędne decyzje okna po 25. Siedem z 16 błędów
+zapadło po najwyżej 15 klatkach (ok. 1{,}2~s), zanim znak mógł zostać wykonany. Okno ma
+pięć klatek; przy ok. 12{,}5 klatki na sekundę osiąganych w teście
+(podrozdział~\ref{sec:realtime-performance}) odpowiada to ok. 0{,}4~s ruchu. Po
+resamplingu do 60 klatek enkoder dostaje więc niemal nieruchome ułożenie rąk, a trenowany
+był na klipach obejmujących cały znak (mediana 56 klatek,
+podrozdział~\ref{sec:gloss-recognition-pjm}). Okno ocenia też ułożenia dłoni mijane
+podczas podnoszenia rąk i przechodzenia do znaku. Jeśli któreś z nich przypomina inny znak,
+stabilizator akceptuje je już po dwóch zgodnych wskazaniach. Częste wskazania
+\texttt{PRZEPRASZAM} sugerują, że ułożenie podobne do tego znaku pojawia się w drodze do
+kilku innych glos. Segmentacja przekazuje enkoderowi cały ruch od pojawienia się do
+zniknięcia dłoni i takich pomyłek nie popełniała. Parametry okna są przy tym wyrażone
+w klatkach i dobrane dla ok. 30 klatek na sekundę, więc przy wolniejszym strumieniu
+odpowiadają dłuższym odcinkom czasu niż w prototypie.
+
+\begin{figure}[htbp]
   \centering
-  \caption{Porównanie wyników testów praktycznych na nowych nagraniach.}
-  \label{tab:realtime-test-results}
-  \begin{tabular}{lccccc}
-    \hline
-    \textbf{Tryb} & \textbf{Próby} & \textbf{Poprawne} &
-    \textbf{Skuteczność} & \textbf{Śr. score} & \textbf{Śr. margines} \\
-    \hline
-    Segmentacja & 21 & 21 & 100\% & 0{,}91 & 0{,}17 \\
-    Okno przesuwne & 21 & 18 & 85{,}71\% & 0{,}92 & 0{,}14 \\
-    \hline
-  \end{tabular}
-\end{table}
+  \includegraphics[width=0.7\textwidth]{figures/practice-test/live-trial-length.pdf}
+  \caption{Liczba klatek od początku próby do decyzji dla prób poprawnych i błędnych (skala logarytmiczna, kreska to mediana, w nawiasach liczba prób).}
+  \label{fig:realtime-trial-length}
+\end{figure}
+
+Okno przesuwne pozwala rozpoznawać znaki bez pauz między nimi, ale w obecnej konfiguracji
+myli się w ponad jednej trzeciej prób. Ma to znaczenie praktyczne, bo z okna przesuwnego
+o tych samych parametrach korzysta wdrożony strumień \texttt{model-service}
+(podrozdział~\ref{sec:realtime-segmentation}). Ograniczenia i kierunki poprawy opisuje
+rozdział~\ref{chap:conclusions}.
 
 \subsection{Wydajność w czasie rzeczywistym}
 \label{sec:realtime-performance}
 
-\todo[inline]{DO UZUPEŁNIENIA: pomiary opóźnienia i liczby klatek na sekundę całego potoku na CPU i GPU (punkt~12 formularza).}
+Pomiary wykonano na serwerze z procesorem Intel Core i9-12900KF i kartą NVIDIA RTX A5000.
+MediaPipe działa na CPU, enkoder na GPU, a przeglądarka na laptopie łączyła się z serwerem
+przez tunel SSH. Tabela~\ref{tab:realtime-performance} zestawia czasy poszczególnych etapów.
+Pomiary MediaPipe i decyzji poza testem z kamerą wykonano na klatkach nagrania
+w rozdzielczości 1280×720 oraz na 50 klipach walidacyjnych PJM.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Czasy etapów rozpoznawania (mediany).}
+    \label{tab:realtime-performance}
+    \begin{tabular}{p{7.4cm}p{6.4cm}}
+      \hline
+      \raggedright\textbf{Etap} & \raggedright\textbf{Czas} \tabularnewline
+      \hline
+      \raggedright MediaPipe Hands i Pose na klatkę 1280×720, CPU
+        & \raggedright 39~ms kolejno, 20~ms równolegle \tabularnewline
+      \raggedright MediaPipe w teście z kamerą (równolegle)
+        & \raggedright 28--29~ms na klatkę \tabularnewline
+      \raggedright Decyzja: przetwarzanie wstępne, enkoder i FAISS
+        & \raggedright 4{,}4~ms na CPU, 3{,}8~ms na GPU \tabularnewline
+      \raggedright Decyzja w teście z kamerą
+        & \raggedright 6--7~ms (p95 ok. 14~ms) \tabularnewline
+      \raggedright Czas odpowiedzi serwera (RTT) przez tunel SSH
+        & \raggedright 75~ms \tabularnewline
+      \raggedright Przetwarzane klatki na sekundę w teście
+        & \raggedright 12{,}5 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Serwer potrzebuje ok. 30--35~ms na klatkę, więc mógłby przetwarzać ok. 30 klatek na
+sekundę. W teście żadna klatka nie została pominięta z powodu obciążenia serwera,
+a o tempie decydowało opóźnienie sieci: przeglądarka wysyła kolejną klatkę dopiero po
+odpowiedzi na poprzednią, więc przy RTT 75~ms dociera ok. 12{,}5 klatki na sekundę.
+Głównym kosztem obliczeniowym jest MediaPipe; enkoder jest mały i GPU skraca decyzję
+tylko nieznacznie. Strumienia wdrożonego \texttt{model-service} nie mierzono osobno.
+Platforma language-learning wysyła do niego klatkę JPEG 100~ms po otrzymaniu odpowiedzi na
+poprzednią, więc tempo jest tam niższe niż 10 klatek na sekundę, a pięcioklatkowe okno
+obejmuje ponad pół sekundy ruchu.

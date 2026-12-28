@@ -89,12 +89,13 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--group-by", help="pole z metrics.json (domyślnie: nazwa katalogu nadrzędnego)")
 
-    p = sub.add_parser("thesis-figures", help="rysunki do rozdziału 5: porównanie enkoderów i analiza Transformera")
-    p.add_argument("runs", nargs="+", help="katalogi przebiegów (po jednym na enkoder)")
+    p = sub.add_parser("thesis-figures", help="rysunki do pracy: enkodery i Transformer (rozdz. 5), --eval, --live (rozdz. 6)")
+    p.add_argument("runs", nargs="+", help="katalogi przebiegów (po jednym na enkoder), ocen (--eval) albo CSV (--live)")
     p.add_argument("--out", required=True)
     p.add_argument("--main", default="transformer", help="enkoder do macierzy pomyłek, t-SNE itd.")
     p.add_argument("--eval", action="store_true",
                    help="katalogi to wyniki `evaluate`: macierz pomyłek, t-SNE i krzywa wzorców (pjm-*)")
+    p.add_argument("--live", action="store_true", help="argumenty to CSV z testów `live` (rozdział 6)")
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
@@ -150,7 +151,10 @@ def main(argv=None):
         compare([Path(r) for r in args.runs], Path(args.out), args.group_by)
     elif args.command == "thesis-figures":
         from isolated_sign_trainer.thesis_figures import thesis_figures, thesis_figures_eval
-        if args.eval:
+        if args.live:
+            from isolated_sign_trainer.thesis_figures import thesis_figures_live
+            thesis_figures_live(args.runs, args.out)
+        elif args.eval:
             for run in args.runs:
                 thesis_figures_eval(run, args.out)
         else:
