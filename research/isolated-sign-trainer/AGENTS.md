@@ -22,7 +22,7 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 
 ## Praca z GPU i usługami
 - Długie treningi uruchamiaj w tle i z logiem w `runs/`. Przed treningiem sprawdź, czy GPU nie jest zajęte innym przebiegiem.
-- `live` (Gradio) i inne serwery zatrzymaj po teście. Dostęp z laptopa daje tunel `ssh -L <port>:localhost:<port>`; nie wystawiaj serwera na `0.0.0.0`.
+- `live` (FastAPI + `live_page.html`) i inne serwery zatrzymaj po teście. Dostęp z laptopa daje tunel `ssh -L <port>:localhost:<port>`; nie wystawiaj serwera na `0.0.0.0`.
 
 ## Dokumentacja
 - Zmiana poleceń, formatu przebiegu albo pakietu aktualizuje `README.md` w tym samym commicie.

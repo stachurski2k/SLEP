@@ -53,7 +53,7 @@ Dwa katalogi robocze, oba poza gitem:
 | `compare` | tabela średnia ± odchylenie | wiele przebiegów i ocen | [`--out`](#tabela-compare): `table.md/.csv/.tex`, `accuracy.pdf/.png` |
 | `thesis-figures` | rysunki do rozdziału 5 pracy | przebiegi (po jednym na enkoder) albo ocena | `--out/*.pdf` i `*.png` |
 | `publish` | pakiet dla model-service | przebieg (Transformer) + opcjonalnie zbiór na słownik | [pakiet](#pakiet-publish) w `--to` |
-| `live` | test z kamerą w przeglądarce (Gradio) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
+| `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 
 ## Scenariusze
 
@@ -236,17 +236,37 @@ Ten sam układ co `src/model-service/storage`:
 
 ### Test z kamerą (`live`)
 
+`live` uruchamia serwer FastAPI (tylko `127.0.0.1`) z jedną stroną (`live_page.html`). Strona bierze obraz z kamery
+laptopa, wysyła klatki jako JPEG przez WebSocket i rysuje nad podglądem punkty MediaPipe, które odsyła serwer:
+dłonie w kolorze według `handedness` (Left/Right) i ramiona (punkty 11–16 pozy). Pokazuje też glosę do
+pokazania, stan rozpoznawania, tabelę prób i pomiary na żywo: RTT (od wysłania klatki do odpowiedzi), liczbę
+wysyłanych klatek na sekundę, rozdzielczość klatki na serwerze, liczbę wykrytych dłoni i to, czy wykryto pozę.
+Rozdzielczość wysyłanych klatek (1280/960/640 px) i jakość JPEG wybiera się na stronie; „Lustrzany podgląd”
+odwraca tylko wyświetlanie, a do serwera zawsze idzie obraz nieodbity, jak z kamery cv2 w `test_version`.
+
+Przepływ klatek jest zbudowany tak, żeby opóźnienie nie rosło:
+- strona wysyła kolejną klatkę dopiero po odpowiedzi na poprzednią (najwyżej ok. 30 na sekundę), więc bufory
+  sieci i tunelu się nie zapychają;
+- serwer odpowiada zaraz po odebraniu klatki; analizę robi osobny wątek, który bierze zawsze najnowszą klatkę i
+  pomija starsze (`frames_skipped` w CSV);
+- dłonie i poza są wykrywane równolegle (przy 1280×720 ok. 25 ms zamiast 45 ms na klatkę).
+
+Wcześniejsza wersja na Gradio wysyłała każdą klatkę jako PNG w pełnej rozdzielczości (ok. 800 kB przy 1280×720
+zamiast ok. 70 kB w JPEG) i kolejkowała klatki, więc przez tunel SSH opóźnienie rosło do kilku sekund.
+
 Każda próba to wiersz w `runs/live/live-<sesja>.csv`: `trial`, `signer`, `mode`, `true_label`,
 `predicted_label`, `correct`, `score`, `margin`, `decision_ms`, `mediapipe_ms_mean`, `frames_in_trial`,
-`trial_seconds`, `client_fps`. `report` na tym pliku tworzy katalog `runs/live/live-<sesja>/` z macierzą
-pomyłek, wykresem `score-margin` i `summary.json` (accuracy oraz średnia, mediana i p95 czasów i kl./s).
+`trial_seconds`, `client_fps` (klatki przeanalizowane na sekundę), `frames_skipped` (klatki pominięte, bo
+przyszła nowsza, zanim serwer skończył poprzednią), `rtt_ms_mean` (średni RTT w próbie). `report` na tym pliku
+tworzy katalog `runs/live/live-<sesja>/` z macierzą pomyłek, wykresem `score-margin` i `summary.json` (accuracy
+oraz średnia, mediana i p95 czasów i kl./s).
 
 Parametry segmentacji i okna przesuwnego są w klatkach, jak w `test_version`, gdzie kamera cv2 dawała ok.
-30 kl./s przy 1280×720. Przeglądarka prosi o ten sam format, ale rzeczywiste tempo zależy od łącza i czasu
-MediaPipe (`client_fps` w CSV; trzeba je podać przy porównywaniu wyników). Progi okna przesuwnego zależą od
-słownika: osadzenia treningowe przebiegu to baza podstawowa (`min_score` 0,75), słownik z
-`publish --index-data` to baza własna (`custom_min_score` 0,1), jak `*_db_base` i `*_db_custom` w
-`test_version`; `--thresholds auto` wybiera według `manifest.json`. „Pomiń próbę” zeruje stan rozpoznawania.
+30 kl./s przy 1280×720. Rzeczywiste tempo zależy od łącza i czasu MediaPipe (`client_fps` w CSV; trzeba je
+podać przy porównywaniu wyników). Progi okna przesuwnego zależą od słownika: osadzenia treningowe przebiegu to
+baza podstawowa (`min_score` 0,75), słownik z `publish --index-data` to baza własna (`custom_min_score` 0,1),
+jak `*_db_base` i `*_db_custom` w `test_version`; `--thresholds auto` wybiera według `manifest.json`.
+„Pomiń” zeruje stan rozpoznawania.
 
 ## Jak czytać wyniki
 
@@ -276,6 +296,12 @@ słownika: osadzenia treningowe przebiegu to baza podstawowa (`min_score` 0,75),
   współrzędnych). Punkty z `extract` różnią się więc nieco od dawnych `test_version/Features`.
 - `check` uznaje za brak klatkę bez żadnej dłoni; dawny skrypt liczył gorszą dłoń, przez co każdy znak
   jednoręczny wychodził jako „bad”.
+- `recognize_gesture` (test z kamerą, tak samo w model-service) przeszukuje cały słownik, a nie
+  `max(20, k, 3 × liczba glos)` najbliższych nagrań. Gdy wszystkie te nagrania należały do jednej glosy (np.
+  ponad 21 wzorców na glosę i dobrze zamigany znak), margines wychodził nieskończony i nie było go w CSV. Teraz
+  jest zawsze różnicą względem najbliższego nagrania innej glosy. Próg marginesu 0,03 przepuszczał
+  nieskończoność, a skończony margines w takich przypadkach jest duży, więc decyzje praktycznie się nie
+  zmieniają.
 - Puste pliki są pomijane przed utworzeniem zbioru, żeby ścieżki w `*_embeddings.npz` zgadzały się z
   osadzeniami.
 

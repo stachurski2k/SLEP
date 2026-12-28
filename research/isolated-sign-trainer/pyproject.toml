@@ -16,7 +16,9 @@ dependencies = [
     "scikit-learn>=1.2.0",
     "faiss-cpu==1.14.2",
     "matplotlib>=3.8",
-    "gradio>=5.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "websockets>=13",
 ]
 
 [dependency-groups]

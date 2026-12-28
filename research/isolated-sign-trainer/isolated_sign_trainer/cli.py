@@ -101,7 +101,7 @@ def main(argv=None):
     p.add_argument("--to", required=True, help="np. ../../src/model-service/storage")
     p.add_argument("--index-data", help="zbiór, z którego powstaje słownik (domyślnie: trening przebiegu)")
 
-    p = sub.add_parser("live", help="test z kamerą w przeglądarce (Gradio)")
+    p = sub.add_parser("live", help="test z kamerą w przeglądarce (strona + FastAPI, WebSocket)")
     p.add_argument("--package", required=True, help="katalog przebiegu albo pakiet z `publish`")
     p.add_argument("--port", type=int, default=7860)
     p.add_argument("--out", default="runs/live")
