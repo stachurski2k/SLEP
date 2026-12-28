@@ -98,7 +98,7 @@ eksploatacyjne. Główny backend operuje na lekkich zapytaniach wejścia-wyjści
 natomiast serwis modelu wykonuje operacje intensywne obliczeniowo (CPU/GPU)
 związane z przetwarzaniem klatek wideo i wnioskowaniem sieci neuronowej.
 Dzięki temu oba serwisy mogą być skalowane, wdrażane i uruchamiane niezależnie
--- przykładowo language-learning-api oraz baza \texttt{PostgreSQL}
+-- przykładowo \texttt{language-learning-api} oraz baza \texttt{PostgreSQL}
 mogą działać w kontenerach Docker Compose, podczas gdy \texttt{model-service}
 może być uruchomiony bezpośrednio na hoście z natywnym dostępem do akceleratora
 GPU (CUDA).
@@ -211,9 +211,9 @@ strukturę katalogów:
                 \texttt{ContentStatus} czy \texttt{UserRole} gwarantują
                 spójność dozwolonych wartości w całej domenie;
           \item \textbf{Wyjątki domenowe (\texttt{exceptions.py})} --
-                specjlane wyjątki dotyczące zagadnień biznesowych (np.\
-                \texttt{LessonNotFoundError}, \texttt{InvalidCredentials\allowbreak Error},
-                \texttt{InvalidOrderError}), wolna od kodów statusu HTTP.
+                specjalne wyjątki dotyczące zagadnień biznesowych (np.\
+                \texttt{LessonNotFound\allowbreak Error}, \texttt{InvalidCredentials\allowbreak Error},
+                \texttt{InvalidOrder\allowbreak Error}), wolne od kodów statusu HTTP.
         \end{itemize}
 
   \item \textbf{Warstwa aplikacji (\texttt{application/})} -- definiuje
@@ -292,7 +292,7 @@ strukturę katalogów:
                 \texttt{Command}, wywołujące porty wejściowe warstwy aplikacji
                 oraz mapujące wyjątki domenowe na odpowiednie odpowiedzi HTTP
                 (\texttt{400 Bad Request}, \texttt{401 Unauthorized},
-                \texttt{403 Forbidden}, \texttt{404 Not Found},);
+                \texttt{403 Forbidden}, \texttt{404 Not Found});
           \item \textbf{Schematy API (\texttt{schemas.py})} -- modele
                 Pydantic~v2 odpowiedzialne za serializację, deserializację
                 i walidację ładunków JSON na granicy protokołu HTTP;
@@ -309,14 +309,14 @@ architektury heksagonalnej przedstawiono na rysunku~\ref{fig:edu-hexagonal-dataf
 Proces ten przebiega w następujących krokach:
 
 \begin{enumerate}
-  \item Klient wysyła żądanie HTTP (np.\ \texttt{POST /api/v1/exercises/\{id\}/validate})
+  \item Klient wysyła żądanie HTTP (np.\ \texttt{POST /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak validate})
         z ładunkiem JSON oraz nagłówkiem \texttt{Authorization: Bearer <JWT>}.
   \item Adapter pierwotny (kontroler FastAPI) weryfikuje token JWT za pomocą
         zależności autoryzacyjnej i waliduje ciało żądania przy użyciu schematu
-        Pydantic (\texttt{ValidateAnswerRequest}).
-  \item Kontroler tworzy niemutowalny obiekt polecenia (\texttt{ValidateAnswerCommand})
+        Pydantic (\texttt{ValidateAnswer\allowbreak Request}).
+  \item Kontroler tworzy niemutowalny obiekt polecenia (\texttt{ValidateAnswer\allowbreak Command})
         i przekazuje go do wstrzykniętego portu wejściowego
-        (\texttt{ExerciseApplicationService}).
+        (\texttt{Exercise\allowbreak ApplicationService}).
   \item Serwis aplikacyjny odpytuje port wyjściowy (\texttt{ExerciseRepository})
         o encję zadania.
   \item Adapter wtórny (\texttt{PostgresExerciseRepository}) wykonuje zapytanie
@@ -347,11 +347,11 @@ korzyści inżynierskie:
   \item \textbf{Wysoka testowalność w pełnej izolacji} -- dzięki temu, że
         serwisy aplikacyjne zależą wyłącznie od abstrakcyjnych interfejsów
         repozytoriów (\texttt{ABC}), w zestawach testów automatycznych
-        (\texttt{tests/test\_auth.py}, \texttt{tests/test\_learning.py},
-        \texttt{tests/test\_progress.py}, \texttt{tests/test\_statistics.py})
+        (\texttt{tests/\allowbreak test\_auth.py}, \texttt{tests/\allowbreak test\_learning.py},
+        \texttt{tests/\allowbreak test\_progress.py}, \texttt{tests/\allowbreak test\_statistics.py})
         adaptery PostgreSQL są zastępowane lekkimi repozytoriami słownikowymi
         w pamięci operacyjnej poprzez
-        mechanizm \texttt{app.dependency\_overrides}. Pozwala to na wykonanie
+        mechanizm \texttt{app.\allowbreak dependency\_overrides}. Pozwala to na wykonanie
         pełnego zestawu testów jednostkowych i integracyjnych endpointów REST
         w kilka sekund, bez konieczności uruchamiania instancji bazy danych;
   \item \textbf{Odporność na zmiany infrastrukturalne} -- modyfikacja schematu
@@ -553,9 +553,9 @@ granic architektury heksagonalnej -- poprzez wstrzykiwanie zależności w plikac
         W momencie gdy użytkownik po raz pierwszy kończy lekcję i zdobywa punkty
         XP, serwis progresu w ramach tej samej transakcji bazodanowej aktualizuje
         lub tworzy rekord \texttt{DailyActivity} dla bieżącej daty UTC;
-  \item Serwis \texttt{StatisticsApplicationServiceImpl} wstrzykuje porty
-        \texttt{DailyActivityRepository}, \texttt{UserProgressRepository},
-        \texttt{LessonProgressRepository} oraz \texttt{UnitRepository}. Na ich
+  \item Serwis \texttt{Statistics\allowbreak ApplicationServiceImpl} wstrzykuje porty
+        \texttt{DailyActivity\allowbreak Repository}, \texttt{UserProgress\allowbreak Repository},
+        \texttt{LessonProgress\allowbreak Repository} oraz \texttt{Unit\allowbreak Repository}. Na ich
         podstawie wyznacza kompleksowe wskaźniki (\texttt{GET /api/v1/statistics}):
         łączne XP, liczbę ukończonych lekcji, liczbę w pełni opanowanych
         modułów (\texttt{completedUnits} -- modułów, w których zbiór lekcji jest
@@ -643,10 +643,10 @@ zbudowane w oparciu o FastAPI.
 
 Podczas startu (\texttt{lifespan}) serwis weryfikuje obecność czterech
 wymaganych artefaktów w katalogu \texttt{storage/} (pobieranych skryptem
-\texttt{scripts/fetch\_artifacts.py}):
+\texttt{scripts/\allowbreak fetch\_artifacts.py}):
 \begin{itemize}
   \item modeli detekcji punktów charakterystycznych MediaPipe:
-        \texttt{hand\_landmarker.task} oraz \texttt{pose\_landmarker\_full.task};
+        \texttt{hand\_landmarker.\allowbreak task} oraz \texttt{pose\_landmarker\_\allowbreak full.task};
   \item wytrenowanych wag enkodera sekwencji Transformer:
         \texttt{best\_encoder.pt};
   \item bazy wzorcowych wektorów osadzeń ze zbioru treningowego wraz ze
@@ -745,18 +745,6 @@ Serwis udostępnia także \texttt{GET /api/v1/classes} i jego alias
 \texttt{GET /api/v1/health}, który podaje urządzenie obliczeniowe,
 liczbę klas i rozmiar indeksu FAISS.
 
-Wyniki praktycznego porównania rozpoznawania z segmentacją i oknem przesuwnym
-przedstawiono w Rozdziale~\ref{chap:realtime-recognition}. Poniższe miejsce
-można wykorzystać na zrzut ekranu z sesji ćwiczeniowej w aplikacji.
-
-\begin{figure}[htbp]
-  \centering
-  \fbox{\parbox[c][5cm][c]{0.88\textwidth}{\centering
-    Miejsce na zrzut ekranu z rozpoznawaniem gestu ze strumienia kamery\\
-    (widok kamery, wykrycie dłoni i zaakceptowana etykieta)}}
-  \caption{Sesja ćwiczeniowa z rozpoznawaniem gestów w czasie rzeczywistym.}
-  \label{fig:edu-realtime-recognition}
-\end{figure}
 
 \subsection{Projekt bazy danych i schemat relacji}
 \label{sec:edu-platform-database}
@@ -904,7 +892,7 @@ odświeżenia sesji po otrzymaniu odpowiedzi HTTP~401.
 Widoki dostępne po zalogowaniu mają wspólny układ złożony z górnej belki,
 bocznej nawigacji i głównego obszaru treści. Górna belka zawiera nazwę
 aplikacji, nazwę wyświetlaną lub adres e-mail użytkownika, jego rolę oraz
-przycisk wylogowania. W menu znajdują się odnośniki do lekcji, statystyk
+przycisk wylogowania. W menu znajdują się odnośniki do lekcji, widoku Playground, statystyk
 i ustawień; administrator widzi dodatkowo wejście do panelu administracyjnego.
 Osoba niezalogowana jest przekierowywana do formularza logowania,
 a użytkownik bez roli administratora po wejściu na ścieżkę panelu
@@ -1128,14 +1116,50 @@ z zachowaniem tego samego układu i elementów sterowania.
 
 \subsubsection{Podgląd gestów w widoku \texttt{Playground}}
 
-Widok \texttt{PlaygroundPage}, dostępny pod adresem \texttt{/playground},
-umożliwia swobodne sprawdzanie rozpoznawania gestów przed kamerą. Po wejściu
-widok prosi o dostęp do kamery i uruchamia analizę obrazu. Panel bieżącej
-analizy pokazuje liczbę przesłanych klatek, informację o wykryciu dłoni oraz
-ostatnią stabilną predykcję wraz z wartościami \texttt{score} i \texttt{margin}.
-Drugi panel przechowuje listę rozpoznanych gestów. Użytkownik może usunąć
-ostatni wpis lub wyczyścić całą listę. Po opuszczeniu widoku aplikacja
-zatrzymuje strumień kamery.
+Widok \texttt{PlaygroundPage}, dostępny pod adresem \texttt{/playground}
+z poziomu bocznego menu nawigacyjnego (rysunek~\ref{fig:edu-ui-playground}),
+umożliwia swobodne testowanie i ćwiczenie rozpoznawania gestów przed kamerą
+poza strukturą konkretnej lekcji oraz bez wpływu na punkty doświadczenia
+i statystyki użytkownika.
+
+Po otwarciu widoku aplikacja prosi przeglądarkę o dostęp do kamery
+(\texttt{getUserMedia} z wyłączoną ścieżką audio); w razie odmowy uprawnień
+lub błędu uruchomienia urządzenia wyświetla powiadomienie błędu. Gdy podgląd
+wideo jest gotowy, współdzielony hook \texttt{useFrameStream} nawiązuje
+połączenie WebSocket z punktem końcowym \texttt{/api/v1/\allowbreak frames/\allowbreak stream}
+serwisu \texttt{model-service}. Po odebraniu komunikatu gotowości
+(\texttt{ready}) klient zrzuca obraz z kamery na pomocniczy element
+\texttt{canvas} o rozdzielczości $640 \times 360$~px, koduje klatkę jako
+JPEG (jakość $0{,}7$) i po każdym potwierdzeniu odbioru
+(\texttt{frame\_received}) wysyła kolejną po upływie 100~ms. W prawym górnym
+rogu podglądu wyświetlany jest bieżący stan połączenia (uruchamianie kamery,
+łączenie z modelem, aktywna analiza na żywo albo błąd połączenia).
+
+Pod podglądem kamery znajdują się dwa panele aktualizowane w czasie
+rzeczywistym:
+\begin{itemize}
+  \item \textbf{Panel bieżącej analizy (\emph{Current analysis})} -- prezentuje
+        liczbę przeanalizowanych klatek, informację o wykryciu dłoni w kadrze
+        oraz ostatnią stabilną predykcję wraz z etykietą gestu, wartością
+        podobieństwa \texttt{score} i marginesem \texttt{margin} względem
+        drugiej najlepszej klasy;
+  \item \textbf{Panel historii rozpoznanych gestów (\emph{Recognized gestures})}
+        -- gromadzi numerowaną listę wszystkich zaakceptowanych predykcji
+        z bieżącej sesji (wraz ze wskaźnikami \texttt{score} i \texttt{margin}
+        oraz licznikiem wpisów w nagłówku). Użytkownik może usunąć ostatni wpis
+        (\emph{Remove last}) lub wyczyścić całą listę (\emph{Clear all}), co
+        ułatwia sekwencyjne testowanie kolejnych znaków.
+\end{itemize}
+
+Po opuszczeniu widoku komponent zamyka połączenie WebSocket, zatrzymuje
+harmonogram wysyłania klatek oraz zwalnia wszystkie ścieżki strumienia kamery.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/educational-platform/ui-playground.jpg}
+  \caption{Widok \texttt{Playground} z aktywną analizą obrazu z kamery na żywo, panelem bieżącej predykcji oraz historią rozpoznanych gestów.}
+  \label{fig:edu-ui-playground}
+\end{figure}
 
 \subsubsection{Zarządzanie treścią kursu}
 
