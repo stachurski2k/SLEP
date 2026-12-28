@@ -3,9 +3,6 @@ import type { TokenResponse } from '../types/auth'
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 export const modelServiceUrl = import.meta.env.VITE_MODEL_SERVICE_URL ?? '/model-service'
-// model-service trzyma jeden model na język i wymaga go w każdym zapytaniu.
-// Tymczasowo stały język; wybór według działu i w Playground przyjdzie z językiem działów.
-export const DEFAULT_MODEL_LANGUAGE = 'asl'
 
 type FastApiErrorBody = {
   detail?: string | Array<{ msg?: string }>

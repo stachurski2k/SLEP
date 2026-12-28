@@ -21,11 +21,11 @@
         <h2>Co robi aplikacja<a class="anchor" href="#funkcje" aria-label="Odnośnik do sekcji Co robi aplikacja">#</a></h2>
         <p>Użytkownik loguje się w <a data-app="language-learning" href="https://localhost:3443/">Sign language learning</a> i pokazuje znaki do kamery, a model z <a href="model-service.html">model-service</a> rozpoznaje je na żywo. Interfejs jest po angielsku.</p>
         <ul>
-          <li><strong>Lessons</strong>: lista działów (units) i lekcji z paskiem postępu kursu. Lekcja to seria ćwiczeń „pokaż znak X”; za poprawne znaki są punkty, a za pierwsze ukończenie lekcji XP.</li>
-          <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
+          <li><strong>Lessons</strong>: lista działów (units) i lekcji z paskiem postępu kursu. Każdy dział ma język migowy (PJM albo ASL), który wybiera model rozpoznawania dla wszystkich jego lekcji. Lekcja to seria ćwiczeń „pokaż znak X”; za poprawne znaki są punkty, a za pierwsze ukończenie lekcji XP.</li>
+          <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania, w wybranym języku migowym; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
           <li><strong>Statistics</strong>: suma XP, ukończone lekcje i działy, trafność, liczba aktywnych dni oraz aktywność w wybranym tygodniu.</li>
           <li><strong>Settings</strong>: nazwa wyświetlana, kod kraju, motyw jasny/ciemny, dzienny cel i powiadomienia.</li>
-          <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń, publikacja lekcji.</li>
+          <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń, publikacja lekcji oraz podmiana modeli rozpoznawania i przywracanie modeli domyślnych.</li>
         </ul>
         <p>Konto zakłada się e-mailem i hasłem albo przez Google. Konta są niezależne od kont w Data collector.</p>
       </section>
@@ -36,9 +36,9 @@
           <thead><tr><th>Komponent</th><th>Kod</th><th>Port</th><th>Rola</th></tr></thead>
           <tbody>
             <tr><td>Frontend (nginx)</td><td><code>src/language-learning-frontend</code></td><td>3443 (HTTPS), 3001 (HTTP → przekierowanie na 3443)</td><td>Serwuje zbudowaną aplikację React i przekazuje <code>/api/</code> do backendu oraz <code>/model-service/</code> do model-service.</td></tr>
-            <tr><td>Backend <code>language-learning-api</code></td><td><code>src/language-learning-backend</code></td><td>8000</td><td>FastAPI: konta, kurs, postęp, statystyki.</td></tr>
+            <tr><td>Backend <code>language-learning-api</code></td><td><code>src/language-learning-backend</code></td><td>8000</td><td>FastAPI: konta, kurs, postęp, statystyki oraz pośrednictwo w odczycie i podmianie modeli w model-service.</td></tr>
             <tr><td>PostgreSQL</td><td>usługa <code>postgres</code></td><td>5435 na hoście</td><td>Własna baza <code>language_learning</code> (w tym samym kontenerze co baza data-collection). Tabele opisuje <a href="database.html">Baza danych</a>.</td></tr>
-            <tr><td>model-service</td><td><code>src/model-service</code></td><td>5001</td><td>Rozpoznawanie gestów; frontend łączy się z nim bezpośrednio (przez proxy), backend go nie woła.</td></tr>
+            <tr><td>model-service</td><td><code>src/model-service</code></td><td>5001</td><td>Rozpoznawanie gestów, jeden model na język. Rozpoznawanie i listę znaków frontend woła bezpośrednio (przez proxy); listę modeli, podmianę i ustawienia fabryczne woła backend po sieci Dockera (<code>MODEL_SERVICE_URL</code>) z tokenem administratora.</td></tr>
           </tbody>
         </table>
         <p>Trasy w <code>nginx.conf</code>:</p>
@@ -100,6 +100,7 @@ npm.cmd run dev</code></pre>
             <tr><td><code>learning</code></td><td>Kurs: działy, lekcje, ćwiczenia z mediami, publikacja i sprawdzanie odpowiedzi.</td><td><code>units</code>, <code>lessons</code>, <code>exercises</code>, <code>exercise_media</code></td></tr>
             <tr><td><code>progress</code></td><td>XP użytkownika i postęp lekcji (start, ukończenie, reset).</td><td><code>user_progress</code>, <code>lesson_progress</code></td></tr>
             <tr><td><code>statistics</code></td><td>Aktywność dzienna, raport tygodniowy, trafność i statystyki zbiorcze.</td><td><code>daily_activities</code></td></tr>
+            <tr><td><code>models</code></td><td>Pośrednik do model-service (<code>infrastructure/model_service_client.py</code>, <code>httpx</code>): lista modeli języków, podmiana modelu i ustawienia fabryczne. Token <code>MODEL_SERVICE_ADMIN_TOKEN</code> zna tylko backend.</td><td>—</td></tr>
           </tbody>
         </table>
         <p class="muted">Moduły korzystają ze swoich repozytoriów nawzajem: <code>progress</code> zapisuje aktywność dnia przez repozytorium <code>statistics</code>, a <code>statistics</code> czyta postęp i kurs.</p>
@@ -160,9 +161,9 @@ npm.cmd run dev</code></pre>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
           <tbody>
             <tr><td>GET</td><td><code>/units</code></td><td>zalogowany</td><td>Działy z listą lekcji (także szkiców).</td></tr>
-            <tr><td>POST</td><td><code>/units</code></td><td>admin</td><td>Nowy dział (<code>title</code>, <code>order</code>).</td></tr>
+            <tr><td>POST</td><td><code>/units</code></td><td>admin</td><td>Nowy dział (<code>title</code>, <code>order</code>, <code>language</code>: <code>pjm</code> albo <code>asl</code>, domyślnie <code>asl</code>).</td></tr>
             <tr><td>GET</td><td><code>/units/{unit_id}</code></td><td>zalogowany</td><td>Dział z lekcjami.</td></tr>
-            <tr><td>PUT, DELETE</td><td><code>/units/{unit_id}</code></td><td>admin</td><td>Edycja, usunięcie działu z lekcjami.</td></tr>
+            <tr><td>PUT, DELETE</td><td><code>/units/{unit_id}</code></td><td>admin</td><td>Edycja (bez <code>language</code> język się nie zmienia), usunięcie działu z lekcjami.</td></tr>
             <tr><td>GET</td><td><code>/lessons/by-unit/{unit_id}</code></td><td>zalogowany</td><td>Lekcje działu.</td></tr>
             <tr><td>POST</td><td><code>/lessons/for-unit/{unit_id}</code></td><td>admin</td><td>Nowa lekcja (<code>title</code>, <code>description</code>, <code>order</code>), status <code>draft</code>.</td></tr>
             <tr><td>GET</td><td><code>/lessons/{lesson_id}</code></td><td>zalogowany</td><td>Lekcja z ćwiczeniami bez poprawnych odpowiedzi.</td></tr>
@@ -177,6 +178,16 @@ npm.cmd run dev</code></pre>
             <tr><td>POST</td><td><code>/exercises/{exercise_id}/validate</code></td><td>zalogowany</td><td>Porównuje <code>submittedAnswer</code> z odpowiedzią (bez wielkości liter i nadmiarowych spacji); zwraca <code>isCorrect</code>, <code>earnedPoints</code>, <code>expectedAnswer</code>, <code>feedback</code>.</td></tr>
           </tbody>
         </table>
+        <h3>models</h3>
+        <table>
+          <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Działanie</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td><code>/models</code></td><td>zalogowany</td><td>Stan modelu każdego języka z model-service: <code>language</code>, <code>loaded</code>, <code>num_classes</code>, <code>faiss_size</code>, <code>manifest</code>.</td></tr>
+            <tr><td>PUT</td><td><code>/models/{language}</code></td><td>admin</td><td>Podmienia model języka (pole <code>package</code>, zip z <code>isolated-sign-trainer publish</code>). Błędy pakietu (422, 413) przechodzą z model-service.</td></tr>
+            <tr><td>POST</td><td><code>/models/factory-reset</code></td><td>admin</td><td>Zastępuje modele wszystkich języków pakietami z wydania GitHub <code>models</code>.</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Gdy model-service nie odpowiada albo odrzuca token backendu, endpointy zwracają 502.</p>
         <h3>progress</h3>
         <table>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Dostęp</th><th>Opis</th></tr></thead>
@@ -205,38 +216,46 @@ npm.cmd run dev</code></pre>
         <h2>Kurs i przebieg lekcji<a class="anchor" href="#lekcje" aria-label="Odnośnik do sekcji Kurs i przebieg lekcji">#</a></h2>
         <h3>Model kursu</h3>
         <ul>
-          <li><strong>Dział (unit)</strong>: tytuł i kolejność; zawiera lekcje.</li>
+          <li><strong>Dział (unit)</strong>: tytuł, kolejność i język migowy (<code>pjm</code> albo <code>asl</code>); zawiera lekcje. Język wybiera model w model-service dla wszystkich lekcji działu. Działy sprzed wprowadzenia języka mają <code>asl</code>.</li>
           <li><strong>Lekcja</strong>: tytuł, opis, kolejność i status <code>draft</code> / <code>published</code> (enum ma też <code>archived</code>, ale żaden endpoint go nie ustawia). Status jest tylko etykietą: lista dla uczącego się pokazuje też szkice.</li>
           <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo).</li>
           <li><strong>Postęp</strong>: jeden rekord XP na użytkownika, rekord na parę użytkownik–lekcja (ukończona, próby) i aktywność dzienna (XP, ukończone lekcje).</li>
         </ul>
-        <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia.</p>
+        <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu języka działu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia. Używają znaków ASL i modelu ASL.</p>
 
         <h3>Lekcja krok po kroku</h3>
         <ol>
-          <li><code>LessonPage</code> szuka lekcji wbudowanej o tym id, a jeśli jej nie ma, pobiera <code>GET /lessons/{id}</code>. Dla lekcji z bazy woła <code>POST /progress/lessons/{id}/start</code>.</li>
-          <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream?language=asl</code> (<code>wss:</code> na HTTPS). Język jest na razie stały (<code>DEFAULT_MODEL_LANGUAGE</code> w <code>src/api/client.ts</code>), bo istniejące lekcje używają znaków ASL.</li>
+          <li><code>LessonPage</code> szuka lekcji wbudowanej o tym id, a jeśli jej nie ma, pobiera <code>GET /lessons/{id}</code> i jej dział (<code>GET /units/{unitId}</code>), żeby poznać język. Dla lekcji z bazy woła <code>POST /progress/lessons/{id}/start</code>.</li>
+          <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream?language=&lt;język działu&gt;</code> (<code>wss:</code> na HTTPS).</li>
           <li>Po komunikacie <code>ready</code> frontend wysyła klatki: obraz z wideo przeskalowany do 640×360, JPEG o jakości 0,7, jako binarna wiadomość. Kolejną klatkę wysyła 100&nbsp;ms po potwierdzeniu <code>frame_received</code> poprzedniej (najwyżej ok. 10 klatek/s).</li>
           <li>Potwierdzenie zawiera <code>hand_detected</code> i opcjonalnie <code>prediction</code> (<code>label</code>, <code>score</code>, <code>margin</code>; <code>margin</code> może być <code>null</code>). Każda nowa predykcja jest sprawdzana: dla ćwiczeń z bazy przez <code>POST /exercises/{id}/validate</code> z etykietą jako odpowiedzią, dla lekcji wbudowanych lokalnie (porównanie bez wielkości liter). Ocena pewności nie jest brana pod uwagę.</li>
-          <li>Poprawny znak: strumień się zamyka, punkty ćwiczenia są doliczane, po 2&nbsp;s następne ćwiczenie. Brak poprawnego znaku w ciągu 30&nbsp;s: komunikat o błędzie i powrót do stanu gotowości. Zerwane połączenie: <code>toast.error</code>.</li>
+          <li>Poprawny znak: strumień się zamyka, punkty ćwiczenia są doliczane, po 2&nbsp;s następne ćwiczenie. Brak poprawnego znaku w ciągu 30&nbsp;s: komunikat o błędzie i powrót do stanu gotowości. Zerwane połączenie albo brak modelu dla języka: <code>toast.error</code> z opisem z model-service.</li>
           <li>Po ostatnim ćwiczeniu: lekcja z bazy woła <code>POST /progress/lessons/{id}/complete</code> z <code>xpReward</code> = suma punktów (co najmniej 10), lekcja wbudowana woła <code>POST /statistics/record</code>. Ekran końcowy pokazuje punkty sesji i XP (bonus tylko przy pierwszym ukończeniu).</li>
         </ol>
         <p>Szczegóły protokołu po stronie modelu i rozpoznawania: <a href="model-service.html">model-service</a>.</p>
 
         <h3>Playground</h3>
-        <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code> albo „—”, gdy go brak) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
-        <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict?language=asl</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
+        <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Język wybiera lista nad podglądem (zapamiętywana w <code>localStorage</code>, domyślnie ASL); zmiana otwiera kamerę i strumień na nowo. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code> albo „—”, gdy go brak) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
+        <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict?language=…</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
       </section>
 
       <section id="admin">
         <h2>Panel administratora<a class="anchor" href="#admin" aria-label="Odnośnik do sekcji Panel administratora">#</a></h2>
         <p>Strona <code>/admin</code> jest dostępna tylko dla roli <code>admin</code> (inni są przekierowywani na <code>/lessons</code>, a link w panelu bocznym jest ukryty). Backend i tak sprawdza rolę w każdym endpoincie zapisu.</p>
+        <p>Zakładka <strong>Course</strong>:</p>
         <ul>
-          <li>Tworzenie, edycja i usuwanie działów, lekcji i ćwiczeń (usunięcie wymaga potwierdzenia i kasuje elementy podrzędne).</li>
+          <li>Tworzenie, edycja i usuwanie działów, lekcji i ćwiczeń (usunięcie wymaga potwierdzenia i kasuje elementy podrzędne). Dział ma pole „Sign language” (PJM albo ASL).</li>
           <li>Publikacja lekcji.</li>
-          <li>Ćwiczenie: wybór znaku z listy klas modelu (<code>GET /model-service/api/v1/models/asl/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, lista znaków z <code>lessons.ts</code>), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
-          <li>Import danych startowych: jeden dział z sześcioma opublikowanymi lekcjami z <code>lessons.ts</code>, po jednym ćwiczeniu (10 pkt) na znak.</li>
+          <li>Ćwiczenie: wybór znaku z listy klas modelu języka wybranego działu (<code>GET /model-service/api/v1/models/&lt;język&gt;/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, dla ASL lista znaków z <code>lessons.ts</code>, dla PJM pusta lista i pole tekstowe), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
+          <li>Import danych startowych: jeden dział ASL z sześcioma opublikowanymi lekcjami z <code>lessons.ts</code>, po jednym ćwiczeniu (10 pkt) na znak.</li>
         </ul>
+        <p>Zakładka <strong>Recognition models</strong> (<code>pages/admin/ModelsPanel.tsx</code>):</p>
+        <ul>
+          <li>Karta każdego języka: czy model jest wczytany, liczba znaków i nagrań wzorcowych, data publikacji, skąd pochodzi enkoder i słownik, lista znaków.</li>
+          <li><strong>Replace model</strong>: wybór pliku <code>&lt;język&gt;.zip</code> z <code>isolated-sign-trainer publish</code>, potwierdzenie i <code>PUT /api/v1/models/{language}</code>. Poprzedni model działa, dopóki nowy się nie wczyta; niepoprawny pakiet zostawia poprzedni.</li>
+          <li><strong>Restore default models</strong>: po potwierdzeniu <code>POST /api/v1/models/factory-reset</code>, czyli modele z wydania GitHub <code>models</code> dla wszystkich języków.</li>
+        </ul>
+        <p class="muted">Modeli się nie usuwa: każdy język ma zawsze jeden model, który można tylko podmienić.</p>
         <p class="muted">Panel nie zarządza użytkownikami ani rolami.</p>
       </section>
 
@@ -278,7 +297,8 @@ uv run pytest</code></pre>
           <thead><tr><th>Plik</th><th>Co sprawdza</th></tr></thead>
           <tbody>
             <tr><td><code>tests/test_auth.py</code></td><td>bcrypt, JWT, tokeny <code>mock_</code> Google, rejestracja i logowanie, logowanie Google, endpointy auth.</td></tr>
-            <tr><td><code>tests/test_learning.py</code></td><td>Sprawdzanie odpowiedzi i kolejności w domenie, serwisy kursu, endpointy oraz uprawnienia user/admin.</td></tr>
+            <tr><td><code>tests/test_learning.py</code></td><td>Sprawdzanie odpowiedzi i kolejności w domenie, serwisy kursu, endpointy (także język działu) oraz uprawnienia user/admin.</td></tr>
+            <tr><td><code>tests/test_models.py</code></td><td>Pośrednik do model-service z <code>httpx.MockTransport</code>: lista modeli, przekazanie zipa i tokenu, wymóg roli admin, błędy pakietu, odrzucony token i niedostępna usługa (502).</td></tr>
             <tr><td><code>tests/test_progress.py</code></td><td>XP i postęp lekcji (ukończenie, reset), serwis i endpointy.</td></tr>
             <tr><td><code>tests/test_statistics.py</code></td><td>Aktywność dzienna, trafność, raport tygodniowy, zapis aktywności przy ukończeniu lekcji, endpointy.</td></tr>
             <tr><td><code>tests/test_user_settings.py</code></td><td>Zakładanie profilu przy pierwszym odczycie, zapis ustawień, walidacja, brak dostępu do cudzych kont, wymóg logowania.</td></tr>

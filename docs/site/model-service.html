@@ -71,8 +71,8 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload</code></pre>
         <p>Pakiety <code>pjm.zip</code> i <code>asl.zip</code> leżą w wydaniu <a href="https://github.com/stachurski2k/SLEP/releases/tag/models"><code>models</code></a> repozytorium. Adres bazowy ustawia <code>MODEL_SERVICE_RELEASE_URL</code>; pobierany jest <code>&lt;adres&gt;/&lt;język&gt;.zip</code>. Wydanie zmienia <code>isolated-sign-trainer release</code>, które zastępuje zip danego języka.</p>
         <h3 id="zapis">Podmiana modelu i ustawienia fabryczne</h3>
         <ul>
-          <li><code>PUT /api/v1/models/&lt;język&gt;</code> (pole <code>package</code>, zip z <code>publish</code>) podmienia model języka bez restartu. Wywołuje ją <code>isolated-sign-trainer upload</code>.</li>
-          <li><code>POST /api/v1/models/factory-reset</code> pobiera z wydania pakiety wszystkich języków i zastępuje nimi obecne modele.</li>
+          <li><code>PUT /api/v1/models/&lt;język&gt;</code> (pole <code>package</code>, zip z <code>publish</code>) podmienia model języka bez restartu. Wywołują ją panel administratora Sign language learning (przez backend) i <code>isolated-sign-trainer upload</code>.</li>
+          <li><code>POST /api/v1/models/factory-reset</code> pobiera z wydania pakiety wszystkich języków i zastępuje nimi obecne modele. Wywołuje go przycisk „Restore default models” w panelu administratora Sign language learning.</li>
         </ul>
         <p>Oba wymagają nagłówka <code>Authorization: Bearer &lt;MODEL_SERVICE_ADMIN_TOKEN&gt;</code>; bez ustawionego tokenu zwracają 403. Pakiet musi zawierać dokładnie trzy pliki modelu, mieć w manifeście ten sam język co w adresie i enkoder Transformer, i musi dać się wczytać. Nowy model jest rozpakowywany obok obecnego i wczytywany; dopiero wtedy zastępuje stary na dysku i w pamięci, więc niepoprawny pakiet zostawia działający model. Przywrócenie ustawień fabrycznych zmienia modele dopiero wtedy, gdy wszystkie pakiety z wydania się pobiorą i wczytają. Trwające połączenia strumienia dokończą na modelu, z którym się połączyły.</p>
         <h3 id="research">Związek z <code>research/</code></h3>
@@ -87,7 +87,7 @@ uv run isolated-sign-trainer release --package runs/packages/pjm   # wydanie Git
 
       <section id="konfiguracja">
         <h2>Konfiguracja<a class="anchor" href="#konfiguracja" aria-label="Odnośnik do sekcji Konfiguracja">#</a></h2>
-        <p>Ustawienia czyta <code>Settings</code> z <code>app/config.py</code>: zmienne środowiskowe z przedrostkiem <code>MODEL_SERVICE_</code> albo plik <code>.env</code> w bieżącym katalogu roboczym. <code>docker-compose.yml</code> ustawia tylko <code>MODEL_SERVICE_ADMIN_TOKEN</code>.</p>
+        <p>Ustawienia czyta <code>Settings</code> z <code>app/config.py</code>: zmienne środowiskowe z przedrostkiem <code>MODEL_SERVICE_</code> albo plik <code>.env</code> w bieżącym katalogu roboczym. <code>docker-compose.yml</code> ustawia tylko <code>MODEL_SERVICE_ADMIN_TOKEN</code> (ten sam token dostaje backend Sign language learning).</p>
         <table>
           <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
           <tbody>
@@ -151,7 +151,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
             <tr><td><code>503</code></td><td>Wszystkie pary landmarkerów z puli są zajęte dłużej niż <code>landmarker_checkout_timeout_seconds</code> (domyślnie 30 s).</td></tr>
           </tbody>
         </table>
-        <p class="muted">Frontend ma funkcję wysyłającą nagranie WebM na <code>/predict</code> (<code>src/api/prediction.ts</code>), ale lekcje korzystają ze strumienia klatek. Panel admina czyta listę klas z <code>/api/v1/models/&lt;język&gt;/classes</code>.</p>
+        <p class="muted">Frontend ma funkcję wysyłającą nagranie WebM na <code>/predict</code> (<code>src/api/prediction.ts</code>), ale lekcje korzystają ze strumienia klatek. Panel admina czyta listę klas modelu języka działu z <code>/api/v1/models/&lt;język&gt;/classes</code>.</p>
         <h3 id="pula">Pula landmarkerów</h3>
         <p>Landmarkery MediaPipe w trybie wideo wymagają rosnących znaczników czasu i nie mogą być używane równolegle. Dlatego <code>/predict</code> wypożycza z puli jedną parę (dłoń + poza) na całe nagranie i ją oddaje; każda para pamięta swój przesunięty znacznik czasu, żeby kolejne nagrania miały czasy rosnące. Rozmiar puli: <code>landmarker_pool_size</code>. Przebieg enkodera jest chroniony jedną blokadą, więc obliczenia enkodera z różnych żądań idą po kolei.</p>
       </section>
@@ -198,7 +198,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
         <p>Nginx frontendu (<code>src/language-learning-frontend/nginx.conf</code>, HTTPS na <code>:3443</code>) przekazuje ruch do usługi przez port wystawiony na hoście (<code>host.docker.internal:5001</code>), a nie przez sieć Dockera:</p>
         <ul>
           <li><code>/model-service/api/v1/frames/stream</code> → <code>:5001/api/v1/frames/stream</code> z nagłówkami <code>Upgrade</code>/<code>Connection</code> i <code>Host $http_host</code> (z portem, żeby porównanie z <code>Origin</code> się zgadzało);</li>
-          <li><code>/model-service/api/v1/models/…</code> → <code>:5001/api/v1/models/…</code> tylko dla <code>GET</code> (<code>limit_except</code>); podmiana i ustawienia fabryczne z przeglądarki są zablokowane, a trener wywołuje je bezpośrednio na <code>:5001</code>;</li>
+          <li><code>/model-service/api/v1/models/…</code> → <code>:5001/api/v1/models/…</code> tylko dla <code>GET</code> (<code>limit_except</code>); podmiana i ustawienia fabryczne z przeglądarki są zablokowane; wywołuje je backend Sign language learning po sieci Dockera albo trener bezpośrednio na <code>:5001</code>;</li>
           <li><code>/model-service/…</code> → <code>:5001/…</code> dla pozostałych żądań HTTP, bez limitu rozmiaru ciała.</li>
         </ul>
         <p>Frontend domyślnie używa ścieżki <code>/model-service</code>; w trybie deweloperskim to samo robi proxy Vite (z <code>ws: true</code>). Inny adres ustawia <code>VITE_MODEL_SERVICE_URL</code>. Szczegóły po stronie frontendu: <a href="language-learning.html">Language-learning</a>.</p>
@@ -220,7 +220,7 @@ http://localhost:5174    http://127.0.0.1:5174</code></pre>
           <li>Uwierzytelniany jest tylko zapis modeli (wspólny token). Rozpoznawanie jest otwarte i nie ma limitu połączeń WebSocket. Każde połączenie tworzy własne landmarkery, więc pula ich nie ogranicza.</li>
           <li>Jeden model na język; nie ma historii modeli. Poprzedni model przywraca ponowne wgranie jego zipa albo przywrócenie ustawień fabrycznych.</li>
           <li>Enkoder liczy jedno żądanie naraz (wspólna blokada).</li>
-          <li>Bez dostępu do internetu przy pierwszym starcie usługa wstaje bez modeli (i bez MediaPipe nie wstaje wcale); modele można wtedy wgrać przez <code>isolated-sign-trainer upload</code>.</li>
+          <li>Bez dostępu do internetu przy pierwszym starcie usługa wstaje bez modeli (i bez MediaPipe nie wstaje wcale); modele można wtedy wgrać przez <code>isolated-sign-trainer upload</code> albo panel administratora Sign language learning.</li>
         </ul>
       </section>
     </div>

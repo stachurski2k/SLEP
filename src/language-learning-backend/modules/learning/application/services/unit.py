@@ -21,6 +21,7 @@ class UnitApplicationServiceImpl(UnitApplicationService):
             id=uuid4(),
             title=command.title.strip(),
             order=command.order,
+            language=command.language,
         )
         await self._unit_repo.save(unit)
         return unit
@@ -32,6 +33,8 @@ class UnitApplicationServiceImpl(UnitApplicationService):
 
         unit.title = command.title.strip()
         unit.reorder(command.order)
+        if command.language is not None:
+            unit.language = command.language
         await self._unit_repo.save(unit)
         return unit
 

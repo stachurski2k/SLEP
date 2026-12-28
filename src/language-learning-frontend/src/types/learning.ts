@@ -67,21 +67,40 @@ export type LessonUpdateInput = {
   order?: number
 }
 
+export type SignLanguage = 'pjm' | 'asl'
+
 export type UnitEntity = {
   id: string
   title: string
   order: number
+  language: SignLanguage
   lessons?: LessonEntity[]
 }
 
 export type UnitCreateInput = {
   title: string
   order?: number
+  language?: SignLanguage
 }
 
 export type UnitUpdateInput = {
   title: string
   order?: number
+  language?: SignLanguage
+}
+
+// Stan modelu jednego języka w model-service (GET /api/v1/models)
+export type LanguageModel = {
+  language: SignLanguage
+  loaded: boolean
+  num_classes: number
+  faiss_size: number
+  manifest: {
+    encoder?: string
+    index?: { source?: string; kind?: string }
+    classes?: string[]
+    published_at?: string
+  } | null
 }
 
 export type PosesSource = 'model-service' | 'lessons.ts'

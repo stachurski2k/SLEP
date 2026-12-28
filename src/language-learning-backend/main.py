@@ -13,6 +13,7 @@ from modules.auth.presentation.controllers import auth_router
 from modules.learning.presentation.controllers import learning_router
 from modules.progress.presentation.controllers import progress_router
 from modules.statistics.presentation.controllers import statistics_router
+from modules.models.presentation import models_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("language-learning-backend")
@@ -70,6 +71,8 @@ app.include_router(progress_router, prefix="/api/v1")
 app.include_router(progress_router)
 app.include_router(statistics_router, prefix="/api/v1")
 app.include_router(statistics_router)
+app.include_router(models_router, prefix="/api/v1")
+app.include_router(models_router)
 
 
 @app.get("/health", tags=["Health"])
@@ -92,6 +95,7 @@ async def root():
         "learning_api": "/api/v1/units",
         "progress_api": "/api/v1/progress",
         "statistics_api": "/api/v1/statistics",
+        "models_api": "/api/v1/models",
     }
 
 

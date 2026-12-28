@@ -1,23 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { DEFAULT_MODEL_LANGUAGE, modelServiceUrl } from '../../api/client'
+import { modelServiceUrl } from '../../api/client'
+import type { SignLanguage } from '../../types/learning'
 import type { GesturePrediction } from '../../types/lesson'
 
 type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
 
-function createFrameStreamUrl() {
+function createFrameStreamUrl(language: SignLanguage) {
   const baseUrl = modelServiceUrl.replace(/\/$/, '')
   const url = new URL(`${baseUrl}/api/v1/frames/stream`, window.location.origin)
   url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:'
-  url.searchParams.set('language', DEFAULT_MODEL_LANGUAGE)
+  // model-service trzyma jeden model na język; bez języka albo bez modelu zamyka połączenie z błędem.
+  url.searchParams.set('language', language)
   return url.toString()
 }
 
-export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) {
+export function useFrameStream(
+  onStatusChange?: (status: StreamStatus, detail?: string) => void,
+  onPrediction?: (prediction: GesturePrediction) => void,
+) {
   const socketRef = useRef<WebSocket | null>(null)
   const timerRef = useRef<number | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const onStatusChangeRef = useRef(onStatusChange)
+  const onPredictionRef = useRef(onPrediction)
   const [status, setStatus] = useState<StreamStatus>('idle')
   const [framesSent, setFramesSent] = useState(0)
   const [handDetected, setHandDetected] = useState(false)
@@ -25,7 +31,8 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
 
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange
-  }, [onStatusChange])
+    onPredictionRef.current = onPrediction
+  }, [onStatusChange, onPrediction])
 
   const stop = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
@@ -35,14 +42,15 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
     setStatus('idle')
   }, [])
 
-  const start = useCallback((video: RefObject<HTMLVideoElement | null>) => {
+  const start = useCallback((video: RefObject<HTMLVideoElement | null>, language: SignLanguage) => {
     if (socketRef.current) return
     setFramesSent(0)
     setPrediction(null)
     setStatus('connecting')
-    const socket = new WebSocket(createFrameStreamUrl())
+    const socket = new WebSocket(createFrameStreamUrl(language))
     socketRef.current = socket
     let active = true
+    let errorDetail: string | undefined
 
     const sendFrame = () => {
       const source = video.current
@@ -73,17 +81,23 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
       if (socketRef.current !== socket) return
       const message = JSON.parse(event.data) as {
         type?: string
+        detail?: string
         hand_detected?: boolean
         prediction?: GesturePrediction | null
       }
-      if (message.type === 'ready') {
+      if (message.type === 'error') {
+        errorDetail = message.detail
+      } else if (message.type === 'ready') {
         setStatus('streaming')
         onStatusChangeRef.current?.('streaming')
         sendFrame()
       } else if (message.type === 'frame_received') {
         setFramesSent((count) => count + 1)
         setHandDetected(Boolean(message.hand_detected))
-        if (message.prediction) setPrediction(message.prediction)
+        if (message.prediction) {
+          setPrediction(message.prediction)
+          onPredictionRef.current?.(message.prediction)
+        }
         timerRef.current = window.setTimeout(sendFrame, 100)
       }
     }
@@ -95,7 +109,7 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
       if (timerRef.current !== null) window.clearTimeout(timerRef.current)
       timerRef.current = null
       setStatus(event.code === 1000 ? 'idle' : 'error')
-      onStatusChangeRef.current?.(event.code === 1000 ? 'idle' : 'error')
+      onStatusChangeRef.current?.(event.code === 1000 ? 'idle' : 'error', errorDetail ?? (event.reason || undefined))
     }
   }, [])
 

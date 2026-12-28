@@ -83,6 +83,9 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/language_learning
       - ENVIRONMENT=development
+      # Lista modeli, podmiana i ustawienia fabryczne idą przez backend (token zna tylko on)
+      - MODEL_SERVICE_URL=http://model-service:5001
+      - MODEL_SERVICE_ADMIN_TOKEN=${MODEL_SERVICE_ADMIN_TOKEN:-}
     networks:
       - slep-network
     # Backend tworzy tabele przy starcie, więc czeka na gotową bazę

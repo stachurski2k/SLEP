@@ -1,23 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useFrameStream } from './useFrameStream'
+import { inputClass } from '../../components/ui/classes'
+import { signLanguages, staticLessonLanguage } from '../../data/languages'
+import type { SignLanguage } from '../../types/learning'
 import type { GesturePrediction } from '../../types/lesson'
+
+const languageStorageKey = 'slep:playground-language'
+
+function readStoredLanguage(): SignLanguage {
+  try {
+    const stored = localStorage.getItem(languageStorageKey)
+    if (signLanguages.some((item) => item.value === stored)) return stored as SignLanguage
+  } catch {
+    // Przeglądarka bez dostępu do localStorage
+  }
+  return staticLessonLanguage
+}
 
 const formatMargin = (margin: number | null) => (margin === null ? '—' : margin.toFixed(2))
 
 export default function PlaygroundPage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraRef = useRef<MediaStream | null>(null)
-  const { start, stop, status, framesSent, handDetected, prediction } = useFrameStream()
+  // Język wybiera model w model-service; zmiana otwiera strumień na nowo.
+  const [language, setLanguage] = useState<SignLanguage>(readStoredLanguage)
+  const [streamError, setStreamError] = useState<string | null>(null)
   const [gestureHistory, setGestureHistory] = useState<Array<GesturePrediction & { id: number }>>([])
-
-  useEffect(() => {
-    if (!prediction) return
-    setGestureHistory((history) => [
-      ...history,
-      { ...prediction, id: Date.now() + Math.random() },
-    ])
-  }, [prediction])
+  const { start, stop, status, framesSent, handDetected, prediction } = useFrameStream(
+    (streamStatus, detail) => setStreamError(streamStatus === 'error' ? detail ?? null : null),
+    (next) => setGestureHistory((history) => [...history, { ...next, id: Date.now() + Math.random() }]),
+  )
 
   useEffect(() => {
     let active = true
@@ -30,7 +43,7 @@ export default function PlaygroundPage() {
       if (videoRef.current) {
         videoRef.current.srcObject = camera
         await videoRef.current.play().catch(() => undefined)
-        start(videoRef)
+        start(videoRef, language)
       }
     }).catch((error: unknown) => {
       if (active) toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
@@ -43,20 +56,41 @@ export default function PlaygroundPage() {
       cameraRef.current?.getTracks().forEach((track) => track.stop())
       cameraRef.current = null
     }
-  }, [start, stop])
+  }, [start, stop, language])
+
+  const changeLanguage = (next: SignLanguage) => {
+    setLanguage(next)
+    try {
+      localStorage.setItem(languageStorageKey, next)
+    } catch {
+      // Bez zapamiętania wyboru
+    }
+  }
 
   return (
     <section className="mx-auto w-full max-w-4xl py-2">
-      <div className="mb-6 flex items-center gap-4">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="m-0 text-3xl font-bold text-foreground">Playground</h1>
           <p className="m-0 mt-1 text-sm text-muted">Live camera analysis. Keep showing gestures to see recognized results.</p>
         </div>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+          Sign language
+          <select
+            value={language}
+            onChange={(e) => changeLanguage(e.target.value as SignLanguage)}
+            className={`${inputClass} !py-2 text-sm`}
+          >
+            {signLanguages.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="relative aspect-video overflow-hidden rounded-[28px] border border-slate-400/30 bg-[#0a1018] shadow-2xl">
         <video ref={videoRef} className="absolute inset-0 size-full object-cover" aria-label="Camera preview" autoPlay muted playsInline />
         <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite">
-          {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? 'Backend connection failed' : 'Starting camera…'}
+          {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? streamError ?? 'Backend connection failed' : 'Starting camera…'}
         </div>
       </div>
       <div className="mt-3 grid gap-3 md:grid-cols-2">

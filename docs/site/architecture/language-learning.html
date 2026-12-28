@@ -243,7 +243,7 @@ const DATA = {
       "y": 60,
       "group": "aplikacja",
       "conf": "kod",
-      "desc": "Jedna aplikacja FastAPI z pięcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
+      "desc": "Jedna aplikacja FastAPI z sześcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy z językiem migowym, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty), models (lista i podmiana modeli w model-service z tokenem administratora). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
       "src": "main.py:20-35; shared/migrations.py; alembic/; shared/database.py:41-52"
     },
     {
@@ -276,7 +276,7 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów z jednym modelem na język (PJM, ASL); każde zapytanie podaje język parametrem language. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia listę modeli i znaków każdego modelu. Podmiana modelu języka i przywracanie ustawień fabrycznych wymagają tokenu administratora; rozpoznawanie jest bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
+      "desc": "Usługa rozpoznawania gestów z jednym modelem na język (PJM, ASL); każde zapytanie podaje język parametrem language, a lekcje biorą go z działu. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia listę modeli i znaków każdego modelu. Podmiana modelu języka i przywracanie ustawień fabrycznych wymagają tokenu administratora; rozpoznawanie jest bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
       "src": "app/main.py:94-335; app/registry.py:77-206; docker-compose.yml:110-123"
     },
     {
@@ -359,7 +359,7 @@ const DATA = {
     },
     {
       "id": "nginx>model",
-      "label": "proxy /model-service/ oraz WebSocket przez port hosta 5001",
+      "label": "proxy /model-service/ (modele tylko GET) oraz WebSocket przez port hosta 5001",
       "proto": "HTTP / WebSocket",
       "conf": "kod",
       "src": "language-learning-frontend/nginx.conf:25-33"
@@ -384,6 +384,13 @@ const DATA = {
       "proto": "SQL asyncpg",
       "conf": "kod",
       "src": "shared/database.py:41-52"
+    },
+    {
+      "id": "api>model",
+      "label": "lista i podmiana modeli (token administratora)",
+      "proto": "HTTP, sieć Dockera",
+      "conf": "kod",
+      "src": "modules/models/infrastructure/model_service_client.py:36-66; docker-compose.yml:86-88"
     },
     {
       "id": "api>google",
@@ -816,7 +823,7 @@ const DATA = {
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem modelu (na razie zawsze asl) aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -913,7 +920,7 @@ const DATA = {
         {
           "phase": "Przygotowanie",
           "title": "Znaki, które model rozpozna",
-          "text": "Panel pobiera z model-service listę znaków, które model ASL potrafi rozpoznać (GET /model-service/api/v1/models/asl/classes, limit 2,5 s). Gdy usługa nie odpowie, korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
+          "text": "Panel pobiera z model-service listę znaków, które potrafi rozpoznać model języka wybranego działu (GET /model-service/api/v1/models/<język>/classes, limit 2,5 s). Gdy usługa nie odpowie, dla ASL korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -922,7 +929,7 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "api/learning.ts:17-45; app/main.py:299-301; pages/admin/AdminPage.tsx:75"
+          "src": "api/learning.ts:18-47; app/main.py:299-301; pages/admin/AdminPage.tsx:76-87"
         },
         {
           "phase": "Przygotowanie",
@@ -988,6 +995,67 @@ const DATA = {
           ],
           "conf": "kod",
           "src": "pages/admin/AdminPage.tsx:251-457; modules/learning/infrastructure/models.py:40,67,95; modules/progress/infrastructure/models.py:56"
+        }
+      ]
+    },
+    {
+      "id": "models",
+      "title": "7. Modele rozpoznawania (administrator)",
+      "summary": "Administrator sprawdza modele języków PJM i ASL, podmienia model języka plikiem z narzędzia treningowego albo przywraca modele domyślne z wydania GitHub. Wynik: nowy model w model-service, używany od razu przez lekcje działów w tym języku.",
+      "steps": [
+        {
+          "phase": "Przegląd",
+          "title": "Stan modeli",
+          "text": "Zakładka „Recognition models” pyta API o modele (GET /api/v1/models). API przekazuje pytanie do model-service po sieci Dockera i zwraca dla każdego języka, czy model jest wczytany, ile zna znaków i skąd pochodzi.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:15-30; modules/models/presentation/controllers.py:30-37; app/main.py:294-296"
+        },
+        {
+          "phase": "Podmiana",
+          "title": "Nowy model języka",
+          "text": "Administrator wybiera plik <język>.zip z narzędzia treningowego. API sprawdza rolę i przesyła plik do model-service z tokenem, którego przeglądarka nie zna. model-service rozpakowuje pakiet obok obecnego modelu, sprawdza język i wczytuje go; dopiero wtedy zastępuje stary model na dysku i w pamięci. Niepoprawny pakiet zostawia poprzedni model.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model",
+            "model>storage"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:32-45; modules/models/presentation/controllers.py:39-53; app/registry.py:133-167"
+        },
+        {
+          "phase": "Ustawienia fabryczne",
+          "title": "Modele domyślne",
+          "text": "Przycisk „Restore default models” każe model-service pobrać pakiety wszystkich języków z wydania GitHub models. Modele zmieniają się dopiero, gdy wszystkie się pobiorą i wczytają; inaczej API zwraca błąd, a modele zostają bez zmian.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model",
+            "model>artifacts",
+            "model>storage"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:47-58; modules/models/presentation/controllers.py:55-63; app/registry.py:177-192"
+        },
+        {
+          "phase": "Użycie",
+          "title": "Lekcje w języku działu",
+          "text": "Lekcja otwiera strumień klatek z językiem swojego działu, więc kolejne próby rozpoznaje już nowy model. Połączenia otwarte przed podmianą kończą na poprzednim modelu.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>model"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:46-60,283; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
         }
       ]
     },
