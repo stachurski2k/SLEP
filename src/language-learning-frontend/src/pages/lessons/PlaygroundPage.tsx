@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useFrameStream } from './useFrameStream'
+import type { GesturePrediction } from '../../types/lesson'
+
+const formatMargin = (margin: number | null) => (margin === null ? '—' : margin.toFixed(2))
 
 export default function PlaygroundPage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraRef = useRef<MediaStream | null>(null)
   const { start, stop, status, framesSent, handDetected, prediction } = useFrameStream()
-  const [gestureHistory, setGestureHistory] = useState<Array<{ id: number; label: string; score: number; margin: number }>>([])
+  const [gestureHistory, setGestureHistory] = useState<Array<GesturePrediction & { id: number }>>([])
 
   useEffect(() => {
     if (!prediction) return
@@ -63,7 +66,7 @@ export default function PlaygroundPage() {
           <p className="m-0 mt-1">Hand detected: {handDetected ? 'Yes' : 'No'}</p>
           <p className="m-0 mt-3 font-semibold">
             {prediction
-              ? `Gesture: ${prediction.label} · score ${prediction.score.toFixed(2)} · margin ${prediction.margin.toFixed(2)}`
+              ? `Gesture: ${prediction.label} · score ${prediction.score.toFixed(2)} · margin ${formatMargin(prediction.margin)}`
               : 'Gesture: waiting for a stable prediction…'}
           </p>
         </div>
@@ -97,7 +100,7 @@ export default function PlaygroundPage() {
               {gestureHistory.map((gesture) => (
                 <li key={gesture.id} className="py-0.5">
                   <span className="font-semibold">{gesture.label}</span>
-                  <span className="text-muted"> · score {gesture.score.toFixed(2)} · margin {gesture.margin.toFixed(2)}</span>
+                  <span className="text-muted"> · score {gesture.score.toFixed(2)} · margin {formatMargin(gesture.margin)}</span>
                 </li>
               ))}
             </ol>

@@ -216,14 +216,14 @@ npm.cmd run dev</code></pre>
           <li><code>LessonPage</code> szuka lekcji wbudowanej o tym id, a jeśli jej nie ma, pobiera <code>GET /lessons/{id}</code>. Dla lekcji z bazy woła <code>POST /progress/lessons/{id}/start</code>.</li>
           <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream</code> (<code>wss:</code> na HTTPS).</li>
           <li>Po komunikacie <code>ready</code> frontend wysyła klatki: obraz z wideo przeskalowany do 640×360, JPEG o jakości 0,7, jako binarna wiadomość. Kolejną klatkę wysyła 100&nbsp;ms po potwierdzeniu <code>frame_received</code> poprzedniej (najwyżej ok. 10 klatek/s).</li>
-          <li>Potwierdzenie zawiera <code>hand_detected</code> i opcjonalnie <code>prediction</code> (<code>label</code>, <code>score</code>, <code>margin</code>). Każda nowa predykcja jest sprawdzana: dla ćwiczeń z bazy przez <code>POST /exercises/{id}/validate</code> z etykietą jako odpowiedzią, dla lekcji wbudowanych lokalnie (porównanie bez wielkości liter). Ocena pewności nie jest brana pod uwagę.</li>
+          <li>Potwierdzenie zawiera <code>hand_detected</code> i opcjonalnie <code>prediction</code> (<code>label</code>, <code>score</code>, <code>margin</code>; <code>margin</code> może być <code>null</code>). Każda nowa predykcja jest sprawdzana: dla ćwiczeń z bazy przez <code>POST /exercises/{id}/validate</code> z etykietą jako odpowiedzią, dla lekcji wbudowanych lokalnie (porównanie bez wielkości liter). Ocena pewności nie jest brana pod uwagę.</li>
           <li>Poprawny znak: strumień się zamyka, punkty ćwiczenia są doliczane, po 2&nbsp;s następne ćwiczenie. Brak poprawnego znaku w ciągu 30&nbsp;s: komunikat o błędzie i powrót do stanu gotowości. Zerwane połączenie: <code>toast.error</code>.</li>
           <li>Po ostatnim ćwiczeniu: lekcja z bazy woła <code>POST /progress/lessons/{id}/complete</code> z <code>xpReward</code> = suma punktów (co najmniej 10), lekcja wbudowana woła <code>POST /statistics/record</code>. Ekran końcowy pokazuje punkty sesji i XP (bonus tylko przy pierwszym ukończeniu).</li>
         </ol>
         <p>Szczegóły protokołu po stronie modelu i rozpoznawania: <a href="model-service.html">model-service</a>.</p>
 
         <h3>Playground</h3>
-        <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code>) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
+        <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code> albo „—”, gdy go brak) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
         <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
       </section>
 

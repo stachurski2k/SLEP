@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test z kamerą</title>
+<style>
+  :root { --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #dde1e7;
+          --accent: #2f5f8f; --ok: #2a7d4f; --bad: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+  header b { color: var(--text); }
+  /* Trzy kolumny: ustawienia | podgląd | wyniki; na węższym ekranie wyniki schodzą pod spód, potem wszystko w kolumnie. */
+  main { display: grid; grid-template-columns: 260px minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 1200px) { main { grid-template-columns: 260px minmax(0, 1fr); } #results { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  label { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 12px; }
+  input[type=text], input[type=number], select { width: 100%; padding: 6px 8px; border: 1px solid var(--line);
+                                                 border-radius: 6px; font: inherit; background: #fff; }
+  .labels { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  .labels label, .check { display: flex; gap: 6px; align-items: center; margin: 2px 0; color: var(--text); font-size: 13px; }
+  .buttons { display: flex; gap: 8px; margin-top: 14px; }
+  button { flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+           font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #target { font-size: 30px; font-weight: 700; margin: 0 0 4px; }
+  #status, #metrics { color: var(--muted); margin: 2px 0; }
+  #metrics b, #status b { color: var(--text); }
+  .stage { position: relative; margin: 10px auto 0; max-width: min(640px, calc(60vh * 16 / 9)); background: #111;
+           border-radius: 8px; overflow: hidden; }
+  .stage.mirror { transform: scaleX(-1); }
+  video, #overlay { display: block; width: 100%; height: auto; }
+  #overlay { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+  #results h2 { margin: 0 0 8px; font-size: 15px; }
+  .scroll { max-height: calc(100vh - 140px); overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.ok { color: var(--ok); } td.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header id="config">Wczytywanie…</header>
+<main>
+  <section class="panel">
+    <label>Tryb</label>
+    <select id="mode"><option>segmentacja</option><option>okno przesuwne</option></select>
+    <label>Glosy (żadna zaznaczona = wszystkie)</label>
+    <div class="labels" id="labels"></div>
+    <label>Powtórzeń każdej glosy</label>
+    <input id="repeats" type="number" min="1" value="3">
+    <div class="check"><input id="shuffle" type="checkbox" checked><span>Losowa kolejność</span></div>
+    <label>Osoba migająca (zapisywana w CSV)</label>
+    <input id="signer" type="text">
+    <label>Rozdzielczość wysyłanych klatek</label>
+    <select id="width"><option value="1280">1280 px</option><option value="960">960 px</option>
+                       <option value="640">640 px</option></select>
+    <label>Jakość JPEG</label>
+    <select id="quality"><option value="0.8">0,8</option><option value="0.6">0,6</option>
+                         <option value="0.9">0,9</option></select>
+    <div class="check"><input id="points" type="checkbox" checked><span>Pokaż punkty MediaPipe</span></div>
+    <div class="check"><input id="mirror" type="checkbox"><span>Lustrzany podgląd (tylko wyświetlanie)</span></div>
+    <div class="buttons">
+      <button class="primary" id="start">Start</button><button id="skip">Pomiń</button><button id="stop">Stop</button>
+    </div>
+  </section>
+  <section class="panel">
+    <p id="target">Wybierz ustawienia i kliknij Start</p>
+    <p id="status"></p>
+    <p id="metrics"></p>
+    <div class="stage" id="stage"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
+  </section>
+  <section class="panel" id="results">
+    <h2>Próby (najnowsze na górze)</h2>
+    <div class="scroll"><table><thead><tr><th>Próba</th><th>Glosa</th><th>Wynik</th><th>score</th><th>margin</th>
+      <th>decyzja<br>[ms]</th><th>RTT [ms]</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+</main>
+<script>
+// Połączenia punktów: dłoń MediaPipe (21 punktów) i ramiona (punkty 11–16 pozy, tu indeksy 0–5).
+const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],
+              [14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const POSE = [[0,1],[0,2],[2,4],[1,3],[3,5]];
+const COLORS = { Left: '#ff8c00', Right: '#00aaff' };
+const $ = (id) => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), capture = document.createElement('canvas');
+let ws, sentAt = 0, lastRtt = 0, rtts = [], sentTimes = [], lastPoints = null;
+
+async function init() {
+  const config = await (await fetch('config')).json();
+  $('config').innerHTML = `Model: <b>${config.package}</b> · glos: ${config.labels.length} · urządzenie: ${config.device}` +
+    ` · progi okna przesuwnego: ${config.thresholds}`;
+  $('labels').innerHTML = config.labels.map((l) =>
+    `<label><input type="checkbox" value="${l}"><span>${l}</span></label>`).join('');
+  video.srcObject = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+  await video.play();
+  connect();
+}
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => sendFrame();
+  ws.onclose = () => { $('metrics').textContent = 'Rozłączono, ponawiam…'; setTimeout(connect, 1000); };
+  ws.onmessage = (event) => {
+    const reply = JSON.parse(event.data);
+    if (reply.ack === 'frame') {
+      lastRtt = performance.now() - sentAt;
+      rtts.push(lastRtt); if (rtts.length > 60) rtts.shift();
+      // Następna klatka dopiero po odpowiedzi, najwyżej ok. 30 na sekundę.
+      setTimeout(sendFrame, Math.max(0, 33 - lastRtt));
+    }
+    show(reply);
+  };
+}
+
+async function sendFrame() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (!video.videoWidth) { setTimeout(sendFrame, 100); return; }
+  const width = Math.min(Number($('width').value), video.videoWidth);
+  capture.width = width;
+  capture.height = Math.round(width * video.videoHeight / video.videoWidth);
+  capture.getContext('2d').drawImage(video, 0, 0, capture.width, capture.height);
+  const blob = await new Promise((resolve) => capture.toBlob(resolve, 'image/jpeg', Number($('quality').value)));
+  const message = new Uint8Array(4 + blob.size);
+  new DataView(message.buffer).setFloat32(0, lastRtt, true);  // RTT poprzedniej klatki (do CSV)
+  message.set(new Uint8Array(await blob.arrayBuffer()), 4);
+  sentAt = performance.now();
+  sentTimes.push(sentAt); while (sentTimes[0] < sentAt - 2000) sentTimes.shift();
+  ws.send(message);
+}
+
+function send(command) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(command)); }
+
+function show(reply) {
+  const s = reply.status;
+  $('target').textContent = s.done ? `Koniec testu: ${s.correct}/${s.recorded}` :
+    s.target ? `Pokaż: ${s.target}` : 'Wybierz ustawienia i kliknij Start';
+  $('status').innerHTML = s.trials ? `Próba <b>${s.trial}/${s.trials}</b> · stan: <b>${s.state}</b> · ostatni wynik: ` +
+    `<b>${s.last_prediction}</b> · wynik: <b>${s.correct}/${s.recorded}</b>` + (s.csv ? ` · CSV: ${s.csv}` : '') : '';
+  const median = rtts.length ? [...rtts].sort((a, b) => a - b)[Math.floor(rtts.length / 2)] : 0;
+  const fps = sentTimes.length > 1 ? (sentTimes.length - 1) / ((sentTimes.at(-1) - sentTimes[0]) / 1000) : 0;
+  $('metrics').innerHTML = `RTT: <b>${lastRtt.toFixed(0)} ms</b> (mediana ${median.toFixed(0)}) · wysyłane: ` +
+    `<b>${fps.toFixed(1)} kl./s</b> · klatka na serwerze: <b>${s.frame_size}</b> · dłonie: <b>${s.hands}</b> · ` +
+    `ramiona: <b>${s.pose ? 'tak' : 'nie'}</b>`;
+  if (reply.rows) {
+    $('rows').innerHTML = reply.rows.map((r) => `<tr><td>${r.trial}</td><td>${r.true_label}</td>` +
+      `<td class="${r.correct ? 'ok' : 'bad'}">${r.predicted_label}</td><td>${r.score}</td><td>${r.margin}</td>` +
+      `<td>${r.decision_ms}</td><td>${r.rtt_ms_mean}</td></tr>`).join('');
+  }
+  lastPoints = reply.points;
+  draw();
+}
+
+function draw() {
+  const w = overlay.width = overlay.clientWidth, h = overlay.height = overlay.clientHeight;
+  const ctx = overlay.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const p = lastPoints;
+  if (!p || !$('points').checked) return;
+  const X = (pt) => pt[0] * w, Y = (pt) => pt[1] * h;
+  const lines = (pts, pairs, color, width) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    for (const [a, b] of pairs) { ctx.beginPath(); ctx.moveTo(X(pts[a]), Y(pts[a])); ctx.lineTo(X(pts[b]), Y(pts[b])); ctx.stroke(); }
+  };
+  if (p.pose.length) lines(p.pose, POSE, '#50dc50', 3);
+  for (const hand of p.hands) {
+    const color = COLORS[hand.name] || '#fff';
+    lines(hand.pts, HAND, color, 2);
+    ctx.fillStyle = color;
+    for (const pt of hand.pts) { ctx.beginPath(); ctx.arc(X(pt), Y(pt), 3, 0, 2 * Math.PI); ctx.fill(); }
+  }
+}
+
+$('start').onclick = () => send({
+  type: 'start', mode: $('mode').value, repeats: Number($('repeats').value), shuffle: $('shuffle').checked,
+  signer: $('signer').value, labels: [...document.querySelectorAll('#labels input:checked')].map((i) => i.value),
+});
+$('skip').onclick = () => send({ type: 'skip' });
+$('stop').onclick = () => send({ type: 'stop' });
+$('mirror').onchange = () => $('stage').classList.toggle('mirror', $('mirror').checked);
+init().catch((error) => { $('target').textContent = `Błąd kamery albo serwera: ${error.message}`; });
+</script>
+</body>
+</html>

@@ -1,23 +1,36 @@
-"""Test z kamerą w przeglądarce (Gradio): kamera laptopa, rozpoznawanie na serwerze.
+"""Test z kamerą w przeglądarce: kamera laptopa, rozpoznawanie na serwerze (FastAPI + WebSocket).
 
 Odpowiada trybowi diagnostycznemu research/test_version/Recognition/live_recognition.py
 (``run_live_recognition(is_diagnostic=True)``): program losuje kolejność glos, osoba pokazuje każdą
 glosę, a rozpoznawanie decyduje segmentacja po pauzie albo okno przesuwne. Różnice:
-- obraz przychodzi z przeglądarki (strumień klatek przez WebSocket), więc działa przez tunel SSH:
+- obraz przychodzi z przeglądarki (``live_page.html``) przez WebSocket, więc działa przez tunel SSH:
   ``ssh -L 7860:localhost:7860 serwer`` i ``http://localhost:7860`` na laptopie;
+- przeglądarka wysyła klatki jako JPEG i kolejną dopiero po odpowiedzi na poprzednią, więc bufory sieci się
+  nie zapychają; serwer odpowiada od razu po odebraniu klatki, a analizę robi osobny wątek, który bierze zawsze
+  najnowszą klatkę i pomija starsze (liczba pominiętych trafia do CSV); dłonie i poza są wykrywane równolegle;
+- odpowiedź zawiera punkty MediaPipe ostatniej przeanalizowanej klatki, które strona rysuje nad obrazem,
+  oraz stan testu; czas od wysłania klatki do odpowiedzi (RTT) strona pokazuje i odsyła, a CSV zapisuje
+  jego średnią w próbie;
 - każda próba trafia od razu do CSV, razem z czasami: MediaPipe na klatkę i decyzja rozpoznawania;
 - narzędzie jest jednoosobowe (jedna sesja testu naraz).
 """
+import asyncio
 import csv
+import json
 import random
+import struct
 import threading
 import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import gradio as gr
+import cv2
 import mediapipe as mp
 import numpy as np
 import torch
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 
 from isolated_sign_trainer.landmarks import create_landmarkers, extract_landmarks
 from isolated_sign_trainer.recognition import (
@@ -28,21 +41,43 @@ from isolated_sign_trainer.recognition import (
     load_package,
 )
 
+PAGE = Path(__file__).with_name("live_page.html")
+POSE_POINTS = range(11, 17)  # ramiona, łokcie, nadgarstki; na stronie mają indeksy 0–5
+
 CSV_FIELDS = [
     "session", "trial", "signer", "mode", "true_label", "predicted_label", "correct", "score", "margin",
     "decision_ms", "mediapipe_ms_mean", "frames_in_trial", "trial_seconds", "client_fps",
+    "frames_skipped", "rtt_ms_mean",
 ]
+
+
+def landmark_points(hand_result, pose_result) -> dict:
+    """Współrzędne 0–1 do narysowania w przeglądarce (ok. 1 kB na klatkę)."""
+    def xy(lm):
+        return [round(lm.x, 3), round(lm.y, 3)]
+
+    hands = [{"name": handedness[0].category_name, "pts": [xy(lm) for lm in hand]}
+             for hand, handedness in zip(hand_result.hand_landmarks or [], hand_result.handedness or [])]
+    pose = [xy(pose_result.pose_landmarks[0][i]) for i in POSE_POINTS] if pose_result.pose_landmarks else []
+    return {"hands": hands, "pose": pose}
 
 
 class LiveSession:
     def __init__(self, package: Path, out_dir: Path, thresholds: str = "auto"):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.bundle, self.index, self.db_labels, self.id_to_label, index_kind = load_package(package, self.device)
+        self.labels = [str(label) for label in self.id_to_label]
         self.package = package
         self.out_dir = out_dir
         self.custom_database = (index_kind if thresholds == "auto" else thresholds) == "custom"
         self.lock = threading.Lock()
+        # Najnowsza klatka z przeglądarki; starsze, nieprzeanalizowane, są nadpisywane (bez kolejki).
+        self.frame_lock = threading.Lock()
+        self.frame_ready = threading.Event()
+        self.latest_frame: np.ndarray | None = None
+        self.detector = ThreadPoolExecutor(max_workers=1)  # dłonie w tle, poza w wątku analizy
         self.reset_state()
+        threading.Thread(target=self._worker, daemon=True).start()
 
     def reset_state(self):
         self.running = False
@@ -51,16 +86,22 @@ class LiveSession:
         self.results: list[dict] = []
         self.last_prediction = "-"
         self.csv_path: Path | None = None
+        self.points: dict | None = None
+        self.frame_size = "-"
+        self.hands_seen = 0
+        self.pose_seen = False
+        self.state = "zatrzymany"
+        self._start_trial()
 
     def start(self, mode: str, labels: list[str], repeats: int, shuffle: bool, signer: str):
         self.stop()
         with self.lock:
             self.reset_state()
-            pool = labels or [str(label) for label in self.id_to_label]
-            self.trials = [label for label in pool for _ in range(int(repeats))]
+            pool = [label for label in labels if label in self.labels] or self.labels
+            self.trials = [label for label in pool for _ in range(max(1, int(repeats)))]
             if shuffle:
                 random.shuffle(self.trials)
-            self.mode = mode
+            self.mode = "okno przesuwne" if mode == "okno przesuwne" else "segmentacja"
             self.signer = signer.strip() or "-"
             self.session_id = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
             self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -85,10 +126,14 @@ class LiveSession:
         self.trial_started = time.monotonic()
         self.frame_times: list[float] = []
         self.mediapipe_ms: list[float] = []
+        self.rtt_ms: list[float] = []
+        with self.frame_lock:
+            self.frames_skipped = 0
 
     def stop(self):
         with self.lock:
             self.running = False
+            self.points = None
             if hasattr(self, "hands"):
                 self.hands.close()
                 self.pose.close()
@@ -118,6 +163,8 @@ class LiveSession:
             "frames_in_trial": frames,
             "trial_seconds": round(time.monotonic() - self.trial_started, 2),
             "client_fps": round((frames - 1) / span, 1) if span > 0 else "",
+            "frames_skipped": self.frames_skipped,
+            "rtt_ms_mean": round(float(np.mean(self.rtt_ms)), 1) if self.rtt_ms else "",
         }
         self.results.append(row)
         with open(self.csv_path, "a", newline="") as f:
@@ -128,6 +175,28 @@ class LiveSession:
         if self.trial_idx >= len(self.trials):
             self.running = False
 
+    def submit(self, frame: np.ndarray, rtt_ms: float | None = None):
+        """Wywoływane dla każdej klatki z przeglądarki; zapisuje ją i od razu wraca."""
+        with self.frame_lock:
+            if self.latest_frame is not None:
+                self.frames_skipped += 1  # poprzednia nie zdążyła być przeanalizowana
+            self.latest_frame = frame
+            if rtt_ms and self.running:
+                self.rtt_ms.append(rtt_ms)
+            self.frame_ready.set()
+
+    def _worker(self):
+        while True:
+            self.frame_ready.wait()
+            with self.frame_lock:
+                frame = self.latest_frame
+                self.latest_frame = None
+                self.frame_ready.clear()
+            try:
+                self.process(frame)
+            except Exception:
+                traceback.print_exc()
+
     def process(self, frame: np.ndarray):
         with self.lock:
             if not self.running or frame is None:
@@ -135,93 +204,109 @@ class LiveSession:
             now = time.monotonic()
             timestamp_ms = max(int((now - self.t0) * 1000), self.last_ts + 1)  # MediaPipe wymaga rosnących czasów
             self.last_ts = timestamp_ms
-            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame[:, :, :3]))
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
             t = time.perf_counter()
-            hand_result = self.hands.detect_for_video(image, timestamp_ms)
+            hand_future = self.detector.submit(self.hands.detect_for_video, image, timestamp_ms)
             pose_result = self.pose.detect_for_video(image, timestamp_ms)
+            hand_result = hand_future.result()
             feature_vector = extract_landmarks(hand_result, pose_result)
             self.mediapipe_ms.append((time.perf_counter() - t) * 1000)
             self.frame_times.append(now)
-            self.hand_detected = bool(hand_result.hand_landmarks)
+            hand_detected = bool(hand_result.hand_landmarks)
+            self.frame_size = f"{frame.shape[1]}×{frame.shape[0]}"
+            self.hands_seen = len(hand_result.hand_landmarks or [])
+            self.pose_seen = bool(pose_result.pose_landmarks)
+            self.points = landmark_points(hand_result, pose_result)
 
             t = time.perf_counter()
-            result = self.recognizer.update(feature_vector, self.hand_detected)
+            result = self.recognizer.update(feature_vector, hand_detected)
             decision_ms = (time.perf_counter() - t) * 1000
+            self.state = str(self.recognizer.status)
             if result is not None:
                 self._record(result, decision_ms)
 
-    def status_markdown(self) -> str:
-        if not self.trials:
-            return "Wybierz ustawienia i kliknij **Start**."
-        done = self.trial_idx >= len(self.trials)
-        correct = sum(r["correct"] for r in self.results)
-        summary = f"Wynik: **{correct}/{len(self.results)}**" if self.results else ""
-        if done:
-            return f"### Koniec testu\n{summary}  \nCSV: `{self.csv_path}`"
-        state = self.recognizer.status if self.running else "zatrzymany"
-        hand = "tak" if getattr(self, "hand_detected", False) else "nie"
-        return (f"## Pokaż: {self.trials[self.trial_idx]}\n"
-                f"Próba {self.trial_idx + 1}/{len(self.trials)} · stan: `{state}` · dłoń: {hand} · "
-                f"ostatni wynik: **{self.last_prediction}**  \n{summary}")
+    def status(self) -> dict:
+        done = bool(self.trials) and self.trial_idx >= len(self.trials)
+        return {
+            "running": self.running,
+            "done": done,
+            "target": self.trials[self.trial_idx] if self.trials and not done else None,
+            "trial": min(self.trial_idx + 1, len(self.trials)),
+            "trials": len(self.trials),
+            "state": self.state if self.running else "zatrzymany",
+            "last_prediction": self.last_prediction,
+            "correct": sum(r["correct"] for r in self.results),
+            "recorded": len(self.results),
+            "frame_size": self.frame_size,
+            "hands": self.hands_seen,
+            "pose": self.pose_seen,
+            "csv": str(self.csv_path) if self.csv_path else None,
+        }
 
-    def table(self):
-        return [[r["trial"], r["true_label"], r["predicted_label"], r["score"], r["margin"], r["decision_ms"]]
-                for r in reversed(self.results)]
+    def rows(self) -> list[dict]:
+        keys = ("trial", "true_label", "predicted_label", "correct", "score", "margin", "decision_ms", "rtt_ms_mean")
+        return [{k: r[k] for k in keys} for r in reversed(self.results)]
 
 
-def build_app(session: LiveSession) -> gr.Blocks:
-    labels = [str(label) for label in session.id_to_label]
-    with gr.Blocks(title="Test rozpoznawania z kamerą") as app:
-        gr.Markdown(f"Model: `{session.package}` · glos w słowniku: {len(labels)} · urządzenie: {session.device} · "
-                    f"progi okna przesuwnego: {'własna baza' if session.custom_database else 'baza podstawowa'}  \n"
-                    "Parametry rozpoznawania są w klatkach (jak w test_version przy ok. 30 kl./s); "
-                    "rzeczywiste tempo klatek z przeglądarki zapisuje się w CSV (`client_fps`).")
-        with gr.Row():
-            with gr.Column(scale=1):
-                mode = gr.Radio(["segmentacja", "okno przesuwne"], value="segmentacja", label="Tryb")
-                chosen = gr.Dropdown(labels, multiselect=True, label="Glosy (puste = wszystkie)")
-                repeats = gr.Number(3, precision=0, minimum=1, label="Powtórzeń każdej glosy")
-                shuffle = gr.Checkbox(True, label="Losowa kolejność")
-                signer = gr.Textbox(label="Osoba migająca (zapisywana w CSV)")
-                with gr.Row():
-                    start = gr.Button("Start", variant="primary")
-                    skip = gr.Button("Pomiń próbę")
-                    stop = gr.Button("Stop")
-            with gr.Column(scale=2):
-                status = gr.Markdown(session.status_markdown())
-                camera = gr.Image(sources=["webcam"], streaming=True, type="numpy", label="Kamera",
-                                  webcam_options=gr.WebcamOptions(
-                                      mirror=False,  # jak kamera cv2 w test_version (obraz nieodbity)
-                                      constraints={"video": {"width": {"ideal": 1280}, "height": {"ideal": 720},
-                                                             "frameRate": {"ideal": 30}}},
-                                  ))
-        results = gr.Dataframe(headers=["Próba", "Glosa", "Wynik", "score", "margin", "decyzja [ms]"],
-                               label="Próby (najnowsze na górze)")
+def decode_jpeg(data: bytes) -> np.ndarray | None:
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    return None if image is None else cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-        def on_frame(frame):
-            session.process(frame)
-            return session.status_markdown(), session.table()
 
-        def on_start(m, c, r, s, who):
-            session.start(m, c, r, s, who)
-            return session.status_markdown(), session.table()
+def build_app(session: LiveSession) -> FastAPI:
+    app = FastAPI(title="Test rozpoznawania z kamerą")
 
-        def on_skip():
-            session.skip()
-            return session.status_markdown(), session.table()
+    @app.get("/")
+    def page():
+        return FileResponse(PAGE)
 
-        def on_stop():
-            session.stop()
-            return session.status_markdown(), session.table()
+    @app.get("/config")
+    def config():
+        return {"package": str(session.package), "labels": session.labels, "device": session.device,
+                "thresholds": "własna baza" if session.custom_database else "baza podstawowa"}
 
-        camera.stream(on_frame, inputs=camera, outputs=[status, results], stream_every=0.04,
-                      concurrency_limit=1, time_limit=3600, show_progress="hidden")
-        start.click(on_start, [mode, chosen, repeats, shuffle, signer], [status, results])
-        skip.click(on_skip, None, [status, results])
-        stop.click(on_stop, None, [status, results])
+    @app.websocket("/ws")
+    async def frames(websocket: WebSocket):
+        await websocket.accept()
+        sent_rows = -1
+        try:
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("bytes") is not None:
+                    # 4 bajty: RTT poprzedniej klatki w ms (float32, little-endian), dalej JPEG.
+                    data = message["bytes"]
+                    rtt_ms = struct.unpack("<f", data[:4])[0]
+                    frame = await asyncio.to_thread(decode_jpeg, data[4:])
+                    if frame is not None:
+                        session.submit(frame, rtt_ms)
+                else:
+                    command = json.loads(message["text"])
+                    if command.get("type") == "start":
+                        await asyncio.to_thread(session.start, command.get("mode", "segmentacja"),
+                                                command.get("labels") or [], command.get("repeats", 3),
+                                                bool(command.get("shuffle", True)), command.get("signer", ""))
+                    elif command.get("type") == "skip":
+                        session.skip()
+                    elif command.get("type") == "stop":
+                        session.stop()
+                # "ack" mówi stronie, czy to odpowiedź na klatkę (może wysłać następną), czy na polecenie.
+                reply = {"type": "state", "ack": "frame" if message.get("bytes") is not None else "command",
+                         "status": session.status(), "points": session.points}
+                if len(session.results) != sent_rows:
+                    sent_rows = len(session.results)
+                    reply["rows"] = session.rows()
+                await websocket.send_json(reply)
+        except WebSocketDisconnect:
+            pass
+
     return app
 
 
 def run(package: str, port: int = 7860, out_dir: str = "runs/live", thresholds: str = "auto"):
+    import uvicorn
+
     session = LiveSession(Path(package), Path(out_dir), thresholds)
-    build_app(session).launch(server_name="127.0.0.1", server_port=port)
+    print(f"Test z kamerą: http://localhost:{port} (na laptopie: ssh -L {port}:localhost:{port} <serwer>)")
+    uvicorn.run(build_app(session), host="127.0.0.1", port=port, log_level="warning")

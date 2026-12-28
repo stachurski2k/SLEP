@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { modelServiceUrl } from '../../api/client'
+import type { GesturePrediction } from '../../types/lesson'
 
 type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
 
@@ -19,7 +20,7 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
   const [status, setStatus] = useState<StreamStatus>('idle')
   const [framesSent, setFramesSent] = useState(0)
   const [handDetected, setHandDetected] = useState(false)
-  const [prediction, setPrediction] = useState<{ label: string; score: number; margin: number } | null>(null)
+  const [prediction, setPrediction] = useState<GesturePrediction | null>(null)
 
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange
@@ -72,7 +73,7 @@ export function useFrameStream(onStatusChange?: (status: StreamStatus) => void) 
       const message = JSON.parse(event.data) as {
         type?: string
         hand_detected?: boolean
-        prediction?: { label: string; score: number; margin: number } | null
+        prediction?: GesturePrediction | null
       }
       if (message.type === 'ready') {
         setStatus('streaming')

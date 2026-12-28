@@ -76,8 +76,8 @@ na podstawie analizy macierzy pomyłek, czułości dla poszczególnych klas,
 wizualizacji t-SNE oraz śledzenia odległości w parach pozytywnych i negatywnych
 (podrozdział~\ref{sec:gloss-recognition-discussion}), jest zmienność
 wewnątrzklasowa wynikająca z różnic w wykonywaniu znaków przez poszczególne osoby
-migające. Osoby niewidziane podczas trenowania generują bardziej rozproszone
-osadzenia niż osoby widziane, mimo że ogólna struktura klastrów zachowuje zdolność
+migające. Nagrania walidacyjne mają bardziej rozproszone osadzenia niż
+treningowe, mimo że ogólna struktura klastrów zachowuje zdolność
 uogólniania. Dodatkowym ograniczeniem jest rozpoznawanie gestów podobnych
 wizualnie lub ruchowo: ich embeddingi mogą znaleźć się bardzo blisko siebie
 w wielowymiarowej przestrzeni embeddingów indeksowanej przez FAISS, co zwiększa
@@ -137,11 +137,12 @@ Ograniczenia rozpoznawania ze strumienia kamery
 \subsection{Kierunki dalszych prac}
 \label{sec:conclusions-future-work}
 
-W podrozdziale~\ref{sec:gloss-recognition-discussion} wskazano kilka konkretnych
-rozszerzeń systemu rozpoznawania izolowanych glos: zastąpienie lub uzupełnienie
-klasyfikatora KNN dopasowaniem sekwencji opartym na dynamicznym dopasowaniu czasu
+System rozpoznawania izolowanych glos można rozszerzyć w kilku kierunkach:
+zastąpienie lub uzupełnienie wyszukiwania 1-NN dopasowaniem sekwencji opartym
+na dynamicznym dopasowaniu czasu
 (Dynamic Time Warping, DTW) na etapie wyszukiwania; zastąpienie funkcji straty
-rekonstrukcji MSE metodą soft-DTW jako różniczkowalną funkcją celu uczenia;
+rekonstrukcji MSE metodą soft-DTW~\cite{cuturi2017softdtw} jako różniczkowalną
+funkcją celu uczenia;
 ocenę skalowalnych, przybliżonych indeksów FAISS poza obecnym dokładnym
 indeksem \texttt{IndexFlatIP} i benchmarkiem obejmującym 32 glosy; wprowadzenie
 grafowych
