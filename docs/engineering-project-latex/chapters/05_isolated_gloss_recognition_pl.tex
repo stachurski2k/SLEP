@@ -12,9 +12,10 @@ przykłady tej samej glosy tworzą skupiska, a klasyfikację pozostawiamy etapow
 wyszukiwania najbliższych sąsiadów w tej przestrzeni. Takie sformułowanie lepiej radzi sobie
 ze zmiennością wewnątrzklasową niż klasyfikator softmax, naturalnie skaluje się
 do nowego słownictwa bez konieczności ponownego trenowania głowicy
-klasyfikacyjnej oraz zapewnia bazę reprezentacyjną odpowiednią do rozszerzeń
-opartych na dopasowaniu i rozpoznawania ciągłego, wskazanych jako dalsze prace
-w podrozdziale~\ref{sec:conclusions-future-work}.
+klasyfikacyjnej. Ten sam enkoder rozpoznaje też kolejne znaki w strumieniu z kamery,
+przez segmentację pauzami i okno przesuwne (rozdział~\ref{chap:realtime-recognition}).
+Rozpoznawanie ciągłych wypowiedzi bez tych mechanizmów, np. z CTC, wskazano jako dalsze
+prace w podrozdziale~\ref{sec:conclusions-future-work}.
 
 Wkład niniejszego rozdziału obejmuje: (i) sformułowanie rozpoznawania izolowanych
 glos z obrazu wideo jako problemu opartego na wyszukiwaniu, w którym rozpoznawanie
@@ -24,9 +25,10 @@ straty Multi-Similarity dla uczenia metrycznego z pomocniczym celem rekonstrukcj
 punktów charakterystycznych; (iii) kontrolowany benchmark pięciu enkoderów
 czasowych -- Transformer, LSTM, BiLSTM, GRU i BiGRU -- przy identycznym
 przetwarzaniu wstępnym, próbkowaniu, funkcji straty i konfiguracji treningowej;
-oraz (iv) geometryczną charakterystykę problemu zmienności między osobami
-migającymi poprzez analizę macierzy pomyłek, czułości dla poszczególnych klas,
-wizualizację t-SNE~\cite{vandermaaten2008tsne} oraz śledzenie odległości par pozytywnych i negatywnych.
+oraz (iv) analizę zmienności wewnątrzklasowej, czyli różnic w wykonaniu tej samej
+glosy, w geometrii przestrzeni osadzeń: przez macierz pomyłek, czułość dla poszczególnych
+klas, wizualizację t-SNE~\cite{vandermaaten2008tsne} oraz śledzenie odległości par
+pozytywnych i negatywnych.
 
 \subsection{Zbiór danych i przetwarzanie wstępne}
 \label{sec:gloss-recognition-dataset}
@@ -527,7 +529,9 @@ Wyniki pochodzą z jednego przebiegu na enkoder, a zbiór walidacyjny służy za
 najlepszej epoki, jak i do raportowania wyniku. Jedno nagranie walidacyjne to około
 0,44 punktu procentowego, więc różnice rzędu jednego punktu między enkoderami rekurencyjnymi
 mieszczą się w zmienności między przebiegami; przewaga Transformera (ponad 4 punkty
-procentowe) jest wyraźniejsza. Cała dalsza analiza dotyczy enkodera Transformer.
+procentowe) jest wyraźniejsza. Podział na część treningową i walidacyjną jest losowy,
+więc te same osoby migające występują w obu częściach; wyniki są górnym oszacowaniem
+skuteczności dla nowych osób. Cała dalsza analiza dotyczy enkodera Transformer.
 
 \subsection{Analiza i dyskusja}
 \label{sec:gloss-recognition-discussion}
@@ -539,11 +543,11 @@ pomiędzy klasami. Z 20 błędów tylko jedna para glos powtarza się dwukrotnie
 (FISH rozpoznane jako DOG); pozostałe pomyłki występują pojedynczo i są
 rozłożone nieregularnie pomiędzy parami glos, co sugeruje, że błędy wynikają
 ze zmienności wewnątrzklasowej danych wejściowych, a nie ze strukturalnej
-niejednoznaczności przestrzeni osadzeń: ta sama glosa jest często wykonywana
-w różny sposób przez różne osoby migające, z różnicami w kształcie dłoni,
-trajektorii ruchu i tempie migania, co odzwierciedla naturalną koartykulację
-i zmienność stylistyczną charakterystyczną dla produkcji języka migowego.
-Zmienność wynikająca z osoby migającej jest dobrze znanym wyzwaniem
+niejednoznaczności przestrzeni osadzeń: ta sama glosa bywa wykonywana
+w różny sposób, z różnicami w kształcie dłoni, trajektorii ruchu i tempie migania,
+co odzwierciedla naturalną koartykulację i zmienność stylistyczną charakterystyczną
+dla produkcji języka migowego. Zmienność wykonania, także między osobami migającymi,
+jest dobrze znanym wyzwaniem
 w rozpoznawaniu izolowanych znaków i uzasadnia zastosowanie celu uczenia
 metrycznego, który lepiej nadaje się do obsługi rozrzutu wewnątrzklasowego
 niż klasyfikator softmax o stałych granicach klas.
@@ -620,7 +624,7 @@ w zbiorze treningowym, nagrania walidacyjne różnią się wykonaniem od tych,
 na których model był trenowany, co powoduje większe rozproszenie ich osadzeń
 wewnątrz skupiska. Różnica ta
 kwantyfikuje zatem w geometrii przestrzeni osadzeń podstawowe wyzwanie,
-jakim jest zmienność zależna od osoby migającej w rozpoznawaniu języka
+jakim jest zmienność wykonania tej samej glosy w rozpoznawaniu języka
 migowego.
 
 \begin{figure}[htbp]
