@@ -191,6 +191,14 @@ const DATA = {
       "y": 486,
       "w": 210,
       "h": 132
+    },
+    {
+      "id": "badania",
+      "label": "Trening (poza systemem)",
+      "x": 20,
+      "y": 346,
+      "w": 210,
+      "h": 132
     }
   ],
   "nodes": [
@@ -268,8 +276,8 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia też listę znanych znaków. Bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
-      "src": "app/main.py:60-160; docker-compose.yml:98-116"
+      "desc": "Usługa rozpoznawania gestów z jednym modelem na język (PJM, ASL); każde zapytanie podaje język parametrem language. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia listę modeli i znaków każdego modelu. Podmiana modelu języka i przywracanie ustawień fabrycznych wymagają tokenu administratora; rozpoznawanie jest bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
+      "src": "app/main.py:94-335; app/registry.py:77-206; docker-compose.yml:110-123"
     },
     {
       "id": "mediapipe",
@@ -290,19 +298,19 @@ const DATA = {
       "y": 520,
       "group": "ml",
       "conf": "kod",
-      "desc": "Sieć typu Transformer zamienia oczyszczoną sekwencję ruchu (60 klatek) na wektor cech. FAISS szuka najbliższych wzorców z nagrań treningowych, a etykieta najbliższego wzorca jest wynikiem. Nie ma progu odrzucenia: zawsze zwracany jest jakiś znak.",
-      "src": "app/model.py:8-72; app/inference.py:78-157"
+      "desc": "Osobny enkoder i słownik wzorców dla każdego języka. Sieć typu Transformer zamienia oczyszczoną sekwencję ruchu (60 klatek) na wektor cech. FAISS szuka najbliższych wzorców z nagrań wzorcowych modelu tego języka, a etykieta najbliższego wzorca jest wynikiem. Nie ma progu odrzucenia: zawsze zwracany jest jakiś znak.",
+      "src": "app/model.py:8-72; app/inference.py:78-175"
     },
     {
       "id": "artifacts",
-      "label": "Google Drive + CDN",
+      "label": "GitHub + CDN",
       "sub": "źródło plików modelu",
       "x": 1000,
       "y": 380,
       "group": "zrodla",
       "conf": "kod",
-      "desc": "Skąd pochodzą pliki modelu: wytrenowany enkoder i wektory wzorców z Google Drive, modele MediaPipe z CDN Google. Pobierane przy starcie kontenera, jeśli jeszcze ich nie ma.",
-      "src": "scripts/fetch_artifacts.py:21-64; model-service/Dockerfile:34"
+      "desc": "Skąd pochodzą pliki modeli: pakiety pjm.zip i asl.zip z wydania GitHub models (pobierane przy pierwszym starcie, gdy wolumen nie ma żadnego modelu, i przy przywracaniu ustawień fabrycznych), modele MediaPipe z CDN Google (przy starcie kontenera, jeśli ich nie ma).",
+      "src": "app/registry.py:169-206; app/config.py:17-24; scripts/fetch_artifacts.py:31-49"
     },
     {
       "id": "storage",
@@ -312,8 +320,19 @@ const DATA = {
       "y": 520,
       "group": "wolumen",
       "conf": "kod",
-      "desc": "Wolumen Dockera z plikami modelu: best_encoder.pt, train_embeddings.npz, hand_landmarker.task, pose_landmarker_full.task. Wczytywany do pamięci przy starcie usługi.",
-      "src": "app/config.py:8-18; docker-compose.yml:105-106"
+      "desc": "Wolumen Dockera: models/<język>/ (manifest.json, best_encoder.pt, train_embeddings.npz) dla każdego języka oraz modele MediaPipe. Wczytywany do pamięci przy starcie; podmiana modelu zapisuje nowy katalog języka i wczytuje go bez restartu.",
+      "src": "app/config.py:15-24; app/registry.py:133-167; docker-compose.yml:117-120"
+    },
+    {
+      "id": "trainer",
+      "label": "isolated-sign-trainer",
+      "sub": "CLI w research/",
+      "x": 40,
+      "y": 380,
+      "group": "badania",
+      "conf": "kod",
+      "desc": "Trening i publikacja modelu poza systemem. publish --language tworzy pakiet <język>.zip, upload podmienia nim model języka w działającym model-service (token administratora), a release wgrywa go do wydania GitHub models, z którego korzystają nowe instalacje.",
+      "src": "research/isolated-sign-trainer/isolated_sign_trainer/deploy.py:1-96"
     }
   ],
   "edges": [
@@ -389,10 +408,10 @@ const DATA = {
     },
     {
       "id": "model>artifacts",
-      "label": "pobranie plików modelu przy starcie",
+      "label": "pobranie modeli przy pierwszym starcie i resecie",
       "proto": "HTTPS",
       "conf": "kod",
-      "src": "scripts/fetch_artifacts.py:47-64"
+      "src": "app/registry.py:169-206; scripts/fetch_artifacts.py:40-49"
     },
     {
       "id": "model>storage",
@@ -400,6 +419,13 @@ const DATA = {
       "proto": "pliki",
       "conf": "kod",
       "src": "app/main.py:43-65; app/config.py:15-18"
+    },
+    {
+      "id": "trainer>model",
+      "label": "podmiana modelu języka (upload, token)",
+      "proto": "HTTP :5001",
+      "conf": "kod",
+      "src": "isolated_sign_trainer/deploy.py:50-76; app/main.py:304-319"
     },
     {
       "id": "dc>postgres",
@@ -750,7 +776,7 @@ const DATA = {
         {
           "phase": "Przy starcie model-service",
           "title": "Przygotowanie modelu",
-          "text": "Kontener model-service pobiera brakujące pliki modelu (enkoder i wzorce z Google Drive, MediaPipe z CDN), wczytuje je do pamięci, buduje indeks wzorców i tworzy pulę dwóch detektorów. Bez kompletu plików usługa nie wystartuje.",
+          "text": "Kontener model-service pobiera brakujące modele MediaPipe z CDN, a przy pustym wolumenie także modele języków z wydania GitHub. Wczytuje model każdego języka, buduje jego indeks wzorców i tworzy wspólną pulę dwóch detektorów. Bez MediaPipe usługa nie wystartuje; język bez modelu zostaje niedostępny.",
           "nodes": [],
           "edges": [
             "model>artifacts",
@@ -759,7 +785,7 @@ const DATA = {
             "storage>model"
           ],
           "conf": "kod",
-          "src": "model-service/Dockerfile:34; app/main.py:43-69; app/inference.py:177-204"
+          "src": "model-service/Dockerfile:34; app/main.py:93-107; app/registry.py:113-131,194-206"
         },
         {
           "phase": "Wybór lekcji",
@@ -790,7 +816,7 @@ const DATA = {
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem modelu (na razie zawsze asl) aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -802,7 +828,7 @@ const DATA = {
         {
           "phase": "Rozpoznanie",
           "title": "Analiza ruchu",
-          "text": "Usługa wykrywa dłonie i ramiona w kolejnych klatkach, analizuje przesuwne okno ruchu i stabilizuje wyniki. Po każdej klatce odsyła potwierdzenie oraz ewentualną rozpoznaną etykietę.",
+          "text": "Usługa wykrywa dłonie i ramiona w kolejnych klatkach, analizuje przesuwne okno ruchu modelem wskazanego języka i stabilizuje wyniki. Po każdej klatce odsyła potwierdzenie oraz ewentualną rozpoznaną etykietę.",
           "nodes": [],
           "edges": [
             "model>mediapipe",
@@ -813,7 +839,7 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "app/main.py:135-205; app/inference.py:230-310"
+          "src": "app/main.py:197-281; app/streaming.py:9-62; app/inference.py:157-175"
         },
         {
           "phase": "Ocena",
@@ -887,7 +913,7 @@ const DATA = {
         {
           "phase": "Przygotowanie",
           "title": "Znaki, które model rozpozna",
-          "text": "Panel pobiera z model-service listę znaków, które model potrafi rozpoznać (GET /model-service/api/v1/classes, limit 2,5 s). Gdy usługa nie odpowie, korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
+          "text": "Panel pobiera z model-service listę znaków, które model ASL potrafi rozpoznać (GET /model-service/api/v1/models/asl/classes, limit 2,5 s). Gdy usługa nie odpowie, korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -896,7 +922,7 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "api/learning.ts:17-45; app/main.py:141-145; pages/admin/AdminPage.tsx:75"
+          "src": "api/learning.ts:17-45; app/main.py:299-301; pages/admin/AdminPage.tsx:75"
         },
         {
           "phase": "Przygotowanie",
@@ -1172,14 +1198,6 @@ const DATA = {
     }
   ],
   "unknowns": [
-    {
-      "text": "Na jakich danych wytrenowano model z Google Drive. Model używa 144 cech (dłonie + 6 punktów ciała), a eksport data-collection ma 1659 cech z MediaPipe Holistic, więc nie jest wprost zgodny.",
-      "conf": "wniosek"
-    },
-    {
-      "text": "Jak aktualizować model: pliki są pobierane tylko, gdy ich brak, więc nowa wersja wymaga ręcznego usunięcia plików z wolumenu lub flagi --force.",
-      "conf": "wniosek"
-    },
     {
       "text": "Czy w produkcji ustawiono JWT_SECRET_KEY, DEFAULT_ADMIN_PASSWORD i GOOGLE_CLIENT_ID. Plik .env backendu nie istnieje w repozytorium.",
       "conf": "domysl"

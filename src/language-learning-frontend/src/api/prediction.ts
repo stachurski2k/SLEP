@@ -1,5 +1,5 @@
 import type { GesturePrediction } from '../types/lesson'
-import { modelServiceUrl, parseApiError } from './client'
+import { DEFAULT_MODEL_LANGUAGE, modelServiceUrl, parseApiError } from './client'
 
 export async function predictGesture(video: Blob, signal?: AbortSignal): Promise<GesturePrediction> {
   const formData = new FormData()
@@ -7,7 +7,7 @@ export async function predictGesture(video: Blob, signal?: AbortSignal): Promise
 
   let response: Response
   try {
-    response = await fetch(`${modelServiceUrl}/api/v1/predict`, {
+    response = await fetch(`${modelServiceUrl}/api/v1/predict?language=${DEFAULT_MODEL_LANGUAGE}`, {
       method: 'POST',
       body: formData,
       signal,

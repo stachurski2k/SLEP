@@ -19,16 +19,16 @@
     <div class="panel">
       <section id="cel">
         <h2>Do czego służy<a class="anchor" href="#cel" aria-label="Odnośnik do sekcji Do czego służy">#</a></h2>
-        <p>Model-service (<code>src/model-service</code>) rozpoznaje pojedynczy, izolowany znak z nagrania albo ze strumienia klatek z kamery. Korzysta z niego <a href="language-learning.html">Sign language learning</a> (lekcje i Playground). To osobna aplikacja FastAPI bez bazy danych i bez stanu między restartami.</p>
+        <p>Model-service (<code>src/model-service</code>) rozpoznaje pojedynczy, izolowany znak z nagrania albo ze strumienia klatek z kamery. Korzysta z niego <a href="language-learning.html">Sign language learning</a> (lekcje i Playground). To osobna aplikacja FastAPI bez bazy danych. Trzyma po jednym modelu dla każdego języka (<code>pjm</code>, <code>asl</code>), a każde zapytanie wskazuje język parametrem <code>language</code> (<a href="#modele">modele</a>).</p>
         <p>Przebieg rozpoznania:</p>
         <ol>
           <li><strong>Punkty charakterystyczne.</strong> MediaPipe Hand Landmarker (do 2 dłoni) i Pose Landmarker (1 osoba) w trybie wideo. Z każdej klatki powstaje wektor 144 liczb: 6 punktów pozy (barki, łokcie, nadgarstki) × xyz oraz 21 punktów lewej i prawej dłoni × xyz. Dłonie są przypisywane do strony ciała po odległości od nadgarstków z pozy; bez pozy decyduje etykieta „handedness” z MediaPipe, odwrócona („Right” trafia do lewej dłoni). Brakujące punkty to <code>NaN</code>.</li>
           <li><strong>Przetwarzanie sekwencji.</strong> Dłoń widoczna w mniej niż 15% klatek jest zastępowana pozycją barku, luki są interpolowane, klatki bez ruchu usuwane (jeśli zostaje co najmniej 10 ruchomych), sekwencja wygładzana filtrem Savitzky’ego–Golaya, centrowana między barkami i skalowana szerokością barków, a na końcu przepróbkowana do <code>target_len</code> klatek (domyślnie 60).</li>
           <li><strong>Enkoder.</strong> Transformer (<code>app/model.py</code>) zamienia sekwencję w 64-wymiarowy embedding. Nie ma głowicy klasyfikującej: to model uczony metrycznie.</li>
-          <li><strong>Najbliżsi sąsiedzi.</strong> Embedding jest porównywany (iloczyn skalarny po normalizacji L2, czyli podobieństwo kosinusowe) z embeddingami nagrań treningowych w indeksie FAISS <code>IndexFlatIP</code> budowanym w pamięci przy starcie.</li>
+          <li><strong>Najbliżsi sąsiedzi.</strong> Embedding jest porównywany (iloczyn skalarny po normalizacji L2, czyli podobieństwo kosinusowe) z embeddingami nagrań wzorcowych modelu danego języka w indeksie FAISS <code>IndexFlatIP</code> budowanym w pamięci przy wczytaniu modelu.</li>
           <li><strong>Wynik.</strong> <code>label</code> to etykieta najbliższego sąsiada, <code>score</code> to jego podobieństwo, a <code>margin</code> to różnica między <code>score</code> a podobieństwem najbliższego sąsiada z <em>inną</em> etykietą. Przeszukiwany jest cały słownik, więc nagranie innej etykiety zawsze się znajdzie, a <code>margin</code> jest skończony. Wyjątkiem jest słownik z jedną etykietą: wtedy <code>margin</code> to <code>null</code> (JSON nie ma nieskończoności, a <code>JSON.parse</code> nie przyjmuje <code>Infinity</code>).</li>
         </ol>
-        <p class="muted">Kod: <code>app/main.py</code> (API), <code>app/inference.py</code> (ładowanie modelu, FAISS, pula), <code>app/landmarks.py</code> (MediaPipe i przetwarzanie), <code>app/streaming.py</code> (okno przesuwne strumienia), <code>app/config.py</code> (ustawienia).</p>
+        <p class="muted">Kod: <code>app/main.py</code> (API), <code>app/registry.py</code> (modele języków: wczytanie, podmiana, wydanie GitHub), <code>app/inference.py</code> (enkoder, FAISS, pula), <code>app/landmarks.py</code> (MediaPipe i przetwarzanie), <code>app/streaming.py</code> (okno przesuwne strumienia), <code>app/config.py</code> (ustawienia).</p>
       </section>
 
       <section id="uruchomienie">
@@ -37,7 +37,7 @@
         <p>Usługa <code>model-service</code> w <code>docker-compose.yml</code> wystawia port <code>5001:5001</code> i montuje wolumen <code>model-service-storage</code> w <code>/app/storage</code>. Ogólne przygotowanie Dockera, plików <code>.env</code> i GPU opisuje <a href="install.html">Instalacja i Docker</a>.</p>
         <pre><code>docker compose up model-service -d
 docker compose up --build --force-recreate model-service -d   # po zmianie kodu</code></pre>
-        <p>Obraz bazuje na <code>ghcr.io/astral-sh/uv:python3.12-bookworm-slim</code> z bibliotekami systemowymi dla OpenCV i MediaPipe (<code>libgl1</code>, <code>libglib2.0-0</code>, <code>libgles2</code>, <code>libegl1</code>). Katalog <code>storage/</code> nie trafia do obrazu (<code>.dockerignore</code>), więc artefakty leżą wyłącznie w wolumenie.</p>
+        <p>Obraz bazuje na <code>ghcr.io/astral-sh/uv:python3.12-bookworm-slim</code> z bibliotekami systemowymi dla OpenCV i MediaPipe (<code>libgl1</code>, <code>libglib2.0-0</code>, <code>libgles2</code>, <code>libegl1</code>). Katalog <code>storage/</code> nie trafia do obrazu (<code>.dockerignore</code>), więc modele leżą wyłącznie w wolumenie. Compose przekazuje usłudze <code>MODEL_SERVICE_ADMIN_TOKEN</code> z głównego <code>.env</code> (<a href="#zapis">zapis modeli</a>).</p>
         <h3 id="uruchomienie-lokalnie">Lokalnie (uv)</h3>
         <pre><code>cd src/model-service
 uv sync
@@ -46,44 +46,58 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload</code></pre>
         <p>Wymagany Python 3.12. PyTorch instaluje się z indeksu <code>pytorch-cu126</code> (wersja z CUDA 12.6) także na maszynach bez GPU. Na Windowsie pliki <code>.task</code> MediaPipe są przed załadowaniem kopiowane do <code>%TEMP%\slep-mediapipe-models</code>, bo natywna biblioteka MediaPipe nie otwiera ścieżek ze znakami spoza ASCII.</p>
         <h3 id="start">Co się dzieje przy starcie</h3>
         <ol>
-          <li>Kontener uruchamia <code>python scripts/fetch_artifacts.py</code>, a potem <code>uvicorn app.main:app --host 0.0.0.0 --port 5001</code> (bez <code>--reload</code>). Skrypt pomija pliki, które już istnieją w <code>storage/</code>; <code>--force</code> pobiera je ponownie.</li>
-          <li>Aplikacja sprawdza, czy istnieją wszystkie cztery artefakty. Jeśli któregoś brakuje, start kończy się błędem <code>Required model artifacts are missing</code> z listą ścieżek.</li>
-          <li>Ładuje enkoder na wybrane urządzenie, wczytuje embeddingi, buduje indeks FAISS i tworzy pulę landmarkerów MediaPipe.</li>
+          <li>Kontener uruchamia <code>python scripts/fetch_artifacts.py</code>, a potem <code>uvicorn app.main:app --host 0.0.0.0 --port 5001</code> (bez <code>--reload</code>). Skrypt pobiera tylko modele MediaPipe i pomija pliki, które już są w <code>storage/mediapipe/</code>; <code>--force</code> pobiera je ponownie. Bez nich start kończy się błędem <code>MediaPipe models are missing</code>.</li>
+          <li>Jeśli w <code>storage/models/</code> nie ma żadnego modelu (pierwsze uruchomienie, pusty wolumen), usługa pobiera <code>&lt;język&gt;.zip</code> każdego języka z <a href="#wydanie">wydania GitHub <code>models</code></a>. Język, którego nie udało się pobrać, zostaje bez modelu; usługa i tak startuje.</li>
+          <li>Wczytuje modele wszystkich języków z dysku (enkoder na wybrane urządzenie, embeddingi, indeks FAISS) i tworzy wspólną pulę landmarkerów MediaPipe. Uszkodzony model jest pomijany z błędem w logu. Pozostałości przerwanej podmiany (<code>.staging-*</code>, <code>.old-*</code>) są usuwane.</li>
         </ol>
-        <div class="warn"><strong>Gdy pobieranie z Google Drive nie działa:</strong> pobierz pliki ręcznie do <code>src/model-service/storage/</code> (układ jak w tabeli artefaktów), a w <code>docker-compose.yml</code> zamień wolumen na zakomentowany bind mount <code>./src/model-service/storage:/app/storage</code>.</div>
-        <p class="note">Na razie artefakty wgrywa na Google Drive ręcznie zespół projektu. Gdy link przestanie działać, wgraj pliki do wolumenu ręcznie (zakomentowana ścieżka w <code>docker-compose.yml</code>).</p>
+        <p class="muted">Kolejne starty nie pobierają modeli, więc model podmieniony przez administratora zostaje. Modele z wydania przywraca <a href="#zapis">przywrócenie ustawień fabrycznych</a>.</p>
       </section>
 
-      <section id="artefakty">
-        <h2>Artefakty modelu<a class="anchor" href="#artefakty" aria-label="Odnośnik do sekcji Artefakty modelu">#</a></h2>
-        <p>Artefakty nie są w repozytorium (<code>.gitignore</code> zostawia tylko <code>.gitkeep</code>). Pobiera je <code>scripts/fetch_artifacts.py</code>.</p>
+      <section id="modele">
+        <h2>Modele języków<a class="anchor" href="#modele" aria-label="Odnośnik do sekcji Modele języków">#</a></h2>
+        <p>Usługa trzyma jeden model na język z listy <code>MODEL_SERVICE_LANGUAGES</code> (domyślnie <code>pjm</code> i <code>asl</code>). Modeli się nie usuwa, tylko podmienia. Model to pakiet z <code>research/isolated-sign-trainer</code> (<code>publish --language</code>), na dysku:</p>
         <table>
-          <thead><tr><th>Plik w <code>storage/</code></th><th>Źródło</th><th>Zawartość</th></tr></thead>
+          <thead><tr><th>Plik w <code>storage/</code></th><th>Zawartość</th></tr></thead>
           <tbody>
-            <tr><td><code>encoder/best_encoder.pt</code></td><td>Google Drive, id <code>1o_1z-VICTZBdU_lUBpBlcKrnwUPbRIB8</code> (przez <code>gdown</code>)</td><td>Checkpoint PyTorch: <code>config</code> (<code>input_dim</code>, <code>hidden_dim</code>, <code>num_layers</code>, <code>dropout</code>, opcjonalnie <code>normalize_embeddings</code>), <code>model_state</code> i <code>label_map</code>.</td></tr>
-            <tr><td><code>embeddings/train_embeddings.npz</code></td><td>Google Drive, id <code>1BZPpKk0O0dHxZU6Sj7CkI1nyFqdip6sJ</code></td><td>Embeddingi nagrań treningowych. Usługa czyta tablice <code>embeddings</code>, <code>labels</code> (id klasy dla każdego wektora) i <code>id_to_label</code> (nazwy klas).</td></tr>
-            <tr><td><code>mediapipe/hand_landmarker.task</code></td><td><code>storage.googleapis.com/mediapipe-models/…/hand_landmarker/float16/latest/</code></td><td>Model MediaPipe do punktów dłoni.</td></tr>
-            <tr><td><code>mediapipe/pose_landmarker_full.task</code></td><td><code>storage.googleapis.com/mediapipe-models/…/pose_landmarker_full/float16/latest/</code></td><td>Model MediaPipe do punktów pozy (wariant „full”).</td></tr>
+            <tr><td><code>models/&lt;język&gt;/manifest.json</code></td><td><code>language</code>, <code>encoder_model</code> (zawsze <code>transformer</code>), skąd pochodzi enkoder i słownik (<code>encoder</code>, <code>index</code>), <code>classes</code>, <code>published_at</code>.</td></tr>
+            <tr><td><code>models/&lt;język&gt;/encoder/best_encoder.pt</code></td><td>Checkpoint PyTorch: <code>config</code> (<code>input_dim</code>, <code>hidden_dim</code>, <code>num_layers</code>, <code>dropout</code>, opcjonalnie <code>normalize_embeddings</code>), <code>model_state</code> i <code>label_map</code>.</td></tr>
+            <tr><td><code>models/&lt;język&gt;/embeddings/train_embeddings.npz</code></td><td>Embeddingi nagrań wzorcowych. Usługa czyta tablice <code>embeddings</code>, <code>labels</code> (id klasy dla każdego wektora) i <code>id_to_label</code> (nazwy klas).</td></tr>
+            <tr><td><code>mediapipe/hand_landmarker.task</code></td><td>Model MediaPipe do punktów dłoni, z <code>storage.googleapis.com/mediapipe-models/…/hand_landmarker/float16/latest/</code>.</td></tr>
+            <tr><td><code>mediapipe/pose_landmarker_full.task</code></td><td>Model MediaPipe do punktów pozy (wariant „full”), z <code>storage.googleapis.com/mediapipe-models/…/pose_landmarker_full/float16/latest/</code>.</td></tr>
           </tbody>
         </table>
-        <p>Lista klas, które usługa rozpoznaje, pochodzi z <code>id_to_label</code> w pliku embeddingów (zwraca ją <code>GET /api/v1/classes</code>). Etykiety w lekcjach frontendu muszą się z nią zgadzać.</p>
+        <p>Modele nie są w repozytorium (<code>.gitignore</code> zostawia tylko <code>.gitkeep</code>). Lista klas modelu pochodzi z <code>id_to_label</code> (zwraca ją <code>GET /api/v1/models/&lt;język&gt;/classes</code>). Etykiety ćwiczeń w lekcjach muszą się z nią zgadzać.</p>
+        <h3 id="wydanie">Wydanie GitHub <code>models</code></h3>
+        <p>Pakiety <code>pjm.zip</code> i <code>asl.zip</code> leżą w wydaniu <a href="https://github.com/stachurski2k/SLEP/releases/tag/models"><code>models</code></a> repozytorium. Adres bazowy ustawia <code>MODEL_SERVICE_RELEASE_URL</code>; pobierany jest <code>&lt;adres&gt;/&lt;język&gt;.zip</code>. Wydanie zmienia <code>isolated-sign-trainer release</code>, które zastępuje zip danego języka.</p>
+        <h3 id="zapis">Podmiana modelu i ustawienia fabryczne</h3>
+        <ul>
+          <li><code>PUT /api/v1/models/&lt;język&gt;</code> (pole <code>package</code>, zip z <code>publish</code>) podmienia model języka bez restartu. Wywołuje ją <code>isolated-sign-trainer upload</code>.</li>
+          <li><code>POST /api/v1/models/factory-reset</code> pobiera z wydania pakiety wszystkich języków i zastępuje nimi obecne modele.</li>
+        </ul>
+        <p>Oba wymagają nagłówka <code>Authorization: Bearer &lt;MODEL_SERVICE_ADMIN_TOKEN&gt;</code>; bez ustawionego tokenu zwracają 403. Pakiet musi zawierać dokładnie trzy pliki modelu, mieć w manifeście ten sam język co w adresie i enkoder Transformer, i musi dać się wczytać. Nowy model jest rozpakowywany obok obecnego i wczytywany; dopiero wtedy zastępuje stary na dysku i w pamięci, więc niepoprawny pakiet zostawia działający model. Przywrócenie ustawień fabrycznych zmienia modele dopiero wtedy, gdy wszystkie pakiety z wydania się pobiorą i wczytają. Trwające połączenia strumienia dokończą na modelu, z którym się połączyły.</p>
         <h3 id="research">Związek z <code>research/</code></h3>
-        <p>Architektura enkodera i przetwarzanie punktów są przeniesione z <code>research/test_version/</code> (<code>Models/Transformer_encoder.py</code>, <code>DataProcessing/collector.py</code>, <code>DataProcessing/preprocessing.py</code>), żeby usługa nie zależała od projektu badawczego. Format artefaktów odpowiada temu, co zapisuje <code>research/test_version/TrainModel/train.py</code> w <code>Models/&lt;Model&gt;_Checkpoints/</code> (<code>best_encoder.pt</code>, <code>train_embeddings.npz</code>).</p>
+        <p>Architektura enkodera i przetwarzanie punktów są przeniesione z <code>research/test_version/</code> (<code>Models/Transformer_encoder.py</code>, <code>DataProcessing/collector.py</code>, <code>DataProcessing/preprocessing.py</code>), żeby usługa nie zależała od projektu badawczego. <code>tests/test_parity.py</code> w <code>research/isolated-sign-trainer</code> sprawdza, że przetwarzanie wstępne daje te same liczby co <code>app/landmarks.py</code>.</p>
         <div class="warn"><strong>Uwaga:</strong> przetwarzanie musi być identyczne jak przy treningu. Zmiana długości sekwencji, kolejności cech albo kroku przetwarzania w <code>research/</code> bez zmiany w <code>app/landmarks.py</code> (i odwrotnie) psuje wyniki bez żadnego błędu.</div>
-        <p>Nowy model publikuje <code>research/isolated-sign-trainer</code>: <code>python -m isolated_sign_trainer publish --encoder &lt;przebieg&gt; [--index-data &lt;zbiór&gt;] --to src/model-service/storage</code> zapisuje <code>encoder/best_encoder.pt</code>, <code>embeddings/train_embeddings.npz</code> i <code>manifest.json</code> (skąd pochodzi enkoder i słownik). Słownik może pochodzić z innego zbioru niż trening, np. enkoder z ASL i nagrania wzorcowe PJM z eksportu data-collection. Jego <code>tests/test_parity.py</code> sprawdza, że przetwarzanie wstępne daje te same liczby co <code>app/landmarks.py</code>. Usługa obsługuje tylko enkoder Transformer.</p>
-        <p class="todo">Do ustalenia: z którego treningu (data, zbiór danych, wersja kodu) pochodzą obecne pliki na Google Drive.</p>
+        <p>Nowy model powstaje w <code>research/isolated-sign-trainer</code>:</p>
+        <pre><code>uv run isolated-sign-trainer publish --encoder &lt;przebieg&gt; --language pjm --to runs/packages/pjm [--index-data &lt;zbiór&gt;]
+MODEL_SERVICE_ADMIN_TOKEN=… uv run isolated-sign-trainer upload --package runs/packages/pjm --url http://localhost:5001
+uv run isolated-sign-trainer release --package runs/packages/pjm   # wydanie GitHub, dla nowych instalacji</code></pre>
+        <p>Słownik może pochodzić z innego zbioru niż trening, np. enkoder z ASL i nagrania wzorcowe PJM z eksportu data-collection. Usługa obsługuje tylko enkoder Transformer.</p>
       </section>
 
       <section id="konfiguracja">
         <h2>Konfiguracja<a class="anchor" href="#konfiguracja" aria-label="Odnośnik do sekcji Konfiguracja">#</a></h2>
-        <p>Ustawienia czyta <code>Settings</code> z <code>app/config.py</code>: zmienne środowiskowe z przedrostkiem <code>MODEL_SERVICE_</code> albo plik <code>.env</code> w bieżącym katalogu roboczym. <code>docker-compose.yml</code> nie ustawia żadnej z nich.</p>
+        <p>Ustawienia czyta <code>Settings</code> z <code>app/config.py</code>: zmienne środowiskowe z przedrostkiem <code>MODEL_SERVICE_</code> albo plik <code>.env</code> w bieżącym katalogu roboczym. <code>docker-compose.yml</code> ustawia tylko <code>MODEL_SERVICE_ADMIN_TOKEN</code>.</p>
         <table>
           <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
           <tbody>
             <tr><td><code>MODEL_SERVICE_HAND_MODEL_PATH</code></td><td><code>storage/mediapipe/hand_landmarker.task</code></td><td>Model MediaPipe dłoni.</td></tr>
             <tr><td><code>MODEL_SERVICE_POSE_MODEL_PATH</code></td><td><code>storage/mediapipe/pose_landmarker_full.task</code></td><td>Model MediaPipe pozy.</td></tr>
-            <tr><td><code>MODEL_SERVICE_ENCODER_CHECKPOINT_PATH</code></td><td><code>storage/encoder/best_encoder.pt</code></td><td>Checkpoint enkodera.</td></tr>
-            <tr><td><code>MODEL_SERVICE_TRAIN_EMBEDDINGS_PATH</code></td><td><code>storage/embeddings/train_embeddings.npz</code></td><td>Embeddingi treningowe do FAISS.</td></tr>
+            <tr><td><code>MODEL_SERVICE_MODELS_DIR</code></td><td><code>storage/models</code></td><td>Katalog modeli języków (<code>&lt;język&gt;/</code>).</td></tr>
+            <tr><td><code>MODEL_SERVICE_LANGUAGES</code></td><td><code>["pjm","asl"]</code></td><td>Języki, dla których usługa trzyma model (JSON). Ta sama lista jest w Sign language learning i w trenerze.</td></tr>
+            <tr><td><code>MODEL_SERVICE_RELEASE_URL</code></td><td><code>https://github.com/stachurski2k/SLEP/releases/download/models</code></td><td>Skąd pobierać <code>&lt;język&gt;.zip</code> przy pierwszym starcie i przy przywracaniu ustawień fabrycznych.</td></tr>
+            <tr><td><code>MODEL_SERVICE_ADMIN_TOKEN</code></td><td>pusty</td><td>Token do podmiany modeli i przywracania ustawień fabrycznych; pusty wyłącza oba.</td></tr>
+            <tr><td><code>MODEL_SERVICE_MAX_MODEL_MB</code></td><td><code>200</code></td><td>Limit rozmiaru wgrywanego pakietu.</td></tr>
             <tr><td><code>MODEL_SERVICE_DEVICE</code></td><td><code>cuda</code>, jeśli PyTorch widzi GPU, inaczej <code>cpu</code></td><td>Urządzenie enkodera.</td></tr>
             <tr><td><code>MODEL_SERVICE_LANDMARKER_POOL_SIZE</code></td><td><code>2</code></td><td>Liczba par landmarkerów (dłoń + poza) dla <code>POST /api/v1/predict</code>, czyli ile nagrań jest przetwarzanych równolegle.</td></tr>
             <tr><td><code>MODEL_SERVICE_LANDMARKER_CHECKOUT_TIMEOUT_SECONDS</code></td><td><code>30.0</code></td><td>Jak długo żądanie czeka na wolną parę z puli, zanim dostanie 503.</td></tr>
@@ -111,41 +125,45 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
 
       <section id="api">
         <h2>API HTTP<a class="anchor" href="#api" aria-label="Odnośnik do sekcji API HTTP">#</a></h2>
-        <p>Bezpośrednio: <code>http://localhost:5001</code>. Przez nginx frontendu Sign language learning: <code>https://localhost:3443/model-service/…</code> (patrz <a href="#proxy">proxy</a>). Interfejs Swagger FastAPI jest pod <code>/docs</code>. Usługa nie ma uwierzytelniania.</p>
+        <p>Bezpośrednio: <code>http://localhost:5001</code>. Przez nginx frontendu Sign language learning: <code>https://localhost:3443/model-service/…</code> (patrz <a href="#proxy">proxy</a>). Interfejs Swagger FastAPI jest pod <code>/docs</code>. Odczyt i rozpoznawanie nie wymagają uwierzytelniania; zapis modeli wymaga tokenu administratora (<a href="#zapis">podmiana</a>). Rozpoznawanie wymaga parametru <code>language</code>: jego brak, nieznany język albo język bez modelu dają 400.</p>
         <table>
           <thead><tr><th>Metoda i ścieżka</th><th>Wejście</th><th>Odpowiedź</th></tr></thead>
           <tbody>
-            <tr><td><code>POST /api/v1/predict</code></td><td>Multipart, pole <code>video</code>. Typ: <code>video/mp4</code>, <code>video/quicktime</code>, <code>video/x-msvideo</code> albo <code>video/webm</code>.</td><td><code>{label, score, margin}</code></td></tr>
-            <tr><td><code>GET /api/v1/health</code></td><td>—</td><td><code>{status: "ok", device, num_classes, faiss_size}</code>; <code>faiss_size</code> to liczba wektorów w indeksie.</td></tr>
-            <tr><td><code>GET /api/v1/classes</code></td><td>—</td><td>Lista nazw klas (<code>id_to_label</code>).</td></tr>
-            <tr><td><code>GET /api/v1/poses</code></td><td>—</td><td>To samo co <code>/classes</code> (alias).</td></tr>
-            <tr><td><code>WS /api/v1/frames/stream</code></td><td>Klatki JPEG</td><td>Patrz <a href="#strumien">strumień klatek</a>.</td></tr>
+            <tr><td><code>POST /api/v1/predict?language=…</code></td><td>Multipart, pole <code>video</code>. Typ: <code>video/mp4</code>, <code>video/quicktime</code>, <code>video/x-msvideo</code> albo <code>video/webm</code>.</td><td><code>{label, score, margin}</code></td></tr>
+            <tr><td><code>GET /api/v1/health</code></td><td>—</td><td><code>{status: "ok", device, languages}</code>; <code>languages</code> to języki z wczytanym modelem.</td></tr>
+            <tr><td><code>GET /api/v1/models</code></td><td>—</td><td>Dla każdego języka z listy: <code>{language, loaded, num_classes, faiss_size, manifest}</code>; <code>faiss_size</code> to liczba wektorów w indeksie, <code>manifest</code> to <code>null</code> dla języka bez modelu.</td></tr>
+            <tr><td><code>GET /api/v1/models/&lt;język&gt;/classes</code></td><td>—</td><td>Lista nazw klas modelu (<code>id_to_label</code>).</td></tr>
+            <tr><td><code>PUT /api/v1/models/&lt;język&gt;</code></td><td>Token; multipart, pole <code>package</code> (zip)</td><td>Stan modelu jak w <code>/models</code>. 403 bez tokenu, 413 za duży pakiet, 422 niepoprawny pakiet.</td></tr>
+            <tr><td><code>POST /api/v1/models/factory-reset</code></td><td>Token</td><td>Stan wszystkich modeli. 502, gdy pakietu z wydania nie da się pobrać albo wczytać (modele bez zmian).</td></tr>
+            <tr><td><code>WS /api/v1/frames/stream?language=…</code></td><td>Klatki JPEG</td><td>Patrz <a href="#strumien">strumień klatek</a>.</td></tr>
           </tbody>
         </table>
         <h3 id="predict">POST /api/v1/predict</h3>
-        <pre><code>curl -F "video=@sample.mp4;type=video/mp4" http://localhost:5001/api/v1/predict</code></pre>
+        <pre><code>curl -F "video=@sample.mp4;type=video/mp4" "http://localhost:5001/api/v1/predict?language=pjm"</code></pre>
         <p>Nagranie jest zapisywane do pliku tymczasowego, przetwarzane klatka po klatce w osobnym wątku i usuwane. Błędy:</p>
         <table>
           <thead><tr><th>Kod</th><th>Kiedy</th></tr></thead>
           <tbody>
+            <tr><td><code>400</code></td><td>Brak <code>language</code>, nieznany język albo język bez modelu.</td></tr>
             <tr><td><code>415</code></td><td>Nieobsługiwany <code>Content-Type</code> pola <code>video</code>.</td></tr>
             <tr><td><code>413</code></td><td>Plik większy niż <code>max_upload_mb</code> (domyślnie 200 MB). Sprawdzane po wczytaniu całego pliku do pamięci.</td></tr>
             <tr><td><code>422</code></td><td>Nagrania nie da się otworzyć albo ma mniej niż <code>min_gesture_frames</code> klatek. Także brak pola <code>video</code> (walidacja FastAPI).</td></tr>
             <tr><td><code>503</code></td><td>Wszystkie pary landmarkerów z puli są zajęte dłużej niż <code>landmarker_checkout_timeout_seconds</code> (domyślnie 30 s).</td></tr>
           </tbody>
         </table>
-        <p class="muted">Frontend ma funkcję wysyłającą nagranie WebM na <code>/predict</code> (<code>src/api/prediction.ts</code>), ale lekcje korzystają ze strumienia klatek. Panel admina czyta listę klas z <code>/api/v1/classes</code>.</p>
+        <p class="muted">Frontend ma funkcję wysyłającą nagranie WebM na <code>/predict</code> (<code>src/api/prediction.ts</code>), ale lekcje korzystają ze strumienia klatek. Panel admina czyta listę klas z <code>/api/v1/models/&lt;język&gt;/classes</code>.</p>
         <h3 id="pula">Pula landmarkerów</h3>
         <p>Landmarkery MediaPipe w trybie wideo wymagają rosnących znaczników czasu i nie mogą być używane równolegle. Dlatego <code>/predict</code> wypożycza z puli jedną parę (dłoń + poza) na całe nagranie i ją oddaje; każda para pamięta swój przesunięty znacznik czasu, żeby kolejne nagrania miały czasy rosnące. Rozmiar puli: <code>landmarker_pool_size</code>. Przebieg enkodera jest chroniony jedną blokadą, więc obliczenia enkodera z różnych żądań idą po kolei.</p>
       </section>
 
       <section id="strumien">
         <h2>Strumień klatek (WebSocket)<a class="anchor" href="#strumien" aria-label="Odnośnik do sekcji Strumień klatek (WebSocket)">#</a></h2>
-        <p><code>/api/v1/frames/stream</code> rozpoznaje znaki na żywo z klatek JPEG wysyłanych przez przeglądarkę. Każde połączenie ma własną parę landmarkerów MediaPipe (tworzoną przy pierwszej klatce, poza pulą) i własne okno przesuwne; enkoder i indeks FAISS są wspólne.</p>
+        <p><code>/api/v1/frames/stream</code> rozpoznaje znaki na żywo z klatek JPEG wysyłanych przez przeglądarkę. Każde połączenie ma własną parę landmarkerów MediaPipe (tworzoną przy pierwszej klatce, poza pulą) i własne okno przesuwne. Model wskazuje parametr <code>language</code> w adresie; połączenie korzysta z modelu, który był wczytany w chwili połączenia.</p>
         <h3 id="protokol">Protokół</h3>
         <ol>
           <li>Serwer sprawdza nagłówek <code>Origin</code> (patrz niżej). Niedozwolony: zamknięcie z kodem <code>1008</code> przed akceptacją.</li>
-          <li>Po akceptacji serwer wysyła <code>{"type": "ready"}</code>.</li>
+          <li>Po akceptacji serwer sprawdza <code>language</code>. Brak, nieznany język albo język bez modelu: wiadomość <code>{"type": "error", "detail": "…"}</code> i zamknięcie z kodem <code>1008</code>.</li>
+          <li>Serwer wysyła <code>{"type": "ready"}</code>.</li>
           <li><em>Opcjonalny test połączenia:</em> wiadomość tekstowa <code>{"type": "connection_test", "payload": …}</code>. Serwer odpowiada <code>{"type": "connection_test_ok", "received": …}</code> i kończy połączenie. Każda inna wiadomość tekstowa zamyka połączenie kodem <code>1003</code> (<code>Expected JSON test packet</code> albo <code>Unsupported text packet</code>).</li>
           <li>Klatki to wiadomości binarne: jeden kompletny JPEG (zaczyna się od <code>FF D8</code>, kończy na <code>FF D9</code>), najwyżej 512 KB.</li>
           <li>Po każdej klatce serwer odsyła:
@@ -156,7 +174,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
         <table>
           <thead><tr><th>Kod zamknięcia</th><th>Powód</th></tr></thead>
           <tbody>
-            <tr><td><code>1008</code></td><td>Niedozwolony <code>Origin</code>.</td></tr>
+            <tr><td><code>1008</code></td><td>Niedozwolony <code>Origin</code> albo brak modelu dla <code>language</code>.</td></tr>
             <tr><td><code>1009</code></td><td>Klatka większa niż 512 KB (<code>Frame exceeds 512 KB</code>).</td></tr>
             <tr><td><code>1003</code></td><td>Dane nie są JPEG-iem, JPEG nie daje się zdekodować albo przyszła nieobsługiwana wiadomość tekstowa.</td></tr>
           </tbody>
@@ -180,7 +198,8 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml</code></pre>
         <p>Nginx frontendu (<code>src/language-learning-frontend/nginx.conf</code>, HTTPS na <code>:3443</code>) przekazuje ruch do usługi przez port wystawiony na hoście (<code>host.docker.internal:5001</code>), a nie przez sieć Dockera:</p>
         <ul>
           <li><code>/model-service/api/v1/frames/stream</code> → <code>:5001/api/v1/frames/stream</code> z nagłówkami <code>Upgrade</code>/<code>Connection</code> i <code>Host $http_host</code> (z portem, żeby porównanie z <code>Origin</code> się zgadzało);</li>
-          <li><code>/model-service/…</code> → <code>:5001/…</code> dla zwykłych żądań HTTP, bez limitu rozmiaru ciała.</li>
+          <li><code>/model-service/api/v1/models/…</code> → <code>:5001/api/v1/models/…</code> tylko dla <code>GET</code> (<code>limit_except</code>); podmiana i ustawienia fabryczne z przeglądarki są zablokowane, a trener wywołuje je bezpośrednio na <code>:5001</code>;</li>
+          <li><code>/model-service/…</code> → <code>:5001/…</code> dla pozostałych żądań HTTP, bez limitu rozmiaru ciała.</li>
         </ul>
         <p>Frontend domyślnie używa ścieżki <code>/model-service</code>; w trybie deweloperskim to samo robi proxy Vite (z <code>ws: true</code>). Inny adres ustawia <code>VITE_MODEL_SERVICE_URL</code>. Szczegóły po stronie frontendu: <a href="language-learning.html">Language-learning</a>.</p>
       </section>
@@ -198,13 +217,11 @@ http://localhost:5174    http://127.0.0.1:5174</code></pre>
         <h2>Ograniczenia<a class="anchor" href="#ograniczenia" aria-label="Odnośnik do sekcji Ograniczenia">#</a></h2>
         <ul>
           <li>Rozpoznawane są tylko klasy z <code>train_embeddings.npz</code>; nie ma klasy „brak znaku” ani progu w <code>/predict</code> (zawsze zwraca najbliższą etykietę). Próg pewności istnieje tylko w strumieniu.</li>
-          <li>Brak uwierzytelniania i limitu połączeń WebSocket. Każde połączenie tworzy własne landmarkery, więc pula ich nie ogranicza.</li>
+          <li>Uwierzytelniany jest tylko zapis modeli (wspólny token). Rozpoznawanie jest otwarte i nie ma limitu połączeń WebSocket. Każde połączenie tworzy własne landmarkery, więc pula ich nie ogranicza.</li>
+          <li>Jeden model na język; nie ma historii modeli. Poprzedni model przywraca ponowne wgranie jego zipa albo przywrócenie ustawień fabrycznych.</li>
           <li>Enkoder liczy jedno żądanie naraz (wspólna blokada).</li>
-          <li>Gdy wśród przeszukanych sąsiadów nie ma innej etykiety, <code>margin</code> jest nieskończony.</li>
-          <li>Zmiana artefaktów wymaga restartu usługi (indeks jest budowany przy starcie).</li>
-          <li>Kontener przy każdym starcie uruchamia skrypt pobierania; bez dostępu do Google Drive i braku plików w wolumenie usługa nie wstanie.</li>
+          <li>Bez dostępu do internetu przy pierwszym starcie usługa wstaje bez modeli (i bez MediaPipe nie wstaje wcale); modele można wtedy wgrać przez <code>isolated-sign-trainer upload</code>.</li>
         </ul>
-        <p class="todo">Do ustalenia: jak <code>/predict</code> zwraca nieskończony <code>margin</code> w JSON (<code>null</code> czy błąd 500) i czy frontend odczyta wiadomość strumienia z wartością <code>Infinity</code>, która nie jest poprawnym JSON-em.</p>
       </section>
     </div>
     <p class="page-footer">Źródło: <code>docs/site/model-service.html</code>. Zasady aktualizacji opisuje <code>AGENTS.md</code>.</p>

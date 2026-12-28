@@ -4,14 +4,14 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 
 ## Komendy
 - Środowisko: `uv sync` (z testami `uv sync --group dev`); Python 3.12, torch z CUDA 12.6.
-- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `thesis-figures`, `publish`, `live`.
+- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `thesis-figures`, `publish`, `upload`, `release`, `live`.
 - Testy: `uv run python -m pytest -q tests`.
 
 ## Zgodność z test_version i model-service
 - `preprocessing.py`, `augmentation.py`, `sampler.py`, `distances.py` i `models/*.py` są kopiami plików z `test_version` bajt w bajt; pilnuje tego `tests/test_parity.py`. Zmiana w nich jest zmianą modelu. Zrób ją świadomie i razem z `src/model-service/app/landmarks.py` i `model.py`, bo inaczej usługa liczy inne cechy niż trening, bez żadnego błędu.
 - Pętla w `train.py` ma działać jak w `test_version/TrainModel/train.py`. Po zmianie w niej, w `data.py` albo w `embeddings.py` porównaj krótki trening z oryginałem: ten sam zbiór, ziarno i liczba epok mają dać identyczne `training_logs.npz`. Opis porównania jest w README („Zgodność…”).
 - Domyślne wartości `TrainConfig` to stałe z oryginału. Nowe parametry dodawaj z wartością domyślną, która nie zmienia wyniku.
-- Klucze `best_encoder.pt` (`model_state`, `config`, `label_map`) i `*_embeddings.npz` (`embeddings`, `labels`, `id_to_label`) czyta model-service; nie zmieniaj ich nazw. `publish` przyjmuje tylko Transformer, bo tylko taki enkoder buduje usługa.
+- Klucze `best_encoder.pt` (`model_state`, `config`, `label_map`) i `*_embeddings.npz` (`embeddings`, `labels`, `id_to_label`) czyta model-service; nie zmieniaj ich nazw. `publish` przyjmuje tylko Transformer, bo tylko taki enkoder buduje usługa. Zip pakietu ma dokładnie trzy pliki (`manifest.json`, `encoder/best_encoder.pt`, `embeddings/train_embeddings.npz`), a `manifest.json` pole `language`; tak sprawdza go `src/model-service/app/registry.py`. `release` publikuje w publicznym repozytorium: uruchamiaj tylko na polecenie użytkownika.
 - Świadome różnice względem `test_version` wpisuj do README, z uzasadnieniem.
 
 ## Dane i wyniki

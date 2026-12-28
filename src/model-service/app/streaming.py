@@ -3,14 +3,17 @@ from collections import deque
 
 import numpy as np
 
-from app.inference import InferenceService, RecognitionResult
+from app.inference import InferenceService, ModelBundle, RecognitionResult
 
 
 class SlidingWindowSession:
     """Prototype-style activity gating, window recognition, and stable voting."""
 
-    def __init__(self, inference: InferenceService, window_frames: int = 5, step_frames: int = 2):
+    def __init__(self, inference: InferenceService, model: ModelBundle, window_frames: int = 5,
+                 step_frames: int = 2):
         self.inference = inference
+        # Model wzięty przy połączeniu: podmiana w rejestrze nie zmienia go w trakcie streamu.
+        self.model = model
         self.window_frames = window_frames
         self.step_frames = step_frames
         self.frames: deque[np.ndarray] = deque(maxlen=window_frames)
@@ -39,7 +42,7 @@ class SlidingWindowSession:
                 or np.mean(self.hand_flags) < 0.6):
             return None
 
-        result = self.inference.predict_sequence(np.asarray(self.frames, dtype=np.float32))
+        result = self.inference.predict_sequence(np.asarray(self.frames, dtype=np.float32), self.model)
         if result.score < 0.75 or result.margin < 0.03:
             self.votes.clear()
             self.switch_votes.clear()

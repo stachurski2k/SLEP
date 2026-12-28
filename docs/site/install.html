@@ -29,7 +29,7 @@
             <tr><td>Node.js + npm</td><td>lokalny development frontendów</td><td>Obrazy budują data-collection-frontend na Node 20, a language-learning-frontend na Node 22. W PowerShellu używaj <code>npm.cmd</code>.</td></tr>
           </tbody>
         </table>
-        <p>Pierwsze uruchomienie pobiera z internetu: modele MediaPipe (podczas budowy obrazu data-collection-backend) oraz encoder i embeddingi z Google Drive (przy starcie model-service).</p>
+        <p>Pierwsze uruchomienie pobiera z internetu: modele MediaPipe (podczas budowy obrazu data-collection-backend) oraz modele MediaPipe i modele języków PJM i ASL z wydania GitHub <code>models</code> (przy pierwszym starcie model-service).</p>
       </section>
 
       <section id="docker">
@@ -79,7 +79,9 @@ make run</code></pre>
         <h3 id="language-learning">Language-learning i model-service</h3>
         <p>Uruchamia je <code>make up</code> (razem z data-collection, patrz niżej). Same, z bazą:</p>
         <pre><code>docker compose up -d --build postgres language-learning-api model-service language-learning-frontend</code></pre>
-        <p>Pierwszy start model-service pobiera encoder i embeddingi z Google Drive oraz modele MediaPipe; kolejne starty pomijają pliki, które już są w wolumenie. Jeśli pobieranie z Google Drive nie działa, w <code>docker-compose.yml</code> odkomentuj montowanie <code>./src/model-service/storage:/app/storage</code> i umieść pliki ręcznie (układ katalogów opisuje <a href="model-service.html">model-service</a>).</p>
+        <p>Pierwszy start model-service pobiera modele MediaPipe oraz modele języków (<code>pjm.zip</code>, <code>asl.zip</code>) z wydania GitHub <code>models</code>; kolejne starty korzystają z plików w wolumenie. Jeśli pobieranie się nie uda, usługa wstaje bez modelu danego języka, a model można wgrać przez <code>isolated-sign-trainer upload</code> (<a href="model-service.html#modele">model-service</a>).</p>
+        <p>Podmiana modeli i przywracanie ustawień fabrycznych wymagają tokenu administratora. Ustaw go w lokalnym <code>.env</code> w katalogu głównym (ignorowany przez git); compose przekazuje go do model-service. Bez tokenu modele działają, ale nie da się ich podmienić.</p>
+        <pre><code>echo "MODEL_SERVICE_ADMIN_TOKEN=$(openssl rand -hex 32)" &gt;&gt; .env</code></pre>
 
         <h3 id="wszystko">Wszystkie usługi naraz</h3>
         <p>Cała aplikacja (data-collection, language-learning, model-service, bazy, <code>s3-dev</code> i ta dokumentacja) jednym poleceniem. Obrazy są przebudowywane, a komenda czeka, aż kontenery będą gotowe (<code>--wait</code>):</p>
@@ -183,8 +185,11 @@ make down      # zatrzymanie wszystkiego</code></pre>
           <tbody>
             <tr><td><code>MODEL_SERVICE_DEVICE</code></td><td><code>cuda</code>, jeśli dostępne, inaczej <code>cpu</code></td><td>urządzenie inferencji</td></tr>
             <tr><td><code>MODEL_SERVICE_HAND_MODEL_PATH</code>, <code>MODEL_SERVICE_POSE_MODEL_PATH</code></td><td><code>storage/mediapipe/*.task</code></td><td>modele MediaPipe</td></tr>
-            <tr><td><code>MODEL_SERVICE_ENCODER_CHECKPOINT_PATH</code></td><td><code>storage/encoder/best_encoder.pt</code></td><td>wagi encodera</td></tr>
-            <tr><td><code>MODEL_SERVICE_TRAIN_EMBEDDINGS_PATH</code></td><td><code>storage/embeddings/train_embeddings.npz</code></td><td>embeddingi do wyszukiwania FAISS</td></tr>
+            <tr><td><code>MODEL_SERVICE_MODELS_DIR</code></td><td><code>storage/models</code></td><td>modele języków, po jednym w <code>&lt;język&gt;/</code></td></tr>
+            <tr><td><code>MODEL_SERVICE_LANGUAGES</code></td><td><code>["pjm","asl"]</code></td><td>języki z modelem</td></tr>
+            <tr><td><code>MODEL_SERVICE_RELEASE_URL</code></td><td>wydanie GitHub <code>models</code></td><td>skąd pobierać modele przy pierwszym starcie i przy ustawieniach fabrycznych</td></tr>
+            <tr><td><code>MODEL_SERVICE_ADMIN_TOKEN</code></td><td>pusty (zapis wyłączony)</td><td>token do podmiany modeli; w compose z głównego <code>.env</code></td></tr>
+            <tr><td><code>MODEL_SERVICE_MAX_MODEL_MB</code></td><td><code>200</code></td><td>limit rozmiaru wgrywanego pakietu</td></tr>
             <tr><td><code>MODEL_SERVICE_LANDMARKER_POOL_SIZE</code></td><td><code>2</code></td><td>liczba par landmarkerów dłoni i pozy</td></tr>
             <tr><td><code>MODEL_SERVICE_LANDMARKER_CHECKOUT_TIMEOUT_SECONDS</code></td><td><code>30</code></td><td>czas oczekiwania na wolny landmarker</td></tr>
             <tr><td><code>MODEL_SERVICE_TARGET_LEN</code></td><td><code>60</code></td><td>długość sekwencji dla encodera</td></tr>
@@ -215,7 +220,7 @@ uv run celery -A app.workers.celery_app worker --loglevel=info   # w drugim term
 
 # model-service
 cd src/model-service
-uv sync &amp;&amp; uv run scripts/fetch_artifacts.py
+uv sync &amp;&amp; uv run scripts/fetch_artifacts.py   # MediaPipe; modele języków pobierze pierwszy start
 uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
 
 # language-learning-backend (DATABASE_URL domyślnie wskazuje localhost:5435)

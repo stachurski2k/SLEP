@@ -12,7 +12,8 @@ data-collection ──fetch──► data/dc/*.zip ──check──► (czy dan
                                  │                 │
                                  │                 ├──evaluate──► runs/<ocena>/      (enkoder na innym zbiorze)
                                  │                 │
-                                 └──(słownik)──────┴──publish──► pakiet ──► model-service
+                                 └──(słownik)──────┴──publish──► pakiet ──upload──► model-service (podmiana modelu języka)
+                                                                     ├──release──► wydanie GitHub `models` (nowe instalacje)
                                                                      └──live──► test z kamerą (runs/live/)
 ```
 
@@ -52,7 +53,9 @@ Dwa katalogi robocze, oba poza gitem:
 | `report` | robocze wykresy | przebieg, ocena albo CSV z `live` | `<przebieg>/figures/`, `<ocena>/figures/`, `runs/live/live-<sesja>/` |
 | `compare` | tabela średnia ± odchylenie | wiele przebiegów i ocen | [`--out`](#tabela-compare): `table.md/.csv/.tex`, `accuracy.pdf/.png` |
 | `thesis-figures` | rysunki do rozdziałów 5 i 6 pracy | przebiegi (po jednym na enkoder), ocena (`--eval`) albo CSV z `live` (`--live`) | `--out/*.pdf` i `*.png` |
-| `publish` | pakiet dla model-service | przebieg (Transformer) + opcjonalnie zbiór na słownik | [pakiet](#pakiet-publish) w `--to` |
+| `publish` | pakiet dla model-service | przebieg (Transformer), język + opcjonalnie zbiór na słownik | [pakiet](#pakiet-publish) i `<język>.zip` w `--to` |
+| `upload` | podmiana modelu języka w działającym model-service | pakiet albo `<język>.zip`, token w `MODEL_SERVICE_ADMIN_TOKEN` | nic lokalnie; nowy model w usłudze |
+| `release` | zip do wydania GitHub `models` (pobiera je model-service przy pierwszym starcie) | pakiet albo `<język>.zip` | zasób `<język>.zip` w wydaniu |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 
 ## Scenariusze
@@ -108,8 +111,14 @@ Rysunki do pracy kopiuje się ręcznie z `runs/figures/*.pdf` do
 ```bash
 # enkoder z ASL, słownik z PJM (bez --index-data słownikiem jest zbiór treningowy przebiegu)
 uv run isolated-sign-trainer publish --encoder runs/asl-dc9/transformer/seed42 --index-data $PJM \
-    --to runs/packages/asl-dc9-transformer__pjm
-#   do model-service: --to ../../src/model-service/storage (nadpisuje model, który ładuje się przy starcie)
+    --language pjm --to runs/packages/asl-dc9-transformer__pjm
+
+# podmiana modelu PJM w działającym model-service (token jak w .env w katalogu głównym repozytorium)
+export MODEL_SERVICE_ADMIN_TOKEN=...
+uv run isolated-sign-trainer upload --package runs/packages/asl-dc9-transformer__pjm --url http://localhost:5001
+
+# model dla nowych instalacji: zastępuje pjm.zip w wydaniu GitHub `models` (wymaga `gh auth login`)
+uv run isolated-sign-trainer release --package runs/packages/asl-dc9-transformer__pjm
 
 uv run isolated-sign-trainer live --package runs/packages/asl-dc9-transformer__pjm --port 7860
 #   na laptopie: ssh -L 7860:localhost:7860 <serwer>, potem http://localhost:7860
@@ -177,8 +186,16 @@ Transformer); z `--eval` katalogi ocen, z `--live` pliki CSV z testów z kamerą
 macierze pomyłek, `score` i margines, liczba klatek do decyzji; obie wersje trybów na jednym rysunku). Styl pracy: szerokość 15 cm, paleta z `figures/thesis-style.tex`,
 podpisy po polsku, przecinek dziesiętny, nazwy metryk *Accuracy* i *Recall*.
 
-**`publish`**: `--encoder`, `--to`, `--index-data` (zbiór na słownik). Tylko Transformer, bo tylko taki
-enkoder buduje model-service. Słownik z `--index-data` pomija sekwencje krótsze niż 8 klatek.
+**`publish`**: `--encoder`, `--to`, `--language` (`pjm` albo `asl`, język modelu w model-service), `--index-data`
+(zbiór na słownik). Tylko Transformer, bo tylko taki enkoder buduje model-service. Słownik z `--index-data`
+pomija sekwencje krótsze niż 8 klatek.
+
+**`upload`**: `--package` (katalog z `publish` albo `<język>.zip`), `--url` (`http://localhost:5001`). Token
+z `MODEL_SERVICE_ADMIN_TOKEN`; model-service sprawdza pakiet, wczytuje go i dopiero wtedy zastępuje
+poprzedni model tego języka.
+
+**`release`**: `--package`, `--repo` (domyślnie repozytorium z bieżącego katalogu). Wgrywa `<język>.zip` do wydania
+`models` z `--clobber`; zakłada wydanie, jeśli go nie ma. To publikacja w publicznym repozytorium.
 
 **`live`**: `--package` (przebieg albo pakiet), `--port` (7860), `--out` (`runs/live`), `--thresholds`
 (`auto` / `base` / `custom`, [niżej](#test-z-kamerą-live)).
@@ -240,13 +257,14 @@ wykres `accuracy.pdf/.png`. Wiersz to wariant: średnia ± odchylenie po ziarnac
 
 ### Pakiet (`publish`)
 
-Ten sam układ co `src/model-service/storage`:
+Ten sam układ co `src/model-service/storage/models/<język>/`:
 
 ```
 <pakiet>/
 ├─ encoder/best_encoder.pt              wagi z label_map słownika
 ├─ embeddings/train_embeddings.npz      słownik: embeddings, labels, id_to_label, paths, label_names
-└─ manifest.json                        skąd enkoder, skąd słownik (index.kind: base albo custom), lista glos
+├─ manifest.json                        język, skąd enkoder, skąd słownik (index.kind: base albo custom), lista glos
+└─ <język>.zip                          trzy pliki wyżej; to wgrywają `upload` i `release`
 ```
 
 ### Test z kamerą (`live`)

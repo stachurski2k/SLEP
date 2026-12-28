@@ -45,6 +45,7 @@
         <ul>
           <li><code>/api/</code> → <code>http://host.docker.internal:8000</code>;</li>
           <li><code>/model-service/api/v1/frames/stream</code> → WebSocket do <code>:5001/api/v1/frames/stream</code> (nagłówki <code>Upgrade</code>, <code>Connection</code> i <code>Host</code> z portem, bo model-service porównuje go z nagłówkiem <code>Origin</code>);</li>
+          <li><code>/model-service/api/v1/models/</code> → <code>:5001/api/v1/models/</code>, tylko <code>GET</code> (podmiana modeli z przeglądarki jest zablokowana);</li>
           <li><code>/model-service/</code> → <code>http://host.docker.internal:5001/</code> (prefiks jest obcinany);</li>
           <li>pozostałe ścieżki → pliki aplikacji z fallbackiem na <code>index.html</code>.</li>
         </ul>
@@ -214,7 +215,7 @@ npm.cmd run dev</code></pre>
         <h3>Lekcja krok po kroku</h3>
         <ol>
           <li><code>LessonPage</code> szuka lekcji wbudowanej o tym id, a jeśli jej nie ma, pobiera <code>GET /lessons/{id}</code>. Dla lekcji z bazy woła <code>POST /progress/lessons/{id}/start</code>.</li>
-          <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream</code> (<code>wss:</code> na HTTPS).</li>
+          <li>Ekran pokazuje polecenie i media pomocnicze. Po kliknięciu nagrywania przeglądarka włącza kamerę (<code>getUserMedia</code>, bez dźwięku) i hook <code>useFrameStream</code> otwiera WebSocket do <code>{VITE_MODEL_SERVICE_URL}/api/v1/frames/stream?language=asl</code> (<code>wss:</code> na HTTPS). Język jest na razie stały (<code>DEFAULT_MODEL_LANGUAGE</code> w <code>src/api/client.ts</code>), bo istniejące lekcje używają znaków ASL.</li>
           <li>Po komunikacie <code>ready</code> frontend wysyła klatki: obraz z wideo przeskalowany do 640×360, JPEG o jakości 0,7, jako binarna wiadomość. Kolejną klatkę wysyła 100&nbsp;ms po potwierdzeniu <code>frame_received</code> poprzedniej (najwyżej ok. 10 klatek/s).</li>
           <li>Potwierdzenie zawiera <code>hand_detected</code> i opcjonalnie <code>prediction</code> (<code>label</code>, <code>score</code>, <code>margin</code>; <code>margin</code> może być <code>null</code>). Każda nowa predykcja jest sprawdzana: dla ćwiczeń z bazy przez <code>POST /exercises/{id}/validate</code> z etykietą jako odpowiedzią, dla lekcji wbudowanych lokalnie (porównanie bez wielkości liter). Ocena pewności nie jest brana pod uwagę.</li>
           <li>Poprawny znak: strumień się zamyka, punkty ćwiczenia są doliczane, po 2&nbsp;s następne ćwiczenie. Brak poprawnego znaku w ciągu 30&nbsp;s: komunikat o błędzie i powrót do stanu gotowości. Zerwane połączenie: <code>toast.error</code>.</li>
@@ -224,7 +225,7 @@ npm.cmd run dev</code></pre>
 
         <h3>Playground</h3>
         <p><code>PlaygroundPage</code> od razu włącza kamerę i ten sam strumień klatek. Wyświetla liczbę przeanalizowanych klatek, czy wykryto dłoń, bieżącą predykcję (etykieta, <code>score</code>, <code>margin</code> albo „—”, gdy go brak) i listę rozpoznanych gestów (można cofnąć ostatni lub wyczyścić). Nic nie zapisuje w backendzie.</p>
-        <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
+        <p class="muted">W <code>src/api/prediction.ts</code> jest też wysyłanie nagrania (<code>POST /api/v1/predict?language=asl</code> do model-service, plik <code>gesture.webm</code>), ale żadna strona go nie używa: lekcje i Playground działają na strumieniu klatek.</p>
       </section>
 
       <section id="admin">
@@ -233,7 +234,7 @@ npm.cmd run dev</code></pre>
         <ul>
           <li>Tworzenie, edycja i usuwanie działów, lekcji i ćwiczeń (usunięcie wymaga potwierdzenia i kasuje elementy podrzędne).</li>
           <li>Publikacja lekcji.</li>
-          <li>Ćwiczenie: wybór znaku z listy klas modelu (<code>GET /model-service/api/v1/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, lista znaków z <code>lessons.ts</code>), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
+          <li>Ćwiczenie: wybór znaku z listy klas modelu (<code>GET /model-service/api/v1/models/asl/classes</code>, limit 2,5&nbsp;s; gdy model-service nie odpowiada, lista znaków z <code>lessons.ts</code>), punkty, trudność, polecenie i media (adres URL obrazu lub wideo).</li>
           <li>Import danych startowych: jeden dział z sześcioma opublikowanymi lekcjami z <code>lessons.ts</code>, po jednym ćwiczeniu (10 pkt) na znak.</li>
         </ul>
         <p class="muted">Panel nie zarządza użytkownikami ani rolami.</p>

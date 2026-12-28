@@ -99,8 +99,18 @@ def main(argv=None):
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
-    p.add_argument("--to", required=True, help="np. ../../src/model-service/storage")
+    p.add_argument("--to", required=True, help="katalog pakietu, np. runs/packages/pjm")
+    p.add_argument("--language", required=True, choices=["pjm", "asl"], help="język modelu w model-service")
     p.add_argument("--index-data", help="zbiór, z którego powstaje słownik (domyślnie: trening przebiegu)")
+
+    p = sub.add_parser("upload", help="podmiana modelu języka w działającym model-service (token z "
+                                      "MODEL_SERVICE_ADMIN_TOKEN)")
+    p.add_argument("--package", required=True, help="katalog z `publish` albo <język>.zip")
+    p.add_argument("--url", default="http://localhost:5001", help="adres model-service")
+
+    p = sub.add_parser("release", help="<język>.zip do wydania GitHub `models` (pobierane przy pierwszym starcie)")
+    p.add_argument("--package", required=True, help="katalog z `publish` albo <język>.zip")
+    p.add_argument("--repo", help="owner/repo (domyślnie repozytorium z bieżącego katalogu)")
 
     p = sub.add_parser("live", help="test z kamerą w przeglądarce (strona + FastAPI, WebSocket)")
     p.add_argument("--package", required=True, help="katalog przebiegu albo pakiet z `publish`")
@@ -161,7 +171,13 @@ def main(argv=None):
             thesis_figures(args.runs, args.out, args.main)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
-        publish(args.encoder, args.to, args.index_data)
+        publish(args.encoder, args.to, args.language, args.index_data)
+    elif args.command == "upload":
+        from isolated_sign_trainer.deploy import upload
+        upload(args.package, args.url)
+    elif args.command == "release":
+        from isolated_sign_trainer.deploy import release
+        release(args.package, args.repo)
     elif args.command == "live":
         from isolated_sign_trainer.live_app import run
         run(args.package, args.port, args.out, thresholds=args.thresholds)

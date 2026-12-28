@@ -12,14 +12,14 @@ import type {
   UnitUpdateInput,
   ValidationResultResponse,
 } from '../types/learning'
-import { authenticatedFetch, modelServiceUrl, parseApiError } from './client'
+import { authenticatedFetch, DEFAULT_MODEL_LANGUAGE, modelServiceUrl, parseApiError } from './client'
 
 export async function getAvailablePoses(): Promise<AvailablePosesResponse> {
   try {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 2500)
 
-    const response = await fetch(`${modelServiceUrl}/api/v1/classes`, {
+    const response = await fetch(`${modelServiceUrl}/api/v1/models/${DEFAULT_MODEL_LANGUAGE}/classes`, {
       method: 'GET',
       signal: controller.signal,
     }).finally(() => clearTimeout(timeoutId))

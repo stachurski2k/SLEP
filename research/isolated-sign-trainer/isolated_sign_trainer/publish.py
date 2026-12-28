@@ -3,7 +3,8 @@
 Układ jak w src/model-service/storage:
     <dest>/encoder/best_encoder.pt
     <dest>/embeddings/train_embeddings.npz   (klucze: embeddings, labels, id_to_label, paths, label_names)
-    <dest>/manifest.json                      (skąd pochodzi enkoder i słownik)
+    <dest>/manifest.json                      (język, skąd pochodzi enkoder i słownik)
+    <dest>/<język>.zip                        (te trzy pliki; do `upload` i `release`, patrz deploy.py)
 
 Bez --index-data słownikiem są osadzenia treningowe przebiegu (jak dotąd). Z --index-data słownik
 powstaje z nagrań innego zbioru, np. enkoder z ASL i słownik PJM, bez ponownego treningu; jak w dawnym
@@ -18,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from isolated_sign_trainer.deploy import write_package_zip
 from isolated_sign_trainer.data import drop_short, fingerprint, list_samples, resolve_features
 from isolated_sign_trainer.embeddings import atomic_np_savez, atomic_torch_save, checkpoint_model, load_encoder
 from isolated_sign_trainer.evaluate import embed_samples
@@ -26,7 +28,7 @@ from isolated_sign_trainer.train import _checkpoint_path, write_json
 MIN_INDEX_FRAMES = 8  # jak test_version/Recognition/build_faiss_db.py
 
 
-def publish(encoder_run: str, dest: str, index_data: str | None = None) -> Path:
+def publish(encoder_run: str, dest: str, language: str, index_data: str | None = None) -> Path:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     checkpoint_path = _checkpoint_path(encoder_run)
     encoder, checkpoint = load_encoder(checkpoint_path, device)
@@ -75,11 +77,13 @@ def publish(encoder_run: str, dest: str, index_data: str | None = None) -> Path:
     published["config"] = {**checkpoint["config"], "model": model}
     atomic_torch_save(published, dest / "encoder" / "best_encoder.pt")
     write_json(dest / "manifest.json", {
+        "language": language,
         "encoder": str(checkpoint_path),
         "encoder_model": model,
         "index": index_info,
         "classes": sorted(label_map, key=label_map.get),
         "published_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     })
-    print(f"Pakiet model-service: {dest} ({len(label_map)} glos)")
+    archive = write_package_zip(dest, language)
+    print(f"Pakiet model-service ({language}): {dest} ({len(label_map)} glos), zip: {archive}")
     return dest

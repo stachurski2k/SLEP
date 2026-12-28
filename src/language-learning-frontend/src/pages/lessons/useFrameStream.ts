@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { modelServiceUrl } from '../../api/client'
+import { DEFAULT_MODEL_LANGUAGE, modelServiceUrl } from '../../api/client'
 import type { GesturePrediction } from '../../types/lesson'
 
 type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
@@ -9,6 +9,7 @@ function createFrameStreamUrl() {
   const baseUrl = modelServiceUrl.replace(/\/$/, '')
   const url = new URL(`${baseUrl}/api/v1/frames/stream`, window.location.origin)
   url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:'
+  url.searchParams.set('language', DEFAULT_MODEL_LANGUAGE)
   return url.toString()
 }
 
