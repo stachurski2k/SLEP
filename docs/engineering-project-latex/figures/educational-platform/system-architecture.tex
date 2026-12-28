@@ -13,7 +13,7 @@
   \node[box=fillapp] (ms) at (9.2,-4.3)
     {\boxtitle{model-service}{MediaPipe, enkoder, \\ FAISS, port 5001}};
   \node[box=filldata] (storage) at (13.6,-4.3)
-    {\boxtitle{Wolumen \texttt{storage}}{artefakty modelu}};
+    {\boxtitle{Wolumen \texttt{storage}}{modele języków, \\ MediaPipe}};
 
   % --- połączenia ---
   \draw[call] (browser) -- node[lbl, above, pos=0.3] {HTTPS} (nginx);
@@ -21,7 +21,8 @@
   \draw[call] (nginx.south) |- node[lbl, pos=0.25, right] {\texttt{/model-service/}}
     node[lbl, pos=0.7, below] {WebSocket, klatki JPEG} (ms.west);
   \draw[call] (api) -- node[lbl, above] {SQL} (db);
-  \draw[call] (ms) -- node[lbl, above] {odczyt} (storage);
+  \draw[call] (api) -- node[lbl, right, align=left] {lista i podmiana \\ modeli (token)} (ms);
+  \draw[call] (ms) -- node[lbl, above] {pliki} (storage);
 
   % --- granica Docker Compose ---
   \begin{scope}[on background layer]

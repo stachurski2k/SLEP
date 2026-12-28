@@ -29,7 +29,9 @@ zbudowane i działają razem:
         serwera ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
-        rozpoznawana z kamery przez usługę \texttt{model-service}.
+        rozpoznawana z kamery przez usługę \texttt{model-service}; działy kursu
+        mają przypisany język migowy (PJM albo ASL), a administrator podmienia
+        model danego języka pakietem przygotowanym przez narzędzie treningowe.
 \end{itemize}
 
 Stopień realizacji poszczególnych punktów zakresu pracy z formularza
@@ -128,13 +130,17 @@ Ograniczenia rozpoznawania ze strumienia kamery
         obecnego w prototypie;
   \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
         niemanualne, takie jak mimika i ruch ust;
-  \item przeniesienie eksportu do treningu i publikacja artefaktów modelu dla
-        \texttt{model-service} są wykonywane ręcznie, a usługa obsługuje
-        jeden model (enkoder Transformer) i jeden słownik glos naraz;
-  \item etykiety gestów w lekcjach platformy language-learning muszą być
-        ręcznie zgodne z listą klas modelu;
-  \item \texttt{model-service} nie ma uwierzytelniania, a ochrona strumienia
-        ogranicza się do sprawdzania nagłówka \texttt{Origin}.
+  \item trening i publikacja modelu są uruchamiane ręcznie komendami narzędzia
+        \texttt{isolated-sign-trainer}; \texttt{model-service} trzyma jeden
+        model (enkoder Transformer) na język, bez historii wersji, więc
+        powrót do poprzedniego modelu wymaga ponownego wgrania jego pakietu
+        albo przywrócenia modeli domyślnych;
+  \item etykiety ćwiczeń są wybierane z listy glos modelu języka działu, ale
+        podmiana modelu na taki, który nie zna glosy z istniejącego ćwiczenia,
+        nie jest wykrywana;
+  \item \texttt{model-service} chroni tokenem tylko zapis modeli; rozpoznawanie
+        jest dostępne bez uwierzytelniania, a ochrona strumienia ogranicza się
+        do sprawdzania nagłówka \texttt{Origin}.
 \end{itemize}
 
 \subsection{Kierunki dalszych prac}
@@ -180,10 +186,9 @@ następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
 \begin{itemize}
   \item powiększenie zbioru PJM o kolejne glosy i osoby migające oraz
         uwzględnienie punktów twarzy, aby objąć wykładniki niemanualne;
-  \item automatyzacja cyklu życia modelu: uruchamianie treningu z poziomu
-        platformy data-collection oraz wgrywanie i wybór modeli w platformie
-        language-learning, co pozwoliłoby obsługiwać więcej niż jeden język
-        migowy;
+  \item uruchamianie treningu z poziomu platformy data-collection, tak aby
+        cały cykl życia modelu, od eksportu do podmiany w \texttt{model-service},
+        był dostępny bez narzędzi wiersza poleceń;
   \item lekcje wprowadzające nowe znaki przed ćwiczeniem, z nagraniem
         wzorcowym wykonania gestu;
   \item dostrojenie okna przesuwnego: parametry wyrażone w sekundach zamiast

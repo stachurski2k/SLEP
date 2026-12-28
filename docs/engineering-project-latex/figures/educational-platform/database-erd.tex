@@ -73,7 +73,8 @@
   \node[dbtable] (units) at (12.1,0) {\dbtitle{units}\nodepart{two}\dbrows{
     \dbpk{id}{uuid} \\
     \dbcol{title}{varchar(200)} \\
-    \dbcol{order\_no}{integer} }};
+    \dbcol{order\_no}{integer} \\
+    \dbcol{language}{varchar(10)} }};
   \node[dbtable, below=of units.south west, anchor=north west] (lessons) {\dbtitle{lessons}\nodepart{two}\dbrows{
     \dbpk{id}{uuid} \\
     \dbfk{unit\_id}{uuid} \\

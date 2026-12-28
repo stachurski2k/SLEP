@@ -51,7 +51,11 @@ platformy edukacyjnej obejmowały:
   \item zaprojektowanie łatwego w obsłudze, dynamicznego interfejsu użytkownika
         dostosowującego się do roli zalogowanej osoby, obejmującego integrację
         z kamerą internetową oraz panel administracyjny do tworzenia i edycji
-        działów, lekcji oraz ćwiczeń.
+        działów, lekcji oraz ćwiczeń;
+  \item obsługa więcej niż jednego języka migowego: każdy dział kursu ma
+        przypisany język (PJM albo ASL), który wybiera model rozpoznawania,
+        a administrator może podmienić model danego języka bez ponownego
+        uruchamiania usług.
 \end{itemize}
 
 \subsection{Architektura systemu i stos technologiczny}
@@ -70,14 +74,16 @@ serwerowego (rysunek~\ref{fig:edu-system-architecture}):
   \item \textbf{Główny backend aplikacyjny (\texttt{language-learning-api},
         port \texttt{8000})} -- modułowy serwis FastAPI realizujący logikę
         biznesową w obszarach uwierzytelniania, zarządzania użytkownikami,
-        obsługi treści kursów, weryfikacji odpowiedzi, śledzenia postępów
-        oraz wyświetlania statystyk;
+        obsługi treści kursów, weryfikacji odpowiedzi, śledzenia postępów,
+        wyświetlania statystyk oraz pośredniczenia w zarządzaniu modelami
+        rozpoznawania;
   \item \textbf{Mikroserwis wnioskowania ML (\texttt{model-service},
         port \texttt{5001})} -- niezależny serwis obliczeniowy odpowiedzialny
         za analizę klatek przesyłanych z kamery lub plików wideo, ekstrakcję punktów
         charakterystycznych ciała i dłoni, przetwarzanie wstępne sekwencji
         oraz predykcję klasy gestu z wykorzystaniem modelu głębokiego uczenia
-        i bazy wektorowej FAISS;
+        i bazy wektorowej FAISS; utrzymuje po jednym modelu dla każdego języka
+        migowego;
   \item \textbf{Relacyjną bazę danych (\texttt{PostgreSQL~17},
         port \texttt{5432})} -- przechowującą dane uwierzytelniające, profile,
         strukturę modułów i lekcji, postępy użytkowników oraz historię
@@ -134,7 +140,7 @@ edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
       \hline
       Bezpieczeństwo i Auth & \texttt{PyJWT}, \texttt{bcrypt} & Tokeny dostępu JWT, losowe tokeny odświeżania oraz hashowanie haseł \\
       \hline
-      Integracja OAuth 2.0 & \texttt{httpx}, Google GSI & Logowanie Google Sign-In oraz weryfikacja tokenów OIDC przez Google TokenInfo API \\
+      Integracja usług & \texttt{httpx}, Google GSI & Logowanie Google Sign-In, weryfikacja tokenów OIDC przez Google TokenInfo API oraz wywołania \texttt{model-service} przy zarządzaniu modelami \\
       \hline
       Detekcja punktów ciała & MediaPipe Tasks & Ekstrakcja punktów dłoni (\texttt{Hand}) i sylwetki (\texttt{Pose}) \\
       \hline
@@ -368,7 +374,7 @@ korzyści inżynierskie:
 \label{sec:edu-platform-modules}
 
 Główny serwis \texttt{language-learning-backend} składa się z części wspólnej
-(\texttt{shared/}) oraz pięciu wyspecjalizowanych modułów domenowych
+(\texttt{shared/}) oraz sześciu wyspecjalizowanych modułów
 zainstalowanych pod wspólnym prefiksem \texttt{/api/v1} w pliku
 \texttt{main.py}. Poniżej przedstawiono szczegółową charakterystykę każdego
 z nich.
@@ -461,7 +467,9 @@ Zarządza trójpoziomową hierarchią treści edukacyjnych:
 \begin{enumerate}
   \item \textbf{Moduły tematyczne (\texttt{Unit})} -- najwyższy poziom
         organizacji kursu, grupujący powiązane tematycznie lekcje w ustalonej
-        kolejności (\texttt{order});
+        kolejności (\texttt{order}). Moduł ma przypisany język migowy
+        (\texttt{SignLanguage}: \texttt{pjm} albo \texttt{asl}), który
+        wskazuje model rozpoznawania używany we wszystkich jego lekcjach;
   \item \textbf{Lekcje (\texttt{Lesson})} -- jednostki lekcyjne przypisane do
         modułu tematycznego, posiadające tytuł, opis, numer porządkowy oraz
         status publikacji. Nowo utworzona lekcja otrzymuje
@@ -576,15 +584,41 @@ granic architektury heksagonalnej -- poprzez wstrzykiwanie zależności w plikac
         wykresów słupkowych aktywności.
 \end{itemize}
 
+\subsubsection{Moduł modeli rozpoznawania (\texttt{models})}
+Moduł \texttt{models} nie ma własnych tabel. Pośredniczy między panelem
+administracyjnym a serwisem \texttt{model-service}, który przechowuje po
+jednym modelu dla każdego języka migowego
+(podrozdział~\ref{sec:edu-platform-model-integration}). Klient HTTP
+\texttt{ModelServiceClient} (biblioteka \texttt{httpx}) łączy się z serwisem
+bezpośrednio w sieci Dockera pod adresem \texttt{MODEL\_SERVICE\_URL}.
+Operacje zapisu podpisuje tokenem administratora
+(\texttt{MODEL\_SERVICE\_ADMIN\_TOKEN}), którego nie zna przeglądarka:
+serwer Nginx aplikacji klienckiej przepuszcza do ścieżki modeli w serwisie
+wyłącznie żądania odczytu. Moduł udostępnia trzy operacje:
+\begin{itemize}
+  \item \texttt{GET /api/v1/models} -- stan modelu każdego języka (czy jest
+        wczytany, liczba glos i nagrań wzorcowych, manifest z pochodzeniem
+        enkodera i słownika); dostępny dla zalogowanych użytkowników;
+  \item \texttt{PUT /api/v1/models/\{language\}} -- podmiana modelu języka
+        archiwum \texttt{<język>.zip} przygotowanym przez narzędzie treningowe;
+        tylko dla administratora;
+  \item \texttt{POST /api/v1/models/factory-reset} -- przywrócenie modeli
+        domyślnych wszystkich języków z wydania repozytorium na GitHubie;
+        tylko dla administratora.
+\end{itemize}
+Błędy pakietu zgłoszone przez serwis (np.\ niezgodny język, HTTP~422) są
+przekazywane do panelu, a niedostępność serwisu albo odrzucenie tokenu
+backendu kończy się kodem HTTP~502.
+
 Zestawienie głównych grup punktów końcowych REST udostępnianych przez
 \texttt{language-learning-api} przedstawiono w tabeli~\ref{tab:edu-api-endpoints}.
 
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \linespread{1.05}\scriptsize
+    \linespread{1.0}\scriptsize
     \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.08}
+    \renewcommand{\arraystretch}{1.0}
     \captionof{table}{Zestawienie głównych punktów końcowych REST API serwisu \texttt{language-learning-api}.}
     \label{tab:edu-api-endpoints}
     \begin{tabular}{p{1.65cm}p{6.35cm}p{1.85cm}p{3.95cm}}
@@ -608,7 +642,7 @@ Zestawienie głównych grup punktów końcowych REST udostępnianych przez
       \texttt{users} & \raggedright\texttt{GET /api/v1/\allowbreak users/\allowbreak email/\allowbreak \{email\}}\newline\texttt{GET /api/v1/\allowbreak users/\allowbreak username/\allowbreak \{username\}} & Admin & \raggedright Wyszukiwanie po e-mailu lub nazwie \tabularnewline
       \hline
       \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak units}\newline\texttt{GET /api/v1/\allowbreak units/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista modułów i szczegóły modułu \tabularnewline
-      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak units}\newline\texttt{PUT, DELETE /api/v1/\allowbreak units/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie modułów (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak units}\newline\texttt{PUT, DELETE /api/v1/\allowbreak units/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie modułów (CRUD), z językiem migowym \tabularnewline
       \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak lessons/\allowbreak by-unit/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Bearer JWT & \raggedright Lista lekcji w module i szczegóły lekcji \tabularnewline
       \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak for-unit/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak lessons/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie lekcji (CRUD) \tabularnewline
       \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak lessons/\allowbreak \{id\}/\allowbreak publish} & Admin & \raggedright Publikacja lekcji dla uczniów \tabularnewline
@@ -628,6 +662,9 @@ Zestawienie głównych grup punktów końcowych REST udostępnianych przez
       \texttt{statistics} & \raggedright\texttt{GET /api/v1/\allowbreak statistics/\allowbreak accuracy} & Bearer JWT & \raggedright Współczynnik skuteczności ukończeń \tabularnewline
       \texttt{statistics} & \raggedright\texttt{POST /api/v1/\allowbreak statistics/\allowbreak record} & Bearer JWT & \raggedright Ręczna rejestracja aktywności dziennej \tabularnewline
       \hline
+      \texttt{models} & \raggedright\texttt{GET /api/v1/\allowbreak models} & Bearer JWT & \raggedright Stan modeli rozpoznawania dla każdego języka \tabularnewline
+      \texttt{models} & \raggedright\texttt{PUT /api/v1/\allowbreak models/\allowbreak \{language\}}\newline\texttt{POST /api/v1/\allowbreak models/\allowbreak factory-reset} & Admin & \raggedright Podmiana modelu języka i przywrócenie modeli domyślnych \tabularnewline
+      \hline
     \end{tabular}
   \end{minipage}
 \end{center}
@@ -641,17 +678,37 @@ opakowuje potok rozpoznawania izolowanych glos opisany
 w rozdziale~\ref{chap:isolated-gloss-recognition} w wysokowydajne API HTTP
 zbudowane w oparciu o FastAPI.
 
-Podczas startu (\texttt{lifespan}) serwis weryfikuje obecność czterech
-wymaganych artefaktów w katalogu \texttt{storage/} (pobieranych skryptem
-\texttt{scripts/\allowbreak fetch\_artifacts.py}):
+Serwis przechowuje po jednym modelu dla każdego języka migowego (PJM
+i ASL), a każde zapytanie wskazuje język parametrem \texttt{language}.
+Model języka to katalog \texttt{storage/\allowbreak models/\allowbreak <język>/}
+z trzema plikami:
 \begin{itemize}
-  \item modeli detekcji punktów charakterystycznych MediaPipe:
-        \texttt{hand\_landmarker.\allowbreak task} oraz \texttt{pose\_landmarker\_\allowbreak full.task};
-  \item wytrenowanych wag enkodera sekwencji Transformer:
+  \item wytrenowanymi wagami enkodera sekwencji Transformer:
         \texttt{best\_encoder.pt};
-  \item bazy wzorcowych wektorów osadzeń ze zbioru treningowego wraz ze
-        słownikiem etykiet: \texttt{train\_embeddings.npz}.
+  \item bazą wzorcowych wektorów osadzeń wraz ze słownikiem etykiet:
+        \texttt{train\_\allowbreak embeddings.npz};
+  \item manifestem \texttt{manifest.json} z językiem, listą glos oraz
+        opisem pochodzenia enkodera i słownika.
 \end{itemize}
+
+Podczas startu (\texttt{lifespan}) serwis sprawdza modele detekcji punktów
+charakterystycznych MediaPipe (\texttt{hand\_landmarker.\allowbreak task}
+oraz \texttt{pose\_landmarker\_\allowbreak full.task}), pobierane skryptem
+\texttt{scripts/\allowbreak fetch\_artifacts.py}. Jeżeli katalog modeli jest
+pusty (pierwsze uruchomienie), pobiera pakiety \texttt{pjm.zip}
+i \texttt{asl.zip} z wydania \texttt{models} repozytorium na GitHubie.
+Następnie wczytuje model każdego języka i buduje jego indeks FAISS; język,
+którego modelu nie udało się pobrać ani wczytać, pozostaje niedostępny,
+a usługa i tak startuje.
+
+Model języka można podmienić bez restartu (\texttt{PUT /api/v1/\allowbreak
+models/\allowbreak \{language\}}) albo przywrócić modele domyślne
+z wydania (\texttt{POST /api/v1/\allowbreak models/\allowbreak factory-reset}).
+Obie operacje wymagają tokenu administratora. Serwis rozpakowuje nowy pakiet
+obok obecnego modelu, sprawdza zgodność języka i typ enkodera, wczytuje go
+i dopiero wtedy zastępuje poprzedni model na dysku i w pamięci, więc
+niepoprawny pakiet nie przerywa pracy. Połączenia strumieniowe otwarte przed
+podmianą kończą pracę na poprzednim modelu.
 
 Na systemach Windows serwis przed inicjalizacją automatycznie kopiuje pliki
 \texttt{.task} do systemowego katalogu tymczasowego, co eliminuje ograniczenie
@@ -682,7 +739,9 @@ od tych sesji.
 \subsubsection{Potok przetwarzania nagrania i wnioskowania}
 Przebieg rozpoznawania gestu i przekazania etykiety do API lekcji przedstawiono
 na rysunku~\ref{fig:edu-model-inference-pipeline}. W sesji ćwiczeniowej
-przeglądarka przesyła klatki JPEG przez \texttt{/api/v1/frames/stream}.
+przeglądarka przesyła klatki JPEG przez \texttt{/api/v1/\allowbreak frames/\allowbreak stream},
+podając w adresie język działu (\texttt{?language=pjm} albo \texttt{asl});
+połączenie bez języka albo dla języka bez modelu jest zamykane z opisem błędu.
 Serwis zwraca potwierdzenia odbioru klatek i, gdy rozpoznanie jest stabilne,
 wynik zawierający etykietę oraz miary podobieństwa. Serwis udostępnia też
 \texttt{POST /api/v1/predict} do analizy pliku wideo przesłanego jako
@@ -721,8 +780,9 @@ wynik zawierający etykietę oraz miary podobieństwa. Serwis udostępnia też
         normalizowany jest również wektor zapytania. Najbliższy sąsiad wyznacza
         etykietę i wynik \texttt{score}, a \texttt{margin} jest różnicą
         podobieństwa względem pierwszego znalezionego sąsiada innej klasy.
-        Liczba przeszukiwanych sąsiadów zależy od liczby klas, ustawienia
-        \texttt{faiss\_search\_k} i rozmiaru indeksu. Wynik zawiera pola
+        Przeszukiwany jest cały słownik, więc nagranie innej klasy zawsze
+        się znajdzie; tylko przy słowniku z jedną klasą \texttt{margin} ma
+        wartość \texttt{null}. Wynik zawiera pola
         \texttt{label}, \texttt{score} i \texttt{margin}.
   \item \textbf{Stabilizacja strumienia} -- sesja przechowuje domyślnie okno
         pięciu klatek z wykrytą dłonią i sprawdza kolejne predykcje co dwie
@@ -740,10 +800,10 @@ Dla plików wideo ustawienie \texttt{min\_gesture\_frames} ma domyślnie
 wartość 8. Gdy sekwencja nie powstanie lub ma mniej klatek, punkt
 \texttt{POST /api/v1/predict} zwraca HTTP~422.
 
-Serwis udostępnia także \texttt{GET /api/v1/classes} i jego alias
-\texttt{/api/v1/poses}, zwracające listę etykiet klas, oraz
-\texttt{GET /api/v1/health}, który podaje urządzenie obliczeniowe,
-liczbę klas i rozmiar indeksu FAISS.
+Serwis udostępnia także \texttt{GET /api/v1/models} ze stanem modelu każdego
+języka, \texttt{GET /api/v1/\allowbreak models/\allowbreak \{language\}/\allowbreak classes}
+z listą etykiet klas danego modelu oraz \texttt{GET /api/v1/health}, który
+podaje urządzenie obliczeniowe i języki z wczytanym modelem.
 
 
 \subsection{Projekt bazy danych i schemat relacji}
@@ -798,7 +858,7 @@ pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
       \texttt{user\_profiles} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{display\_name}, \texttt{country} \tabularnewline
       \texttt{user\_preferences} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{notifications\_\allowbreak enabled}, \texttt{theme}, \texttt{daily\_goal} \tabularnewline
       \hline
-      \texttt{units} & \texttt{learning} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{title}, \texttt{order\_no} \tabularnewline
+      \texttt{units} & \texttt{learning} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{title}, \texttt{order\_no}, \texttt{language} \tabularnewline
       \texttt{lessons} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{unit\_id} $\rightarrow$ \texttt{units.id} & \raggedright \texttt{id}, \texttt{unit\_id}, \texttt{title}, \texttt{description}, \texttt{order\_no}, \texttt{status} \tabularnewline
       \texttt{exercises} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id} & \raggedright \texttt{id}, \texttt{lesson\_id}, \texttt{type}, \texttt{difficulty}, \texttt{points}, \texttt{content}, \texttt{answer} \tabularnewline
       \texttt{exercise\_media} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{exercise\_id} $\rightarrow$ \texttt{exercises.id} & \raggedright \texttt{id}, \texttt{exercise\_id}, \texttt{type}, \texttt{url} \tabularnewline
@@ -968,8 +1028,9 @@ ukończenia lekcji oraz w widoku statystyk.
 
 \subsubsection{Ćwiczenia z kamerą i informacja zwrotna}
 
-Komponent \texttt{LessonPage} wczytuje wybraną lekcję i prezentuje kolejne
-ćwiczenia. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz numer
+Komponent \texttt{LessonPage} wczytuje wybraną lekcję oraz jej dział, którego
+język migowy wskazuje model rozpoznawania, i prezentuje kolejne ćwiczenia.
+Lekcje demonstracyjne korzystają z modelu ASL. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz numer
 bieżącego zadania. Poniżej wyświetlane są tytuł lekcji, polecenie i liczba
 punktów możliwych do zdobycia. Lekcje demonstracyjne pokazują też oczekiwaną
 etykietę. Centralnym elementem widoku
@@ -1122,18 +1183,22 @@ umożliwia swobodne testowanie i ćwiczenie rozpoznawania gestów przed kamerą
 poza strukturą konkretnej lekcji oraz bez wpływu na punkty doświadczenia
 i statystyki użytkownika.
 
+Nad podglądem znajduje się lista wyboru języka migowego (PJM albo ASL),
+który wskazuje model rozpoznawania. Wybór jest zapamiętywany w pamięci
+przeglądarki, a jego zmiana otwiera kamerę i połączenie z serwisem od nowa.
 Po otwarciu widoku aplikacja prosi przeglądarkę o dostęp do kamery
 (\texttt{getUserMedia} z wyłączoną ścieżką audio); w razie odmowy uprawnień
 lub błędu uruchomienia urządzenia wyświetla powiadomienie błędu. Gdy podgląd
 wideo jest gotowy, współdzielony hook \texttt{useFrameStream} nawiązuje
 połączenie WebSocket z punktem końcowym \texttt{/api/v1/\allowbreak frames/\allowbreak stream}
-serwisu \texttt{model-service}. Po odebraniu komunikatu gotowości
+serwisu \texttt{model-service}, podając wybrany język. Po odebraniu komunikatu gotowości
 (\texttt{ready}) klient zrzuca obraz z kamery na pomocniczy element
 \texttt{canvas} o rozdzielczości $640 \times 360$~px, koduje klatkę jako
 JPEG (jakość $0{,}7$) i po każdym potwierdzeniu odbioru
 (\texttt{frame\_received}) wysyła kolejną po upływie 100~ms. W prawym górnym
 rogu podglądu wyświetlany jest bieżący stan połączenia (uruchamianie kamery,
-łączenie z modelem, aktywna analiza na żywo albo błąd połączenia).
+łączenie z modelem, aktywna analiza na żywo albo błąd połączenia, np.\ brak
+modelu dla wybranego języka).
 
 Pod podglądem kamery znajdują się dwa panele aktualizowane w czasie
 rzeczywistym:
@@ -1156,20 +1221,23 @@ harmonogram wysyłania klatek oraz zwalnia wszystkie ścieżki strumienia kamery
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.85\textwidth]{figures/educational-platform/ui-playground.jpg}
-  \caption{Widok \texttt{Playground} z aktywną analizą obrazu z kamery na żywo, panelem bieżącej predykcji oraz historią rozpoznanych gestów.}
+  \includegraphics[width=0.75\textwidth]{figures/educational-platform/ui-playground.jpg}
+  \caption{Widok \texttt{Playground} z wyborem języka migowego, aktywną analizą obrazu z kamery na żywo, panelem bieżącej predykcji oraz historią rozpoznanych gestów.}
   \label{fig:edu-ui-playground}
 \end{figure}
 
 \subsubsection{Zarządzanie treścią kursu}
 
-Widok \texttt{AdminPage} porządkuje zarządzanie kursem w trzech kolumnach:
+Widok \texttt{AdminPage} ma dwie zakładki: \emph{Course} z treścią kursu
+i \emph{Recognition models} z modelami rozpoznawania. Zakładka kursu
+porządkuje zarządzanie w trzech kolumnach:
 działy, lekcje wybranego działu i ćwiczenia wybranej lekcji
 (rysunek~\ref{fig:edu-ui-admin}). Układ odzwierciedla hierarchię treści,
 a wybór elementu w jednej kolumnie określa zawartość następnej.
 Administrator może tworzyć, edytować i usuwać te elementy za pomocą
 formularzy modalnych. Formularze działu i lekcji zawierają tytuł oraz
-numer porządkowy; lekcje mają ponadto opis i akcję publikacji.
+numer porządkowy; dział ma ponadto język migowy, a lekcja opis i akcję
+publikacji. Karta działu pokazuje jego język.
 Usuwanie wymaga potwierdzenia, w tym ostrzeżenia o powiązanych lekcjach
 lub ćwiczeniach.
 
@@ -1177,19 +1245,44 @@ Formularz ćwiczenia obejmuje polecenie, oczekiwaną etykietę, typ zadania,
 trudność, liczbę punktów oraz adresy materiałów wzorcowych z podglądem.
 Wybór typu dopuszcza pojedynczy gest lub zdanie, przy czym opisana sesja
 z kamerą ocenia etykietę rozpoznanego gestu. Okno dostępnych gestów
-udostępnia przeszukiwalną listę etykiet pobieranych z serwisu modelu;
-te same etykiety są proponowane podczas edycji odpowiedzi na ćwiczenie.
-Panel prezentuje źródło i rozmiar listy oraz pozwala ją odświeżyć.
-Jeżeli serwis modelu nie dostarczy listy, frontend korzysta z etykiet
-predefiniowanych lekcji demonstracyjnych. Panel umożliwia również
+udostępnia przeszukiwalną listę etykiet modelu języka wybranego działu,
+pobieranych z serwisu \texttt{model-service}; te same etykiety są proponowane
+podczas edycji odpowiedzi na ćwiczenie, co ogranicza ryzyko wpisania
+etykiety, której model nie rozpozna. Panel prezentuje język, źródło
+i rozmiar listy oraz pozwala ją odświeżyć. Jeżeli serwis modelu nie
+dostarczy listy, frontend dla języka ASL korzysta z etykiet predefiniowanych
+lekcji demonstracyjnych. Panel umożliwia również
 zaimportowanie tych lekcji do backendu jako początkowej zawartości kursu.
 
 \begin{figure}[htbp]
   \centering
-  % Kadr zachowuje trzy kolumny zarządzania oraz wskaźnik serwisu modelu.
-  \includegraphics[width=\textwidth,trim={547.5bp 499.5bp 366bp 60bp},clip]{figures/educational-platform/ui-admin.jpg}
-  \caption{Trójkolumnowy panel administracyjny do zarządzania treścią kursu.}
+  % Zrzut przycięty do treści: zakładki, wskaźnik modelu i trzy kolumny zarządzania.
+  \includegraphics[width=\textwidth]{figures/educational-platform/ui-admin.jpg}
+  \caption{Zakładka \emph{Course} panelu administracyjnego: trzy kolumny zarządzania treścią kursu i działy z przypisanym językiem migowym.}
   \label{fig:edu-ui-admin}
+\end{figure}
+
+\subsubsection{Zarządzanie modelami rozpoznawania}
+
+Zakładka \emph{Recognition models} (komponent \texttt{ModelsPanel}) pokazuje
+kartę każdego języka migowego (rysunek~\ref{fig:edu-ui-admin-models}). Karta
+informuje, czy model jest wczytany, ile glos i nagrań wzorcowych zawiera,
+kiedy go opublikowano oraz z którego treningu pochodzą enkoder i słownik;
+rozwijana lista przedstawia rozpoznawane glosy. Przycisk \emph{Replace model}
+pozwala wybrać archiwum \texttt{<język>.zip} przygotowane przez narzędzie
+treningowe i po potwierdzeniu przesyła je do backendu
+(\texttt{PUT /api/v1/\allowbreak models/\allowbreak \{language\}}). Lekcje
+działów w tym języku korzystają z nowego modelu od kolejnej próby, a przy
+niepoprawnym pakiecie panel wyświetla opis błędu, a poprzedni model działa
+dalej. Przycisk \emph{Restore default models} przywraca modele domyślne
+wszystkich języków z wydania repozytorium. Modeli nie można usunąć: każdy
+język ma zawsze jeden model, który można jedynie podmienić.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/educational-platform/ui-admin-models.jpg}
+  \caption{Zakładka \emph{Recognition models} panelu administracyjnego: model każdego języka migowego z pochodzeniem enkodera i słownika, podmiana modelu i przywrócenie modeli domyślnych.}
+  \label{fig:edu-ui-admin-models}
 \end{figure}
 
 \subsection{Weryfikacja}

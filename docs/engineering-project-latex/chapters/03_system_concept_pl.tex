@@ -71,10 +71,13 @@ przechowywanych w jednym repozytorium:
   \item \textbf{data-collection} (rozdział~\ref{chap:annotation-platform}) --
         aplikacja webowa do nagrywania, importu i opisywania nagrań, która
         w tle wyznacza punkty charakterystyczne i eksportuje zbiory danych;
-  \item \textbf{projekt badawczy} (\texttt{research/\allowbreak test\_version},
+  \item \textbf{projekt badawczy} (\texttt{research/},
         rozdział~\ref{chap:isolated-gloss-recognition}) -- skrypty
-        przetwarzania wstępnego i treningu enkodera sekwencji oraz prototypy
-        rozpoznawania z kamery i narzędzia diagnostyczne;
+        przetwarzania wstępnego i treningu enkodera sekwencji, prototypy
+        rozpoznawania z kamery i narzędzia diagnostyczne
+        (\texttt{test\_version}) oraz narzędzie \texttt{isolated-sign-trainer},
+        które pobiera eksporty z data-collection, trenuje i ocenia enkoder
+        i publikuje pakiet modelu dla usługi rozpoznawania;
   \item \textbf{model-service} (rozdziały~\ref{chap:realtime-recognition}
         i~\ref{chap:educational-platform}) -- usługa rozpoznawania gestów
         z przesłanego nagrania albo ze strumienia klatek z kamery;
@@ -89,32 +92,41 @@ z plików albo z archiwów ZIP trafiają do platformy data-collection, gdzie
 są sprowadzane do jednego formatu, opisywane glosami i przetwarzane przez
 MediaPipe~\cite{lugaresi2019mediapipe}. Eksport w formacie treningowym zapisuje każdy klip jako macierz
 $[F \times 144]$ w katalogu nazwanym nazwą glosy
-(tabela~\ref{tab:export-formats}). Ten sam układ katalogów wczytuje skrypt
-treningowy projektu badawczego, który oprócz własnych nagrań korzysta
+(tabela~\ref{tab:export-formats}). Trening prowadzi narzędzie wiersza poleceń
+\texttt{isolated-sign-trainer} z projektu badawczego. Komenda \texttt{fetch}
+zleca przez API platformy data-collection nowy eksport i pobiera archiwum,
+a \texttt{train} uczy na nim enkoder; oprócz własnych nagrań narzędzie korzysta
 z publicznego zbioru ASL Citizen~\cite{desai2023aslcitizen}
-(podrozdział~\ref{sec:gloss-recognition-dataset}). Wynikiem treningu są dwa
-artefakty: checkpoint enkodera (\texttt{best\_encoder.pt}) oraz embeddingi
-nagrań treningowych (\texttt{train\_embeddings.npz}), z których powstaje baza
-referencyjna.
+(podrozdział~\ref{sec:gloss-recognition-dataset}). Komenda \texttt{publish}
+tworzy z wytrenowanego enkodera pakiet modelu dla jednego języka migowego,
+archiwum \texttt{<język>.zip}. Zawiera ono checkpoint enkodera
+(\texttt{best\_encoder.pt}), embeddingi nagrań wzorcowych
+(\texttt{train\_embeddings.npz}), z których powstaje baza referencyjna, oraz
+manifest z językiem i opisem pochodzenia enkodera i słownika.
 
-W etapie użycia \texttt{model-service} przy starcie wczytuje enkoder, buduje
-z embeddingów indeks FAISS i tworzy detektory MediaPipe. Aplikacja kliencka
-platformy language-learning przesyła do usługi klatki z kamery przez
-połączenie WebSocket i otrzymuje rozpoznane glosy, które porównuje
-z oczekiwaną odpowiedzią w ćwiczeniu. Przeniesienie archiwum eksportu do
-treningu oraz publikacja artefaktów modelu dla usługi są obecnie
-wykonywane ręcznie (linie przerywane na rysunku).
+W etapie użycia \texttt{model-service} trzyma po jednym modelu dla każdego
+języka (PJM i ASL): wczytuje enkoder, buduje z embeddingów indeks FAISS
+i tworzy detektory MediaPipe. Pakiet trafia do usługi na dwa sposoby. Komenda
+\texttt{upload} albo panel administratora platformy language-learning
+podmienia model języka w działającej usłudze, a komenda \texttt{release}
+umieszcza pakiet w wydaniu repozytorium na GitHubie, z którego usługa pobiera
+modele domyślne przy pierwszym uruchomieniu i przy przywracaniu ustawień
+fabrycznych. Aplikacja kliencka platformy language-learning przesyła do
+usługi klatki z kamery razem z językiem działu kursu i otrzymuje rozpoznane
+glosy, które porównuje z oczekiwaną odpowiedzią w ćwiczeniu. Linie
+przerywane na rysunku oznaczają kroki uruchamiane ręcznie: komendy narzędzia
+treningowego i podmianę modelu w panelu.
 
 \begin{figure}[htbp]
   \centering
   \resizebox{\textwidth}{!}{\input{figures/system-concept/model-lifecycle.tex}}
-  \caption{Cykl życia modelu w systemie: od nagrań do informacji zwrotnej dla osoby uczącej się; strzałki pokazują przepływ danych, linie przerywane to kroki wykonywane ręcznie.}
+  \caption{Cykl życia modelu w systemie: od nagrań do informacji zwrotnej dla osoby uczącej się; strzałki pokazują przepływ danych, linie przerywane to kroki uruchamiane ręcznie.}
   \label{fig:model-lifecycle}
 \end{figure}
 
 Kontraktem między częściami jest reprezentacja gestu. Każda klatka to
 144 wartości: współrzędne $(x,y,z)$ sześciu punktów pozy (barki, łokcie
-i nadgarstki) oraz 21 punktów każdej dłoni. Zarówno skrypt treningowy, jak
+i nadgarstki) oraz 21 punktów każdej dłoni. Zarówno narzędzie treningowe, jak
 i \texttt{model-service} wykonują na tej reprezentacji to samo przetwarzanie
 wstępne (podrozdział~\ref{sec:gloss-recognition-preprocessing}) i sprowadzają
 sekwencję do 60 klatek. Kod przetwarzania przeniesiono do usługi
@@ -127,7 +139,9 @@ Nginx z HTTPS, który przekazuje żądania do jej backendu. Platforma
 language-learning przekazuje dodatkowo ścieżkę \texttt{/model-service/} do
 usługi rozpoznawania, dzięki czemu przeglądarka łączy się z nią pod tym samym
 adresem co aplikacja, a backend platformy nie pośredniczy w przesyłaniu
-klatek. Architekturę obu aplikacji przedstawiono na
+klatek. Backend łączy się z usługą tylko przy zarządzaniu modelami
+(lista modeli, podmiana i przywracanie ustawień fabrycznych), bezpośrednio
+w sieci Dockera i z tokenem administratora. Architekturę obu aplikacji przedstawiono na
 rysunkach~\ref{fig:system-architecture} i~\ref{fig:edu-system-architecture}.
 
 \subsection{Decyzje projektowe}
@@ -182,21 +196,27 @@ i~\ref{sec:gloss-recognition-transfer}).
 w backendzie platformy language-learning. Zostało jednak wydzielone do
 osobnej usługi, \texttt{model-service}. Backend aplikacji wykonuje lekkie
 operacje na bazie danych, a rozpoznawanie jest kosztowne obliczeniowo i może
-korzystać z GPU. Usługa nie ma bazy danych ani stanu między restartami:
-model i baza referencyjna są wczytywane z plików przy starcie. Dzięki temu
-można ją uruchamiać, aktualizować i skalować niezależnie od aplikacji, a model
-wymienić przez podmianę artefaktów.
+korzystać z GPU. Usługa nie ma bazy danych: modele języków leżą w plikach
+na wolumenie, a nowy model zastępuje poprzedni bez restartu, dopiero gdy
+poprawnie się wczyta. Dzięki temu można ją uruchamiać, aktualizować
+i skalować niezależnie od aplikacji. Zapis modeli wymaga tokenu
+administratora, który zna tylko backend platformy language-learning
+i narzędzie treningowe.
 
 \textbf{Okno przesuwne we wdrożonym rozpoznawaniu.} Prototyp badawczy
 zawiera dwa tryby rozpoznawania ze strumienia: segmentację gestów
 rozdzielonych pauzą oraz okno przesuwne
-(podrozdział~\ref{sec:realtime-segmentation}). W testach praktycznych
-segmentacja rozpoznała poprawnie wszystkie próby, a okno przesuwne
-85,71\%~z~nich (tabela~\ref{tab:realtime-test-results}). We wdrożonej usłudze
-przyjęto mimo to okno przesuwne, ponieważ nie wymaga ono zatrzymywania się
-po każdym geście i pozwala dopisywać kolejne glosy podczas płynnego migania.
-Niższą skuteczność ograniczają progi \texttt{score} i \texttt{margin} oraz
-stabilizacja wyniku przez kilka kolejnych okien.
+(podrozdział~\ref{sec:realtime-segmentation}). W teście z kamerą segmentacja
+rozpoznała poprawnie 41 z 42 prób, a okno przesuwne 26 z 42
+(tabela~\ref{tab:realtime-test-results}). We wdrożonej usłudze przyjęto mimo
+to okno przesuwne, ponieważ nie wymaga ono zatrzymywania się po każdym geście
+i pozwala dopisywać kolejne glosy podczas płynnego migania. W lekcji błędna
+glosa nie kończy ćwiczenia: strumień trwa, dopóki nie pojawi się oczekiwany
+znak albo nie minie limit czasu, więc pomyłki okna wydłużają próbę, ale jej
+nie przekreślają. Liczbę fałszywych wyników ograniczają progi \texttt{score}
+i \texttt{margin} oraz stabilizacja wyniku przez kilka kolejnych okien,
+a główne źródło błędów, czyli zbyt krótkie okno, omawia
+podrozdział~\ref{sec:realtime-experiments}.
 
 \textbf{Osobne bazy danych w jednym serwerze PostgreSQL.} Obie aplikacje mają
 różnych użytkowników i niezależny cykl rozwoju. Każda ma więc własną bazę

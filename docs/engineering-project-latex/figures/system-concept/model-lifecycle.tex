@@ -1,36 +1,41 @@
 %% Cykl życia modelu w całym systemie (rysunek fig:model-lifecycle).
-%% Kolory: figures/thesis-style.tex. Strzałki pokazują przepływ danych; linia przerywana to krok wykonywany ręcznie.
+%% Kolory: figures/thesis-style.tex. Strzałki pokazują przepływ danych; linia przerywana to krok uruchamiany ręcznie
+%% (komenda isolated-sign-trainer albo przycisk w panelu administratora).
 \begin{tikzpicture}
   % --- przygotowanie modelu (górny rząd) ---
   \node[box] (sources) at (0,0)
     {\boxtitle{Źródła nagrań}{kamera, pliki, \\ archiwa ZIP}};
   \node[box=fillapp] (dc) at (4.6,0)
     {\boxtitle{data-collection}{anotacja klipów, \\ MediaPipe, eksport}};
-  \node[box=filldata] (export) at (9.2,0)
+  \node[box=filldata] (export) at (9.6,0)
     {\boxtitle{Archiwum eksportu}{format \texttt{training}, \\ $[F \times 144]$ na klip}};
-  \node[box=fillapp] (train) at (13.8,0)
-    {\boxtitle{Trening}{\texttt{research/\allowbreak test\_version}, \\ uczenie metryczne}};
-  \node[box=filldata] (asl) at (13.8,2.6)
+  \node[box=fillapp] (train) at (15.0,0)
+    {\boxtitle{Trening}{\texttt{isolated-sign-trainer}, \\ uczenie metryczne}};
+  \node[box=filldata] (asl) at (15.0,2.6)
     {\boxtitle{ASL Citizen}{zbiór publiczny}};
 
-  % --- użycie modelu (dolny rząd) ---
-  \node[box=filldata] (artifacts) at (13.8,-3.4)
-    {\boxtitle{Artefakty modelu}{\texttt{best\_encoder.pt}, \\ \texttt{train\_embeddings.npz}}};
-  \node[box=fillapp] (ms) at (9.2,-3.4)
-    {\boxtitle{model-service}{enkoder, indeks FAISS, \\ okno przesuwne}};
+  % --- publikacja i użycie modelu (dolny rząd) ---
+  \node[box=filldata] (package) at (15.0,-3.4)
+    {\boxtitle{Pakiet modelu}{\texttt{<język>.zip}: enkoder, \\ słownik, manifest}};
+  \node[box=filldata] (release) at (15.0,-6.4)
+    {\boxtitle{Wydanie GitHub}{\texttt{models}: modele \\ domyślne PJM i ASL}};
+  \node[box=fillapp] (ms) at (9.6,-3.4)
+    {\boxtitle{model-service}{model na język, \\ indeks FAISS, okno}};
   \node[box=fillfront] (ll) at (4.6,-3.4)
-    {\boxtitle{language-learning}{lekcje i ćwiczenia \\ z kamerą}};
+    {\boxtitle{language-learning}{lekcje z kamerą, \\ panel modeli}};
   \node[box] (learner) at (0,-3.4)
     {\boxtitle{Osoba ucząca się}{przeglądarka, \\ kamera}};
 
   % --- przepływ ---
   \draw[call] (sources) -- node[lbl, above] {nagrania} (dc);
   \draw[call] (dc) -- node[lbl, above] {zlecenie} node[lbl, below] {eksportu} (export);
-  \draw[call, dashed] (export) -- node[lbl, above] {pobranie} node[lbl, below] {archiwum} (train);
+  \draw[call, dashed] (export) -- node[lbl, above] {\texttt{fetch}} node[lbl, below] {(API)} (train);
   \draw[call] (asl) -- node[lbl, right] {dane wstępne} (train);
-  \draw[call] (train) -- node[lbl, right, align=left] {checkpoint \\ i embeddingi} (artifacts);
-  \draw[call, dashed] (artifacts) -- node[lbl, above] {publikacja} node[lbl, below] {i pobranie} (ms);
-  \draw[call] ([yshift=2.5mm]ll.east) -- node[lbl, above] {klatki JPEG} ([yshift=2.5mm]ms.west);
+  \draw[call, dashed] (train) -- node[lbl, right] {\texttt{publish}} (package);
+  \draw[call, dashed] (package) -- node[lbl, right] {\texttt{release}} (release);
+  \draw[call, dashed] (package) -- node[lbl, above] {\texttt{upload}} node[lbl, below] {lub panel} (ms);
+  \draw[call] (release) -| node[lbl, below, pos=0.3] {pierwszy start, reset} (ms);
+  \draw[call] ([yshift=2.5mm]ll.east) -- node[lbl, above] {klatki, język} ([yshift=2.5mm]ms.west);
   \draw[call] ([yshift=-2.5mm]ms.west) -- node[lbl, below] {glosa} ([yshift=-2.5mm]ll.east);
   \draw[call] ([yshift=2.5mm]learner.east) -- node[lbl, above] {obraz} ([yshift=2.5mm]ll.west);
   \draw[call] ([yshift=-2.5mm]ll.west) -- node[lbl, below] {ocena} ([yshift=-2.5mm]learner.east);
