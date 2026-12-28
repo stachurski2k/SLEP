@@ -191,6 +191,14 @@ const DATA = {
       "y": 486,
       "w": 210,
       "h": 132
+    },
+    {
+      "id": "badania",
+      "label": "Trening (poza systemem)",
+      "x": 20,
+      "y": 346,
+      "w": 210,
+      "h": 132
     }
   ],
   "nodes": [
@@ -235,7 +243,7 @@ const DATA = {
       "y": 60,
       "group": "aplikacja",
       "conf": "kod",
-      "desc": "Jedna aplikacja FastAPI z pięcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
+      "desc": "Jedna aplikacja FastAPI z sześcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy z językiem migowym, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty), models (lista i podmiana modeli w model-service z tokenem administratora). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
       "src": "main.py:20-35; shared/migrations.py; alembic/; shared/database.py:41-52"
     },
     {
@@ -268,8 +276,8 @@ const DATA = {
       "y": 380,
       "group": "ml",
       "conf": "kod",
-      "desc": "Usługa rozpoznawania gestów. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia też listę znanych znaków. Bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
-      "src": "app/main.py:60-160; docker-compose.yml:98-116"
+      "desc": "Usługa rozpoznawania gestów z jednym modelem na język (PJM, ASL); każde zapytanie podaje język parametrem language, a lekcje biorą go z działu. Przyjmuje nagranie (POST /api/v1/predict) i zwraca etykietę. WebSocket /api/v1/frames/stream odbiera klatki JPEG, wykrywa dłonie przez MediaPipe i analizuje okno przesuwne encoderem oraz FAISS; wyniki stabilizuje głosowaniem. Udostępnia listę modeli i znaków każdego modelu. Podmiana modelu języka i przywracanie ustawień fabrycznych wymagają tokenu administratora; rozpoznawanie jest bez uwierzytelniania; WebSocket przyjmuje tylko połączenia ze strony serwowanej spod tego samego adresu (Origin zgodny z Host przekazanym przez nginx) albo z adresów deweloperskich, pozostałe zamyka.",
+      "src": "app/main.py:94-335; app/registry.py:77-206; docker-compose.yml:110-123"
     },
     {
       "id": "mediapipe",
@@ -290,19 +298,19 @@ const DATA = {
       "y": 520,
       "group": "ml",
       "conf": "kod",
-      "desc": "Sieć typu Transformer zamienia oczyszczoną sekwencję ruchu (60 klatek) na wektor cech. FAISS szuka najbliższych wzorców z nagrań treningowych, a etykieta najbliższego wzorca jest wynikiem. Nie ma progu odrzucenia: zawsze zwracany jest jakiś znak.",
-      "src": "app/model.py:8-72; app/inference.py:78-157"
+      "desc": "Osobny enkoder i słownik wzorców dla każdego języka. Sieć typu Transformer zamienia oczyszczoną sekwencję ruchu (60 klatek) na wektor cech. FAISS szuka najbliższych wzorców z nagrań wzorcowych modelu tego języka, a etykieta najbliższego wzorca jest wynikiem. Nie ma progu odrzucenia: zawsze zwracany jest jakiś znak.",
+      "src": "app/model.py:8-72; app/inference.py:78-175"
     },
     {
       "id": "artifacts",
-      "label": "Google Drive + CDN",
+      "label": "GitHub + CDN",
       "sub": "źródło plików modelu",
       "x": 1000,
       "y": 380,
       "group": "zrodla",
       "conf": "kod",
-      "desc": "Skąd pochodzą pliki modelu: wytrenowany enkoder i wektory wzorców z Google Drive, modele MediaPipe z CDN Google. Pobierane przy starcie kontenera, jeśli jeszcze ich nie ma.",
-      "src": "scripts/fetch_artifacts.py:21-64; model-service/Dockerfile:34"
+      "desc": "Skąd pochodzą pliki modeli: pakiety pjm.zip i asl.zip z wydania GitHub models (pobierane przy pierwszym starcie, gdy wolumen nie ma żadnego modelu, i przy przywracaniu ustawień fabrycznych), modele MediaPipe z CDN Google (przy starcie kontenera, jeśli ich nie ma).",
+      "src": "app/registry.py:169-206; app/config.py:17-24; scripts/fetch_artifacts.py:31-49"
     },
     {
       "id": "storage",
@@ -312,8 +320,19 @@ const DATA = {
       "y": 520,
       "group": "wolumen",
       "conf": "kod",
-      "desc": "Wolumen Dockera z plikami modelu: best_encoder.pt, train_embeddings.npz, hand_landmarker.task, pose_landmarker_full.task. Wczytywany do pamięci przy starcie usługi.",
-      "src": "app/config.py:8-18; docker-compose.yml:105-106"
+      "desc": "Wolumen Dockera: models/<język>/ (manifest.json, best_encoder.pt, train_embeddings.npz) dla każdego języka oraz modele MediaPipe. Wczytywany do pamięci przy starcie; podmiana modelu zapisuje nowy katalog języka i wczytuje go bez restartu.",
+      "src": "app/config.py:15-24; app/registry.py:133-167; docker-compose.yml:117-120"
+    },
+    {
+      "id": "trainer",
+      "label": "isolated-sign-trainer",
+      "sub": "CLI w research/",
+      "x": 40,
+      "y": 380,
+      "group": "badania",
+      "conf": "kod",
+      "desc": "Trening i publikacja modelu poza systemem. publish --language tworzy pakiet <język>.zip, upload podmienia nim model języka w działającym model-service (token administratora), a release wgrywa go do wydania GitHub models, z którego korzystają nowe instalacje.",
+      "src": "research/isolated-sign-trainer/isolated_sign_trainer/deploy.py:1-96"
     }
   ],
   "edges": [
@@ -340,7 +359,7 @@ const DATA = {
     },
     {
       "id": "nginx>model",
-      "label": "proxy /model-service/ oraz WebSocket przez port hosta 5001",
+      "label": "proxy /model-service/ (modele tylko GET) oraz WebSocket przez port hosta 5001",
       "proto": "HTTP / WebSocket",
       "conf": "kod",
       "src": "language-learning-frontend/nginx.conf:25-33"
@@ -367,6 +386,13 @@ const DATA = {
       "src": "shared/database.py:41-52"
     },
     {
+      "id": "api>model",
+      "label": "lista i podmiana modeli (token administratora)",
+      "proto": "HTTP, sieć Dockera",
+      "conf": "kod",
+      "src": "modules/models/infrastructure/model_service_client.py:36-66; docker-compose.yml:86-88"
+    },
+    {
       "id": "api>google",
       "label": "weryfikacja tokenu Google (tokeninfo)",
       "proto": "HTTPS",
@@ -389,10 +415,10 @@ const DATA = {
     },
     {
       "id": "model>artifacts",
-      "label": "pobranie plików modelu przy starcie",
+      "label": "pobranie modeli przy pierwszym starcie i resecie",
       "proto": "HTTPS",
       "conf": "kod",
-      "src": "scripts/fetch_artifacts.py:47-64"
+      "src": "app/registry.py:169-206; scripts/fetch_artifacts.py:40-49"
     },
     {
       "id": "model>storage",
@@ -400,6 +426,13 @@ const DATA = {
       "proto": "pliki",
       "conf": "kod",
       "src": "app/main.py:43-65; app/config.py:15-18"
+    },
+    {
+      "id": "trainer>model",
+      "label": "podmiana modelu języka (upload, token)",
+      "proto": "HTTP :5001",
+      "conf": "kod",
+      "src": "isolated_sign_trainer/deploy.py:50-76; app/main.py:304-319"
     },
     {
       "id": "dc>postgres",
@@ -750,7 +783,7 @@ const DATA = {
         {
           "phase": "Przy starcie model-service",
           "title": "Przygotowanie modelu",
-          "text": "Kontener model-service pobiera brakujące pliki modelu (enkoder i wzorce z Google Drive, MediaPipe z CDN), wczytuje je do pamięci, buduje indeks wzorców i tworzy pulę dwóch detektorów. Bez kompletu plików usługa nie wystartuje.",
+          "text": "Kontener model-service pobiera brakujące modele MediaPipe z CDN, a przy pustym wolumenie także modele języków z wydania GitHub. Wczytuje model każdego języka, buduje jego indeks wzorców i tworzy wspólną pulę dwóch detektorów. Bez MediaPipe usługa nie wystartuje; język bez modelu zostaje niedostępny.",
           "nodes": [],
           "edges": [
             "model>artifacts",
@@ -759,7 +792,7 @@ const DATA = {
             "storage>model"
           ],
           "conf": "kod",
-          "src": "model-service/Dockerfile:34; app/main.py:43-69; app/inference.py:177-204"
+          "src": "model-service/Dockerfile:34; app/main.py:93-107; app/registry.py:113-131,194-206"
         },
         {
           "phase": "Wybór lekcji",
@@ -790,7 +823,7 @@ const DATA = {
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -802,7 +835,7 @@ const DATA = {
         {
           "phase": "Rozpoznanie",
           "title": "Analiza ruchu",
-          "text": "Usługa wykrywa dłonie i ramiona w kolejnych klatkach, analizuje przesuwne okno ruchu i stabilizuje wyniki. Po każdej klatce odsyła potwierdzenie oraz ewentualną rozpoznaną etykietę.",
+          "text": "Usługa wykrywa dłonie i ramiona w kolejnych klatkach, analizuje przesuwne okno ruchu modelem wskazanego języka i stabilizuje wyniki. Po każdej klatce odsyła potwierdzenie oraz ewentualną rozpoznaną etykietę.",
           "nodes": [],
           "edges": [
             "model>mediapipe",
@@ -813,7 +846,7 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "app/main.py:135-205; app/inference.py:230-310"
+          "src": "app/main.py:197-281; app/streaming.py:9-62; app/inference.py:157-175"
         },
         {
           "phase": "Ocena",
@@ -887,7 +920,7 @@ const DATA = {
         {
           "phase": "Przygotowanie",
           "title": "Znaki, które model rozpozna",
-          "text": "Panel pobiera z model-service listę znaków, które model potrafi rozpoznać (GET /model-service/api/v1/classes, limit 2,5 s). Gdy usługa nie odpowie, korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
+          "text": "Panel pobiera z model-service listę znaków, które potrafi rozpoznać model języka wybranego działu (GET /model-service/api/v1/models/<język>/classes, limit 2,5 s). Gdy usługa nie odpowie, dla ASL korzysta z listy wbudowanej w aplikację. Dzięki temu ćwiczenie dostaje odpowiedź możliwą do rozpoznania.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -896,7 +929,7 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "api/learning.ts:17-45; app/main.py:141-145; pages/admin/AdminPage.tsx:75"
+          "src": "api/learning.ts:18-47; app/main.py:299-301; pages/admin/AdminPage.tsx:76-87"
         },
         {
           "phase": "Przygotowanie",
@@ -962,6 +995,67 @@ const DATA = {
           ],
           "conf": "kod",
           "src": "pages/admin/AdminPage.tsx:251-457; modules/learning/infrastructure/models.py:40,67,95; modules/progress/infrastructure/models.py:56"
+        }
+      ]
+    },
+    {
+      "id": "models",
+      "title": "7. Modele rozpoznawania (administrator)",
+      "summary": "Administrator sprawdza modele języków PJM i ASL, podmienia model języka plikiem z narzędzia treningowego albo przywraca modele domyślne z wydania GitHub. Wynik: nowy model w model-service, używany od razu przez lekcje działów w tym języku.",
+      "steps": [
+        {
+          "phase": "Przegląd",
+          "title": "Stan modeli",
+          "text": "Zakładka „Recognition models” pyta API o modele (GET /api/v1/models). API przekazuje pytanie do model-service po sieci Dockera i zwraca dla każdego języka, czy model jest wczytany, ile zna znaków i skąd pochodzi.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:15-30; modules/models/presentation/controllers.py:30-37; app/main.py:294-296"
+        },
+        {
+          "phase": "Podmiana",
+          "title": "Nowy model języka",
+          "text": "Administrator wybiera plik <język>.zip z narzędzia treningowego. API sprawdza rolę i przesyła plik do model-service z tokenem, którego przeglądarka nie zna. model-service rozpakowuje pakiet obok obecnego modelu, sprawdza język i wczytuje go; dopiero wtedy zastępuje stary model na dysku i w pamięci. Niepoprawny pakiet zostawia poprzedni model.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model",
+            "model>storage"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:32-45; modules/models/presentation/controllers.py:39-53; app/registry.py:133-167"
+        },
+        {
+          "phase": "Ustawienia fabryczne",
+          "title": "Modele domyślne",
+          "text": "Przycisk „Restore default models” każe model-service pobrać pakiety wszystkich języków z wydania GitHub models. Modele zmieniają się dopiero, gdy wszystkie się pobiorą i wczytają; inaczej API zwraca błąd, a modele zostają bez zmian.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>model",
+            "model>artifacts",
+            "model>storage"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/ModelsPanel.tsx:47-58; modules/models/presentation/controllers.py:55-63; app/registry.py:177-192"
+        },
+        {
+          "phase": "Użycie",
+          "title": "Lekcje w języku działu",
+          "text": "Lekcja otwiera strumień klatek z językiem swojego działu, więc kolejne próby rozpoznaje już nowy model. Połączenia otwarte przed podmianą kończą na poprzednim modelu.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>model"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:46-60,283; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
         }
       ]
     },
@@ -1172,14 +1266,6 @@ const DATA = {
     }
   ],
   "unknowns": [
-    {
-      "text": "Na jakich danych wytrenowano model z Google Drive. Model używa 144 cech (dłonie + 6 punktów ciała), a eksport data-collection ma 1659 cech z MediaPipe Holistic, więc nie jest wprost zgodny.",
-      "conf": "wniosek"
-    },
-    {
-      "text": "Jak aktualizować model: pliki są pobierane tylko, gdy ich brak, więc nowa wersja wymaga ręcznego usunięcia plików z wolumenu lub flagi --force.",
-      "conf": "wniosek"
-    },
     {
       "text": "Czy w produkcji ustawiono JWT_SECRET_KEY, DEFAULT_ADMIN_PASSWORD i GOOGLE_CLIENT_ID. Plik .env backendu nie istnieje w repozytorium.",
       "conf": "domysl"

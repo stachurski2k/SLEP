@@ -119,7 +119,7 @@ def test_publish_rejects_non_transformer(tmp_path):
         pytest.skip("brak starego checkpointu")
     from isolated_sign_trainer.publish import publish
     with pytest.raises(ValueError, match="Transformer"):
-        publish(str(OLD_CHECKPOINTS["lstm"]), str(tmp_path / "pkg"))
+        publish(str(OLD_CHECKPOINTS["lstm"]), str(tmp_path / "pkg"), "pjm")
 
 
 def test_compare_groups_by_variant_and_rejects_mixing(tmp_path):

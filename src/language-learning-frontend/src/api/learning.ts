@@ -1,3 +1,4 @@
+import { staticLessonLanguage } from '../data/languages'
 import { lessons } from '../data/lessons'
 import type {
   AvailablePosesResponse,
@@ -7,6 +8,7 @@ import type {
   LessonCreateInput,
   LessonEntity,
   LessonUpdateInput,
+  SignLanguage,
   UnitCreateInput,
   UnitEntity,
   UnitUpdateInput,
@@ -14,12 +16,13 @@ import type {
 } from '../types/learning'
 import { authenticatedFetch, modelServiceUrl, parseApiError } from './client'
 
-export async function getAvailablePoses(): Promise<AvailablePosesResponse> {
+// Znaki, które rozpoznaje model języka działu; ćwiczenie wybiera odpowiedź z tej listy.
+export async function getAvailablePoses(language: SignLanguage): Promise<AvailablePosesResponse> {
   try {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 2500)
 
-    const response = await fetch(`${modelServiceUrl}/api/v1/classes`, {
+    const response = await fetch(`${modelServiceUrl}/api/v1/models/${language}/classes`, {
       method: 'GET',
       signal: controller.signal,
     }).finally(() => clearTimeout(timeoutId))
@@ -37,7 +40,8 @@ export async function getAvailablePoses(): Promise<AvailablePosesResponse> {
     // Model service is offline or unreachable - fallback to lessons.ts
   }
 
-  const fallbackPoses = Array.from(new Set(lessons.flatMap((l) => l.signs)))
+  // Lekcje wbudowane mają tylko znaki ASL.
+  const fallbackPoses = language === staticLessonLanguage ? Array.from(new Set(lessons.flatMap((l) => l.signs))) : []
   return {
     poses: fallbackPoses,
     source: 'lessons.ts',

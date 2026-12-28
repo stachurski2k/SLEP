@@ -1,11 +1,14 @@
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from ..domain.value_objects import SignLanguage
+
 
 @dataclass(frozen=True)
 class CreateUnitCommand:
     title: str
     order: int = 1
+    language: SignLanguage = SignLanguage.ASL
 
 
 @dataclass(frozen=True)
@@ -13,6 +16,7 @@ class UpdateUnitCommand:
     unitId: UUID
     title: str
     order: int
+    language: SignLanguage | None = None  # None: bez zmiany
 
 
 @dataclass(frozen=True)

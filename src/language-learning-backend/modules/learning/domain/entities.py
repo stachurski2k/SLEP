@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from .exceptions import InvalidOrderError
-from .value_objects import ContentStatus, Difficulty, ExerciseType, MediaType
+from .value_objects import ContentStatus, Difficulty, ExerciseType, MediaType, SignLanguage
 
 
 @dataclass
@@ -67,10 +67,11 @@ class Lesson:
 
 @dataclass
 class Unit:
-    """Thematic unit grouping a series of related lessons."""
+    """Thematic unit grouping a series of related lessons in one sign language."""
     id: UUID
     title: str
     order: int
+    language: SignLanguage = SignLanguage.ASL
     lessons: list[Lesson] = field(default_factory=list)
 
     def reorder(self, new_order: int) -> None:

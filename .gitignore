@@ -29,10 +29,8 @@ dist-ssr/
 # Downloaded models and embeddings; keep directory placeholders.
 /src/model-service/storage/mediapipe/*
 !/src/model-service/storage/mediapipe/.gitkeep
-/src/model-service/storage/encoder/*
-!/src/model-service/storage/encoder/.gitkeep
-/src/model-service/storage/embeddings/*
-!/src/model-service/storage/embeddings/.gitkeep
+/src/model-service/storage/models/*
+!/src/model-service/storage/models/.gitkeep
 
 # Generated thesis files; keep sources and figures.
 /docs/engineering-project-latex/*.pdf

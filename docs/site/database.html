@@ -110,7 +110,7 @@ docker compose up -d --build language-learning-api
             <tr><td rowspan="3">auth</td><td><code>user_credentials</code></td><td><code>email</code> (unikalny), <code>password_hash</code> (puste dla kont Google), <code>role</code>, <code>created_at</code></td></tr>
             <tr><td><code>refresh_tokens</code></td><td><code>user_id</code>, <code>token</code> (unikalny), <code>expires_at</code>, <code>is_revoked</code></td></tr>
             <tr><td><code>external_identities</code></td><td><code>user_id</code>, <code>provider</code>, <code>provider_user_id</code> (logowanie OAuth, np. Google)</td></tr>
-            <tr><td rowspan="4">learning</td><td><code>units</code></td><td><code>title</code>, <code>order_no</code></td></tr>
+            <tr><td rowspan="4">learning</td><td><code>units</code></td><td><code>title</code>, <code>order_no</code>, <code>language</code> (<code>pjm</code>/<code>asl</code>, domyślnie <code>asl</code>; wybiera model w model-service)</td></tr>
             <tr><td><code>lessons</code></td><td><code>unit_id</code>, <code>title</code>, <code>description</code>, <code>order_no</code>, <code>status</code> (domyślnie <code>draft</code>)</td></tr>
             <tr><td><code>exercises</code></td><td><code>lesson_id</code>, <code>type</code> (<code>single</code> / <code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code></td></tr>
             <tr><td><code>exercise_media</code></td><td><code>exercise_id</code>, <code>type</code> (<code>video</code> / <code>image</code>), <code>url</code></td></tr>

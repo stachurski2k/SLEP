@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { fetchLessonDetails, validateExerciseAnswer } from '../../api/learning'
+import { fetchLessonDetails, fetchUnitDetails, validateExerciseAnswer } from '../../api/learning'
 import { completeLessonProgress, startLessonProgress } from '../../api/progress'
 import { recordDailyActivity } from '../../api/statistics'
 import { panelClass, primaryButtonClass } from '../../components/ui/classes'
+import { staticLessonLanguage } from '../../data/languages'
 import { lessons as staticLessons } from '../../data/lessons'
 import { routes } from '../../router/routes'
-import type { LessonEntity, MediaAsset } from '../../types/learning'
+import type { LessonEntity, MediaAsset, SignLanguage } from '../../types/learning'
 import type { Lesson as StaticLesson } from '../../types/lesson'
 import type { LessonCompletionResult } from '../../types/progress'
 
@@ -41,6 +42,8 @@ export default function LessonPage() {
 
   const [isLoading, setIsLoading] = useState(!staticLesson)
   const [dynamicLesson, setDynamicLesson] = useState<LessonEntity | null>(null)
+  // Język działu lekcji wybiera model w model-service.
+  const [dynamicLanguage, setDynamicLanguage] = useState<SignLanguage>(staticLessonLanguage)
 
   useEffect(() => {
     let isMounted = true
@@ -52,7 +55,9 @@ export default function LessonPage() {
     const loadDynamic = async () => {
       try {
         const data = await fetchLessonDetails(lessonId)
+        const unit = await fetchUnitDetails(data.unitId)
         if (isMounted) {
+          setDynamicLanguage(unit.language)
           setDynamicLesson(data)
         }
       } catch {
@@ -80,11 +85,11 @@ export default function LessonPage() {
   }
 
   if (staticLesson) {
-    return <LessonSession key={staticLesson.id} staticLesson={staticLesson} />
+    return <LessonSession key={staticLesson.id} staticLesson={staticLesson} language={staticLessonLanguage} />
   }
 
   if (dynamicLesson) {
-    return <LessonSession key={dynamicLesson.id} dynamicLesson={dynamicLesson} />
+    return <LessonSession key={dynamicLesson.id} dynamicLesson={dynamicLesson} language={dynamicLanguage} />
   }
 
   return <Navigate replace to={routes.lessons} />
@@ -93,9 +98,11 @@ export default function LessonPage() {
 function LessonSession({
   staticLesson,
   dynamicLesson,
+  language,
 }: {
   staticLesson?: StaticLesson
   dynamicLesson?: LessonEntity
+  language: SignLanguage
 }) {
   const navigate = useNavigate()
 
@@ -129,12 +136,12 @@ function LessonSession({
   const pendingPredictionsRef = useRef(new Set<string>())
   const feedbackTimeoutRef = useRef<number | null>(null)
   const [lessonState, setLessonState] = useState<LessonState>('ready')
-  const { start, stop, status, prediction } = useFrameStream((streamStatus) => {
+  const { start, stop, status, prediction } = useFrameStream((streamStatus, detail) => {
     if (streamStatus === 'streaming') {
       setLessonState((state) => state === 'loading' ? 'recording' : state)
     } else if (streamStatus === 'error') {
       exerciseGenerationRef.current += 1
-      toast.error('Connection to the gesture recognition service failed.')
+      toast.error(detail ?? 'Connection to the gesture recognition service failed.')
       setLessonState('ready')
     }
   })
@@ -276,7 +283,7 @@ function LessonSession({
     setLessonState('loading')
     try {
       const stream = await enableCamera()
-      if (stream) start(videoRef)
+      if (stream) start(videoRef, language)
     } catch (error) {
       if (!isMountedRef.current) return
       toast.error(error instanceof DOMException && error.name === 'NotAllowedError'

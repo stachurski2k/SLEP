@@ -163,11 +163,39 @@ def recognize_gesture(embedding: np.ndarray, faiss_index, train_labels, id_to_la
 
 
 @dataclass
-class InferenceService:
+class ModelBundle:
+    """One published model: encoder plus its FAISS dictionary (one language)."""
+
     encoder_bundle: EncoderBundle
     faiss_index: faiss.Index
     train_labels: np.ndarray
     id_to_label: np.ndarray
+    manifest: dict
+
+    @classmethod
+    def load(cls, directory: Path, manifest: dict, device: str) -> "ModelBundle":
+        encoder_bundle = load_encoder(directory / "encoder" / "best_encoder.pt", device)
+        with np.load(directory / "embeddings" / "train_embeddings.npz", allow_pickle=True) as data:
+            embeddings = data["embeddings"]
+            train_labels = data["labels"]
+            id_to_label = data["id_to_label"]
+        return cls(
+            encoder_bundle=encoder_bundle,
+            faiss_index=build_faiss_index(embeddings),
+            train_labels=train_labels,
+            id_to_label=id_to_label,
+            manifest=manifest,
+        )
+
+    @property
+    def classes(self) -> list[str]:
+        return [str(label) for label in self.id_to_label]
+
+
+@dataclass
+class InferenceService:
+    """Shared MediaPipe pool and encoder forward pass; the model is chosen per request."""
+
     landmarker_pool: LandmarkerPool
     device: str
     target_len: int
@@ -177,25 +205,12 @@ class InferenceService:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "InferenceService":
-        encoder_bundle = load_encoder(settings.encoder_checkpoint_path, settings.device)
-
-        with np.load(settings.train_embeddings_path, allow_pickle=True) as data:
-            embeddings = data["embeddings"]
-            train_labels = data["labels"]
-            id_to_label = data["id_to_label"]
-        faiss_index = build_faiss_index(embeddings)
-
         landmarker_pool = LandmarkerPool(
             size=settings.landmarker_pool_size,
             hand_model_path=settings.hand_model_path,
             pose_model_path=settings.pose_model_path,
         )
-
         return cls(
-            encoder_bundle=encoder_bundle,
-            faiss_index=faiss_index,
-            train_labels=train_labels,
-            id_to_label=id_to_label,
             landmarker_pool=landmarker_pool,
             device=settings.device,
             target_len=settings.target_len,
@@ -203,7 +218,7 @@ class InferenceService:
             landmarker_checkout_timeout_seconds=settings.landmarker_checkout_timeout_seconds,
         )
 
-    def predict(self, video_path: Path) -> RecognitionResult:
+    def predict(self, video_path: Path, model: ModelBundle) -> RecognitionResult:
         with self.landmarker_pool.borrow(timeout=self.landmarker_checkout_timeout_seconds) as item:
             sequence, item.timestamp_offset_ms = process_video(
                 video_path, item.hands, item.pose, item.timestamp_offset_ms
@@ -214,16 +229,16 @@ class InferenceService:
                 f"Video produced no usable landmark sequence (need >= {self.min_gesture_frames} frames)"
             )
 
-        return self.predict_sequence(sequence)
+        return self.predict_sequence(sequence, model)
 
-    def predict_sequence(self, sequence: np.ndarray) -> RecognitionResult:
+    def predict_sequence(self, sequence: np.ndarray, model: ModelBundle) -> RecognitionResult:
         """Classify an already extracted landmark sequence (used by live sessions)."""
         processed = preprocess(sequence, target_len=self.target_len)
 
         with self._forward_lock:
-            embedding = embed_sequence(self.encoder_bundle, processed, device=self.device)
+            embedding = embed_sequence(model.encoder_bundle, processed, device=self.device)
 
-        return recognize_gesture(embedding, self.faiss_index, self.train_labels, self.id_to_label)
+        return recognize_gesture(embedding, model.faiss_index, model.train_labels, model.id_to_label)
 
     def close(self) -> None:
         self.landmarker_pool.close()

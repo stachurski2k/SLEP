@@ -18,6 +18,8 @@ class UnitModel(Base):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     order_no: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # Język migowy działu; wybiera model w model-service dla wszystkich jego lekcji.
+    language: Mapped[str] = mapped_column(String(10), default="asl", server_default="asl", nullable=False)
 
     lessons: Mapped[list["LessonModel"]] = relationship(
         "LessonModel",

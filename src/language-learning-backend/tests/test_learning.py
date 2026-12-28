@@ -514,3 +514,23 @@ def test_learning_endpoints_authorization(auth_client):
     assert auth_client.get(f"/api/v1/exercises/{ex_id}/full", headers=admin_headers).status_code == 200
     assert auth_client.get(f"/api/v1/exercises/by-lesson/{lesson_id}/full", headers=admin_headers).status_code == 200
     assert auth_client.post(f"/api/v1/lessons/{lesson_id}/publish", headers=admin_headers).status_code == 200
+
+
+def test_api_unit_language(client):
+    res = client.post("/api/v1/units", json={"title": "Bez języka", "order": 1})
+    assert res.status_code == 201, res.text
+    assert res.json()["language"] == "asl"
+
+    res = client.post("/api/v1/units", json={"title": "PJM", "order": 2, "language": "pjm"})
+    assert res.status_code == 201, res.text
+    unit_id = res.json()["id"]
+    assert res.json()["language"] == "pjm"
+
+    res = client.put(f"/api/v1/units/{unit_id}", json={"title": "PJM 2", "order": 2})
+    assert res.json()["language"] == "pjm"
+    res = client.put(f"/api/v1/units/{unit_id}", json={"title": "PJM 2", "order": 2, "language": "asl"})
+    assert res.json()["language"] == "asl"
+    assert client.get(f"/api/v1/units/{unit_id}").json()["language"] == "asl"
+
+    res = client.post("/api/v1/units", json={"title": "BSL", "order": 3, "language": "bsl"})
+    assert res.status_code == 422

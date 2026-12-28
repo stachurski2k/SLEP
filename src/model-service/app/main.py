@@ -6,7 +6,10 @@ os.environ.setdefault("GLOG_minloglevel", "2")
 os.environ.setdefault("ABSL_LOGGING_MIN_LEVEL", "2")
 
 import asyncio
+import json
+import logging
 import math
+import secrets
 from contextlib import suppress
 import cv2
 import mediapipe as mp
@@ -16,14 +19,23 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.config import Settings, get_settings
-from app.inference import InferenceService, NoGestureDetectedError, PoolExhaustedError
+from app.inference import InferenceService, ModelBundle, NoGestureDetectedError, PoolExhaustedError
 from app.landmarks import create_landmarkers, extract_landmarks
+from app.registry import (
+    InvalidPackageError,
+    ModelMissingError,
+    ModelRegistry,
+    ReleaseDownloadError,
+    UnknownLanguageError,
+)
 from app.streaming import SlidingWindowSession
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 try:
     from absl import logging as absl_logging
@@ -56,22 +68,23 @@ def finite_or_none(value: float) -> float | None:
 class HealthResponse(BaseModel):
     status: str
     device: str
+    languages: list[str]  # języki z wczytanym modelem
+
+
+class ModelStatus(BaseModel):
+    language: str
+    loaded: bool
     num_classes: int
     faiss_size: int
+    manifest: dict | None  # manifest pakietu: źródło enkodera i słownika, glosy, data publikacji
 
 
-def validate_model_artifacts(settings: Settings) -> None:
-    required_paths = (
-        settings.hand_model_path,
-        settings.pose_model_path,
-        settings.encoder_checkpoint_path,
-        settings.train_embeddings_path,
-    )
-    missing_paths = [str(path) for path in required_paths if not path.is_file()]
+def validate_mediapipe_artifacts(settings: Settings) -> None:
+    missing_paths = [str(path) for path in (settings.hand_model_path, settings.pose_model_path) if not path.is_file()]
     if missing_paths:
         formatted_paths = "\n".join(f"- {path}" for path in missing_paths)
         raise RuntimeError(
-            "Required model artifacts are missing:\n"
+            "MediaPipe models are missing:\n"
             f"{formatted_paths}\n"
             "Run `uv run scripts/fetch_artifacts.py` from src/model-service and restart the service."
         )
@@ -80,7 +93,12 @@ def validate_model_artifacts(settings: Settings) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    validate_model_artifacts(settings)
+    validate_mediapipe_artifacts(settings)
+    registry = ModelRegistry(settings.models_dir, settings.languages, settings.device, settings.release_url)
+    if registry.is_empty():
+        await asyncio.to_thread(registry.bootstrap)
+    await asyncio.to_thread(registry.load_all)
+    app.state.registry = registry
     app.state.inference_service = InferenceService.from_settings(settings)
     app.state.settings = settings
     try:
@@ -109,8 +127,31 @@ def get_inference_service(request: Request) -> InferenceService:
     return request.app.state.inference_service
 
 
+def get_registry(request: Request) -> ModelRegistry:
+    return request.app.state.registry
+
+
+def get_model(registry: ModelRegistry, language: str | None) -> ModelBundle:
+    """Model for the language from the query string; 400 when it is missing or has no model."""
+    try:
+        return registry.get(language)
+    except (UnknownLanguageError, ModelMissingError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def require_admin_token(request: Request) -> None:
+    """Writes need `Authorization: Bearer <MODEL_SERVICE_ADMIN_TOKEN>`; an empty token disables them."""
+    expected = request.app.state.settings.admin_token
+    if not expected:
+        raise HTTPException(status_code=403, detail="Zapis modeli jest wyłączony: brak MODEL_SERVICE_ADMIN_TOKEN.")
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not secrets.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Nieprawidłowy token administratora model-service.")
+
+
 @app.post("/api/v1/predict", response_model=PredictionResponse)
-async def predict(request: Request, video: UploadFile = File(...)) -> PredictionResponse:
+async def predict(request: Request, language: str | None = None, video: UploadFile = File(...)) -> PredictionResponse:
+    model = get_model(get_registry(request), language)
     if video.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=415, detail=f"Unsupported content type: {video.content_type}")
 
@@ -128,7 +169,7 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
 
     inference_service = get_inference_service(request)
     try:
-        result = await asyncio.to_thread(inference_service.predict, tmp_path)
+        result = await asyncio.to_thread(inference_service.predict, tmp_path, model)
     except NoGestureDetectedError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except PoolExhaustedError as exc:
@@ -163,6 +204,12 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
     await websocket.accept()
     settings = websocket.app.state.settings
     inference = websocket.app.state.inference_service
+    try:
+        model = websocket.app.state.registry.get(websocket.query_params.get("language"))
+    except (UnknownLanguageError, ModelMissingError) as exc:
+        await websocket.send_json({"type": "error", "detail": str(exc)})
+        await websocket.close(code=1008, reason=str(exc)[:120])
+        return
     hands = pose = session = None
     await websocket.send_json({"type": "ready"})
     sequence = 0
@@ -175,7 +222,7 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
             packet = message.get("text")
             if packet:
                 try:
-                    payload = __import__("json").loads(packet)
+                    payload = json.loads(packet)
                 except ValueError:
                     await websocket.close(code=1003, reason="Expected JSON test packet")
                     return
@@ -197,7 +244,7 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
             sequence += 1
             if hands is None:
                 hands, pose = create_landmarkers(settings.hand_model_path, settings.pose_model_path)
-                session = SlidingWindowSession(inference)
+                session = SlidingWindowSession(inference, model)
             bgr = cv2.imdecode(np.frombuffer(frame, dtype=np.uint8), cv2.IMREAD_COLOR)
             if bgr is None:
                 await websocket.close(code=1003, reason="Invalid JPEG frame")
@@ -236,20 +283,53 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
 
 @app.get("/api/v1/health", response_model=HealthResponse)
 def health(request: Request) -> HealthResponse:
-    inference_service = get_inference_service(request)
+    registry = get_registry(request)
     return HealthResponse(
         status="ok",
-        device=inference_service.device,
-        num_classes=len(inference_service.id_to_label),
-        faiss_size=int(inference_service.faiss_index.ntotal),
+        device=get_inference_service(request).device,
+        languages=[row["language"] for row in registry.status() if row["loaded"]],
     )
 
 
-@app.get("/api/v1/classes", response_model=list[str])
-@app.get("/api/v1/poses", response_model=list[str])
-def list_classes(request: Request) -> list[str]:
-    inference_service = get_inference_service(request)
-    return [str(lbl) for lbl in inference_service.id_to_label]
+@app.get("/api/v1/models", response_model=list[ModelStatus])
+def list_models(request: Request) -> list[ModelStatus]:
+    return [ModelStatus(**row) for row in get_registry(request).status()]
+
+
+@app.get("/api/v1/models/{language}/classes", response_model=list[str])
+def list_classes(request: Request, language: str) -> list[str]:
+    return get_model(get_registry(request), language).classes
+
+
+@app.put("/api/v1/models/{language}", response_model=ModelStatus, dependencies=[Depends(require_admin_token)])
+async def replace_model(request: Request, language: str, package: UploadFile = File(...)) -> ModelStatus:
+    """Replace the model of a language with a zip from `isolated-sign-trainer publish`."""
+    registry = get_registry(request)
+    max_bytes = request.app.state.settings.max_model_mb * 1024 * 1024
+    data = await package.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Pakiet przekracza {request.app.state.settings.max_model_mb} MB.")
+    try:
+        await asyncio.to_thread(registry.replace, language, data)
+    except UnknownLanguageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except InvalidPackageError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    row = next(row for row in registry.status() if row["language"] == language)
+    return ModelStatus(**row)
+
+
+@app.post("/api/v1/models/factory-reset", response_model=list[ModelStatus],
+          dependencies=[Depends(require_admin_token)])
+async def factory_reset(request: Request) -> list[ModelStatus]:
+    """Replace every model with the packages from the GitHub release; on any error nothing changes."""
+    try:
+        rows = await asyncio.to_thread(get_registry(request).factory_reset)
+    except ReleaseDownloadError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except InvalidPackageError as exc:
+        raise HTTPException(status_code=502, detail=f"Pakiet z wydania jest niepoprawny: {exc}") from exc
+    return [ModelStatus(**row) for row in rows]
 
 
 if __name__ == "__main__":

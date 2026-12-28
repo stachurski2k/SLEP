@@ -6,6 +6,7 @@ from ..domain.value_objects import (
     Difficulty,
     ExerciseType,
     MediaType,
+    SignLanguage,
 )
 
 
@@ -127,11 +128,13 @@ class LessonDetailsResponse(BaseModel):
 class UnitCreateRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     order: int = Field(default=1, ge=1)
+    language: SignLanguage = SignLanguage.ASL
 
 
 class UnitUpdateRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     order: int = Field(default=1, ge=1)
+    language: SignLanguage | None = None
 
 
 class UnitResponse(BaseModel):
@@ -140,6 +143,7 @@ class UnitResponse(BaseModel):
     id: UUID
     title: str
     order: int
+    language: SignLanguage
 
 
 class UnitDetailsResponse(BaseModel):
@@ -148,4 +152,5 @@ class UnitDetailsResponse(BaseModel):
     id: UUID
     title: str
     order: int
+    language: SignLanguage
     lessons: list[LessonResponse] = Field(default_factory=list)

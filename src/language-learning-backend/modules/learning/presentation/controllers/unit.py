@@ -31,6 +31,7 @@ async def create_unit(
     command = CreateUnitCommand(
         title=schema.title,
         order=schema.order,
+        language=schema.language,
     )
     try:
         unit = await service.createUnit(command)
@@ -83,6 +84,7 @@ async def update_unit(
         unitId=unit_id,
         title=schema.title,
         order=schema.order,
+        language=schema.language,
     )
     try:
         unit = await service.updateUnit(command)

@@ -83,6 +83,9 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/language_learning
       - ENVIRONMENT=development
+      # Lista modeli, podmiana i ustawienia fabryczne idą przez backend (token zna tylko on)
+      - MODEL_SERVICE_URL=http://model-service:5001
+      - MODEL_SERVICE_ADMIN_TOKEN=${MODEL_SERVICE_ADMIN_TOKEN:-}
     networks:
       - slep-network
     # Backend tworzy tabele przy starcie, więc czeka na gotową bazę
@@ -115,8 +118,12 @@ services:
     ports:
       - 5001:5001
     volumes:
+      # Modele MediaPipe i modele języków (storage/models/<język>/); przy pustym katalogu
+      # usługa pobiera modele z wydania GitHub `models`
       - model-service-storage:/app/storage
-      #- ./src/model-service/storage:/app/storage #jeśli nie działa google drive dodaj model ręcznie i odhaszuj ścieżkę
+    environment:
+      # Wgrywanie modeli i przywracanie ustawień fabrycznych; bez tokenu wyłączone
+      - MODEL_SERVICE_ADMIN_TOKEN=${MODEL_SERVICE_ADMIN_TOKEN:-}
     networks:
       - slep-network
     # Bez GPU liczy na CPU. GPU włącza nakładka docker-compose.gpu.yml.

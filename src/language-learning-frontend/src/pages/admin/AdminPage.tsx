@@ -17,6 +17,7 @@ import {
   updateUnit,
 } from '../../api/learning'
 import { inputClass, panelClass, primaryButtonClass } from '../../components/ui/classes'
+import { signLanguageLabel, signLanguages, staticLessonLanguage } from '../../data/languages'
 import { lessons as staticLessons } from '../../data/lessons'
 import { parseMediaUrl } from '../../utils/media'
 import type {
@@ -27,11 +28,14 @@ import type {
   ExerciseType,
   LessonCreateInput,
   LessonEntity,
+  SignLanguage,
   UnitCreateInput,
   UnitEntity,
 } from '../../types/learning'
+import ModelsPanel from './ModelsPanel'
 
 export default function AdminPage() {
+  const [view, setView] = useState<'course' | 'models'>('course')
   const [posesInfo, setPosesInfo] = useState<AvailablePosesResponse>({
     poses: [],
     source: 'lessons.ts',
@@ -48,7 +52,7 @@ export default function AdminPage() {
   const [posesSearch, setPosesSearch] = useState('')
 
   const [showUnitModal, setShowUnitModal] = useState(false)
-  const [unitForm, setUnitForm] = useState<UnitCreateInput>({ title: '', order: 1 })
+  const [unitForm, setUnitForm] = useState<UnitCreateInput>({ title: '', order: 1, language: 'pjm' })
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null)
 
   const [showLessonModal, setShowLessonModal] = useState(false)
@@ -70,10 +74,15 @@ export default function AdminPage() {
     media: [],
   })
 
-  // Refresh available poses
-  const handleRefreshPoses = async () => {
-    const res = await getAvailablePoses()
+  // Glosy do ćwiczeń pochodzą z modelu języka wybranego działu.
+  const loadPoses = useCallback(async (language: SignLanguage) => {
+    const res = await getAvailablePoses(language)
     setPosesInfo(res)
+    return res
+  }, [])
+
+  const handleRefreshPoses = async () => {
+    const res = await loadPoses(activeUnitLanguage)
     toast.success(`Updated gestures list: ${res.poses.length} gestures (${res.source}).`)
   }
 
@@ -117,6 +126,7 @@ export default function AdminPage() {
             ? activeUnitId
             : data[0].id
         setActiveUnitId(targetUnitId)
+        await loadPoses(data.find((u) => u.id === targetUnitId)?.language ?? staticLessonLanguage)
         await loadLessons(targetUnitId)
       } else {
         setActiveUnitId(null)
@@ -129,20 +139,19 @@ export default function AdminPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [activeUnitId, loadLessons])
+  }, [activeUnitId, loadLessons, loadPoses])
 
   // Single mount effect to initialize data
   useEffect(() => {
     let isMounted = true
     const initData = async () => {
-      const poses = await getAvailablePoses()
-      if (!isMounted) return
-      setPosesInfo(poses)
-
       try {
         const unitsData = await fetchUnits()
         if (!isMounted) return
         setUnits(unitsData)
+        const poses = await getAvailablePoses(unitsData[0]?.language ?? staticLessonLanguage)
+        if (!isMounted) return
+        setPosesInfo(poses)
         if (unitsData.length > 0) {
           const firstUnitId = unitsData[0].id
           setActiveUnitId(firstUnitId)
@@ -172,6 +181,7 @@ export default function AdminPage() {
 
   const handleSelectUnit = async (unitId: string) => {
     setActiveUnitId(unitId)
+    await loadPoses(units.find((u) => u.id === unitId)?.language ?? staticLessonLanguage)
     await loadLessons(unitId)
   }
 
@@ -182,6 +192,7 @@ export default function AdminPage() {
 
   // Active items
   const activeUnit = useMemo(() => units.find((u) => u.id === activeUnitId), [units, activeUnitId])
+  const activeUnitLanguage = activeUnit?.language ?? staticLessonLanguage
   const activeLesson = useMemo(
     () => lessons.find((l) => l.id === activeLessonId),
     [lessons, activeLessonId],
@@ -194,6 +205,7 @@ export default function AdminPage() {
       const newUnit = await createUnit({
         title: 'Unit 1: Sign Language Fundamentals',
         order: 1,
+        language: staticLessonLanguage,
       })
 
       for (let i = 0; i < staticLessons.length; i++) {
@@ -229,13 +241,13 @@ export default function AdminPage() {
   // Unit handlers
   const handleOpenCreateUnit = () => {
     setEditingUnitId(null)
-    setUnitForm({ title: '', order: units.length + 1 })
+    setUnitForm({ title: '', order: units.length + 1, language: 'pjm' })
     setShowUnitModal(true)
   }
 
   const handleOpenEditUnit = (unit: UnitEntity) => {
     setEditingUnitId(unit.id)
-    setUnitForm({ title: unit.title, order: unit.order })
+    setUnitForm({ title: unit.title, order: unit.order, language: unit.language })
     setShowUnitModal(true)
   }
 
@@ -476,9 +488,26 @@ export default function AdminPage() {
           <h2 className="m-0 text-3xl font-semibold tracking-tight text-foreground">
             Admin Panel
           </h2>
+          <div className="mt-3 inline-flex rounded-xl border border-slate-400/15 bg-surface-alt/80 p-1" role="tablist">
+            {([['course', 'Course'], ['models', 'Recognition models']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                onClick={() => setView(value)}
+                className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+                  view === value ? 'bg-foreground/10 text-foreground' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Poses status indicator badge */}
+        {view === 'course' && (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -496,6 +525,7 @@ export default function AdminPage() {
               }`}
             />
             <span>
+              {activeUnitLanguage.toUpperCase()} ·{' '}
               {posesInfo.source === 'model-service' ? 'Model Service (live)' : 'lessons.ts database'} ·{' '}
               {posesInfo.poses.length} gestures
             </span>
@@ -513,9 +543,12 @@ export default function AdminPage() {
           )}
 
         </div>
+        )}
       </div>
 
-      {isLoading ? (
+      {view === 'models' ? (
+        <ModelsPanel />
+      ) : isLoading ? (
         <div className="mt-12 flex justify-center text-subtle">
           Loading course structure...
         </div>
@@ -545,7 +578,7 @@ export default function AdminPage() {
                   >
                     <div className="min-w-0 pr-2">
                       <span className="text-[0.7rem] font-bold tracking-wider text-positive uppercase">
-                        Unit #{unit.order}
+                        Unit #{unit.order} · {unit.language}
                       </span>
                       <h4 className="m-0 truncate text-sm font-semibold text-foreground">
                         {unit.title}
@@ -927,6 +960,22 @@ export default function AdminPage() {
                   }
                   className={`${inputClass} mt-1 w-full`}
                 />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-muted">Sign language</label>
+                <select
+                  value={unitForm.language}
+                  onChange={(e) => setUnitForm({ ...unitForm, language: e.target.value as SignLanguage })}
+                  className={`${inputClass} mt-1 w-full bg-surface-raised text-foreground`}
+                >
+                  {signLanguages.map((item) => (
+                    <option key={item.value} value={item.value}>{item.label}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[0.72rem] text-subtle">
+                  All lessons of the unit use the {signLanguageLabel(unitForm.language ?? 'pjm')} recognition model.
+                </p>
               </div>
 
               <div className="mt-3 flex justify-end gap-2.5">

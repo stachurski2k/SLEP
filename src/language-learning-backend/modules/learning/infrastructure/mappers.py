@@ -6,6 +6,7 @@ from ..domain.value_objects import (
     Difficulty,
     ExerciseType,
     MediaType,
+    SignLanguage,
 )
 from .models import ExerciseModel, LessonModel, MediaModel, UnitModel
 
@@ -32,6 +33,7 @@ class LearningMapper:
             id=model.id,
             title=model.title,
             order=model.order_no,
+            language=SignLanguage(model.language),
             lessons=lessons,
         )
 
@@ -44,9 +46,11 @@ class LearningMapper:
                 id=entity.id,
                 title=entity.title,
                 order_no=entity.order,
+                language=entity.language.value,
             )
         existing_model.title = entity.title
         existing_model.order_no = entity.order
+        existing_model.language = entity.language.value
         return existing_model
 
     @staticmethod
