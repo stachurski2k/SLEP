@@ -6,6 +6,7 @@ os.environ.setdefault("GLOG_minloglevel", "2")
 os.environ.setdefault("ABSL_LOGGING_MIN_LEVEL", "2")
 
 import asyncio
+import math
 from contextlib import suppress
 import cv2
 import mediapipe as mp
@@ -44,7 +45,12 @@ ALLOWED_ORIGINS = [
 class PredictionResponse(BaseModel):
     label: str
     score: float
-    margin: float
+    margin: float | None  # None, gdy słownik ma jedną glosę (brak innej glosy do porównania)
+
+
+def finite_or_none(value: float) -> float | None:
+    # JSON nie ma nieskończoności: json.dumps wypisałby "Infinity", którego JSON.parse w przeglądarce nie przyjmie.
+    return value if math.isfinite(value) else None
 
 
 class HealthResponse(BaseModel):
@@ -130,7 +136,7 @@ async def predict(request: Request, video: UploadFile = File(...)) -> Prediction
     finally:
         tmp_path.unlink(missing_ok=True)
 
-    return PredictionResponse(label=result.label, score=result.score, margin=result.margin)
+    return PredictionResponse(label=result.label, score=result.score, margin=finite_or_none(result.margin))
 
 
 def is_allowed_stream_origin(websocket: WebSocket) -> bool:
@@ -208,7 +214,7 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
                     session.update, extract_landmarks(hands_result, pose_result), hand_detected
                 )
                 if result:
-                    prediction = {"label": result.label, "score": result.score, "margin": result.margin}
+                    prediction = {"label": result.label, "score": result.score, "margin": finite_or_none(result.margin)}
             except NoGestureDetectedError:
                 pass
             await websocket.send_json({

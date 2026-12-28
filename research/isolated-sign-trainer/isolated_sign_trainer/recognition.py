@@ -3,7 +3,8 @@
 Klasy ``GestureSegmenter``, ``SlidingWindowRecognizer`` oraz ``recognize_gesture`` i ``embed_sequence``
 są przeniesione bez zmian z research/test_version/Recognition/recognition_utils.py, a parametry
 ``SEGMENTER_PARAMS`` i ``SLIDING_PARAMS`` ze stałych w test_version/Recognition/live_recognition.py
-(te same wartości opisuje rozdział 6 pracy).
+(te same wartości opisuje rozdział 6 pracy). Jedyna zmiana: ``recognize_gesture`` przeszukuje cały słownik,
+więc margines jest zawsze skończony (tak samo w src/model-service/app/inference.py).
 """
 from collections import deque
 from dataclasses import dataclass, field
@@ -119,8 +120,10 @@ def embed_sequence(bundle: EncoderBundle, preprocessed_sequence: np.ndarray, dev
 
 
 def recognize_gesture(embedding: np.ndarray, faiss_index, train_labels, id_to_label, k: int) -> RecognitionResult:
-    class_count = len(id_to_label)
-    search_k = min(getattr(faiss_index, "ntotal", max(20, k)), max(20, k, class_count * 3))
+    # Cały słownik, żeby zawsze znaleźć najbliższe nagranie innej glosy (margines skończony). Przy kilkuset
+    # wzorcach przeszukanie IndexFlatIP trwa ułamek milisekundy. test_version brał max(20, k, 3·glosy) sąsiadów
+    # i gdy wszyscy byli z jednej glosy, margines wychodził nieskończony.
+    search_k = faiss_index.ntotal
     scores, candidate_indices = faiss_search(faiss_index, embedding.reshape(-1), search_k)
 
     best_index = candidate_indices[0]

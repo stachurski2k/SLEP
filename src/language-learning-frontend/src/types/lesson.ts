@@ -7,5 +7,5 @@ export type Lesson = {
 export type GesturePrediction = {
   label: string
   score: number
-  margin: number
+  margin: number | null
 }

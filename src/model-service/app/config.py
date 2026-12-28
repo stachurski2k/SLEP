@@ -24,7 +24,6 @@ class Settings(BaseSettings):
 
     target_len: int = 60
     min_gesture_frames: int = 8
-    faiss_search_k: int = 10
 
     max_upload_mb: int = 200
 

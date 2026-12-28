@@ -131,9 +131,11 @@ class RecognitionResult:
     margin: float
 
 
-def recognize_gesture(embedding: np.ndarray, faiss_index, train_labels, id_to_label, k: int) -> RecognitionResult:
-    class_count = len(id_to_label)
-    search_k = min(faiss_index.ntotal, max(20, k, class_count * 3))
+def recognize_gesture(embedding: np.ndarray, faiss_index, train_labels, id_to_label) -> RecognitionResult:
+    # Cały słownik, żeby zawsze znaleźć najbliższe nagranie innej glosy (margines skończony). Przy kilkuset
+    # wzorcach przeszukanie IndexFlatIP trwa ułamek milisekundy. Wcześniej (jak w test_version) brane było
+    # max(20, k, 3·glosy) sąsiadów i gdy wszyscy byli z jednej glosy, margines wychodził nieskończony.
+    search_k = faiss_index.ntotal
     scores, candidate_indices = faiss_search(faiss_index, embedding.reshape(-1), search_k)
 
     best_index = candidate_indices[0]
@@ -170,7 +172,6 @@ class InferenceService:
     device: str
     target_len: int
     min_gesture_frames: int
-    faiss_search_k: int
     landmarker_checkout_timeout_seconds: float
     _forward_lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -199,7 +200,6 @@ class InferenceService:
             device=settings.device,
             target_len=settings.target_len,
             min_gesture_frames=settings.min_gesture_frames,
-            faiss_search_k=settings.faiss_search_k,
             landmarker_checkout_timeout_seconds=settings.landmarker_checkout_timeout_seconds,
         )
 
@@ -223,9 +223,7 @@ class InferenceService:
         with self._forward_lock:
             embedding = embed_sequence(self.encoder_bundle, processed, device=self.device)
 
-        return recognize_gesture(
-            embedding, self.faiss_index, self.train_labels, self.id_to_label, k=self.faiss_search_k
-        )
+        return recognize_gesture(embedding, self.faiss_index, self.train_labels, self.id_to_label)
 
     def close(self) -> None:
         self.landmarker_pool.close()

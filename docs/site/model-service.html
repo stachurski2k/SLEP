@@ -26,7 +26,7 @@
           <li><strong>Przetwarzanie sekwencji.</strong> Dłoń widoczna w mniej niż 15% klatek jest zastępowana pozycją barku, luki są interpolowane, klatki bez ruchu usuwane (jeśli zostaje co najmniej 10 ruchomych), sekwencja wygładzana filtrem Savitzky’ego–Golaya, centrowana między barkami i skalowana szerokością barków, a na końcu przepróbkowana do <code>target_len</code> klatek (domyślnie 60).</li>
           <li><strong>Enkoder.</strong> Transformer (<code>app/model.py</code>) zamienia sekwencję w 64-wymiarowy embedding. Nie ma głowicy klasyfikującej: to model uczony metrycznie.</li>
           <li><strong>Najbliżsi sąsiedzi.</strong> Embedding jest porównywany (iloczyn skalarny po normalizacji L2, czyli podobieństwo kosinusowe) z embeddingami nagrań treningowych w indeksie FAISS <code>IndexFlatIP</code> budowanym w pamięci przy starcie.</li>
-          <li><strong>Wynik.</strong> <code>label</code> to etykieta najbliższego sąsiada, <code>score</code> to jego podobieństwo, a <code>margin</code> to różnica między <code>score</code> a podobieństwem najbliższego sąsiada z <em>inną</em> etykietą. Przeszukiwanych jest <code>min(liczba wektorów, max(20, faiss_search_k, 3 × liczba klas))</code> sąsiadów.</li>
+          <li><strong>Wynik.</strong> <code>label</code> to etykieta najbliższego sąsiada, <code>score</code> to jego podobieństwo, a <code>margin</code> to różnica między <code>score</code> a podobieństwem najbliższego sąsiada z <em>inną</em> etykietą. Przeszukiwany jest cały słownik, więc nagranie innej etykiety zawsze się znajdzie, a <code>margin</code> jest skończony. Wyjątkiem jest słownik z jedną etykietą: wtedy <code>margin</code> to <code>null</code> (JSON nie ma nieskończoności, a <code>JSON.parse</code> nie przyjmuje <code>Infinity</code>).</li>
         </ol>
         <p class="muted">Kod: <code>app/main.py</code> (API), <code>app/inference.py</code> (ładowanie modelu, FAISS, pula), <code>app/landmarks.py</code> (MediaPipe i przetwarzanie), <code>app/streaming.py</code> (okno przesuwne strumienia), <code>app/config.py</code> (ustawienia).</p>
       </section>
@@ -89,7 +89,6 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload</code></pre>
             <tr><td><code>MODEL_SERVICE_LANDMARKER_CHECKOUT_TIMEOUT_SECONDS</code></td><td><code>30.0</code></td><td>Jak długo żądanie czeka na wolną parę z puli, zanim dostanie 503.</td></tr>
             <tr><td><code>MODEL_SERVICE_TARGET_LEN</code></td><td><code>60</code></td><td>Liczba klatek po przepróbkowaniu, przed enkoderem. Musi zgadzać się z treningiem.</td></tr>
             <tr><td><code>MODEL_SERVICE_MIN_GESTURE_FRAMES</code></td><td><code>8</code></td><td>Minimalna liczba klatek nagrania w <code>/predict</code>; krótsze dają 422. Strumień tego nie używa.</td></tr>
-            <tr><td><code>MODEL_SERVICE_FAISS_SEARCH_K</code></td><td><code>10</code></td><td>Liczba sąsiadów do przeszukania; ma znaczenie tylko powyżej 20 i powyżej 3 × liczba klas (patrz wzór wyżej).</td></tr>
             <tr><td><code>MODEL_SERVICE_MAX_UPLOAD_MB</code></td><td><code>200</code></td><td>Limit rozmiaru nagrania w <code>/predict</code>.</td></tr>
           </tbody>
         </table>
