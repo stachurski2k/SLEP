@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import secrets
+import time
 from contextlib import suppress
 import cv2
 import mediapipe as mp
@@ -23,7 +24,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, 
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, window_settings
 from app.inference import InferenceService, ModelBundle, NoGestureDetectedError, PoolExhaustedError
 from app.landmarks import create_landmarkers, extract_landmarks
 from app.registry import (
@@ -242,23 +243,31 @@ async def receive_frame_stream(websocket: WebSocket) -> None:
                 return
 
             sequence += 1
+            received = time.monotonic()
             if hands is None:
                 hands, pose = create_landmarkers(settings.hand_model_path, settings.pose_model_path)
-                session = SlidingWindowSession(inference, model)
+                session = SlidingWindowSession(inference, model, window_settings(settings))
+                started = received
+                last_timestamp_ms = -1
             bgr = cv2.imdecode(np.frombuffer(frame, dtype=np.uint8), cv2.IMREAD_COLOR)
             if bgr is None:
                 await websocket.close(code=1003, reason="Invalid JPEG frame")
                 return
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            timestamp_ms = sequence * 100
-            hands_result = await asyncio.to_thread(hands.detect_for_video, image, timestamp_ms)
-            pose_result = await asyncio.to_thread(pose.detect_for_video, image, timestamp_ms)
+            # Rzeczywisty czas przyjścia klatki: śledzenie MediaPipe i tempo okna przesuwnego.
+            timestamp_ms = max(int((received - started) * 1000), last_timestamp_ms + 1)
+            last_timestamp_ms = timestamp_ms
+            hands_result, pose_result = await asyncio.gather(
+                asyncio.to_thread(hands.detect_for_video, image, timestamp_ms),
+                asyncio.to_thread(pose.detect_for_video, image, timestamp_ms),
+            )
             hand_detected = bool(hands_result.hand_landmarks)
             prediction = None
             try:
                 result = await asyncio.to_thread(
-                    session.update, extract_landmarks(hands_result, pose_result), hand_detected
+                    session.update, extract_landmarks(hands_result, pose_result), hand_detected,
+                    received - started,
                 )
                 if result:
                     prediction = {"label": result.label, "score": result.score, "margin": finite_or_none(result.margin)}

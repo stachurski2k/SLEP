@@ -107,8 +107,8 @@ def main(argv=None):
     p.add_argument("--out", required=True, help="katalog wyników, np. runs/continuous/pjm")
     p.add_argument("--fps", type=float, default=12.5, help="tempo strumienia (12,5 jak w teście z kamerą)")
     p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0], help="dodatkowe tempa do porównania")
-    p.add_argument("--methods", nargs="+", default=["segmentacja", "ruch", "okno"],
-                   choices=["segmentacja", "ruch", "okno"])
+    p.add_argument("--methods", nargs="+", default=["segmentacja", "ruch", "okno", "faza"],
+                   choices=["segmentacja", "ruch", "okno", "faza"])
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)

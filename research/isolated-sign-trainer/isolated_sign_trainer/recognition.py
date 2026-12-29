@@ -458,3 +458,103 @@ class SlidingWindowRecognizer(BaseGestureRecognizer):
         self.cooldown_left = 0
         self.locked_label = None
         self.last_candidate = None
+
+
+@dataclass
+class SigningPhase:
+    """Faza migania: otwiera się, gdy nadgarstek nad linią spoczynku rusza się szybciej niż ``open_speed``
+    przez ``open_frames`` klatek; zamyka się po ``close_frames`` klatkach bez takiego ruchu (bezruch, dłonie
+    opuszczone poniżej linii albo poza kadrem).
+
+    Prędkość jak w ``MotionSegmenter``: przesunięcie nadgarstka (x, y) na sekundę w szerokościach barków,
+    średnia z ``smoothing_frames`` klatek, szybsza z dwóch dłoni. Linia spoczynku: nadgarstek niżej niż
+    ``rest_level`` szerokości barków pod linią barków (y rośnie w dół) nie liczy się jako miganie.
+    """
+    fps: float = 12.5
+    open_speed: float = 0.3
+    open_frames: int = 2
+    still_speed: float = 0.15
+    close_frames: int = 8
+    rest_level: float = 0.8
+    smoothing_frames: int = 3
+
+    WRISTS = (slice(18, 20), slice(81, 83))
+
+    def __post_init__(self):
+        self.open = False
+        self.speeds = deque(maxlen=self.smoothing_frames)
+        self.previous = None
+        self.shoulder_width = None
+        self.moving_streak = 0
+        self.still_streak = 0
+
+    def _measure(self, feature_vector: np.ndarray) -> tuple[float, bool]:
+        """(wygładzona prędkość albo NaN, czy któryś nadgarstek jest nad linią spoczynku)."""
+        width = float(np.linalg.norm(feature_vector[0:2] - feature_vector[3:5]))
+        if np.isfinite(width) and width > 0:
+            self.shoulder_width = width
+        shoulder_y = (feature_vector[1] + feature_vector[4]) / 2
+        raised = False
+        for w in self.WRISTS:
+            y = feature_vector[w][1]
+            if np.isfinite(y):
+                raised |= (not np.isfinite(shoulder_y) or not self.shoulder_width
+                           or (y - shoulder_y) / self.shoulder_width < self.rest_level)
+        previous, self.previous = self.previous, feature_vector
+        speed = np.nan
+        if previous is not None and self.shoulder_width:
+            moves = [np.linalg.norm(feature_vector[w] - previous[w]) for w in self.WRISTS]
+            moves = [m for m in moves if np.isfinite(m)]
+            if moves:
+                speed = max(moves) * self.fps / self.shoulder_width
+        if np.isnan(speed):
+            self.speeds.clear()
+            return np.nan, raised
+        self.speeds.append(speed)
+        return float(np.mean(self.speeds)), raised
+
+    def update(self, feature_vector: np.ndarray, hand_detected: bool) -> bool | None:
+        """Aktualizuje fazę; zwraca False w klatce, w której faza się zamknęła, inaczej None."""
+        speed, raised = self._measure(feature_vector)
+        known = hand_detected and not np.isnan(speed)
+        moving = known and raised and speed > self.open_speed
+        active = known and raised and speed >= self.still_speed
+        self.moving_streak = self.moving_streak + 1 if moving else 0
+        if not self.open:
+            if self.moving_streak >= self.open_frames:
+                self.open = True
+                self.still_streak = 0
+            return None
+        # Brak pomiaru przy widocznej dłoni (pojawiła się przed chwilą) nie przedłuża ani nie zamyka fazy.
+        if active or (hand_detected and np.isnan(speed)):
+            self.still_streak = 0
+            return None
+        self.still_streak += 1
+        if self.still_streak >= self.close_frames:
+            self.open = False
+            self.moving_streak = 0
+            return False
+        return None
+
+
+@dataclass
+class PhaseGatedWindowRecognizer(SlidingWindowRecognizer):
+    """Okno przesuwne oceniane tylko w fazie migania (``SigningPhase``); zamknięcie fazy czyści okno, głosy
+    i zablokowaną etykietę. Bufor okna zbiera klatki jak zwykle, więc po otwarciu fazy okno jest od razu
+    pełne. Dłonie w spoczynku (opuszczone, nieruchome) nie otwierają fazy, więc nie dają decyzji."""
+    phase: SigningPhase = field(default_factory=SigningPhase)
+
+    ENCODE_METHOD = "_encode"
+
+    def update(self, feature_vector: np.ndarray, hand_detected: bool) -> RecognitionResult | None:
+        if self.phase.update(feature_vector, hand_detected) is False:
+            self._reset()
+        return super().update(feature_vector, hand_detected)
+
+    def _recognize(self, sequence: np.ndarray) -> RecognitionResult | None:
+        if not self.phase.open:
+            return None
+        return self._encode(sequence)
+
+    def _encode(self, sequence: np.ndarray) -> RecognitionResult | None:
+        return super()._recognize(sequence)

@@ -27,4 +27,5 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 ## Dokumentacja
 - Zmiana poleceń, formatu przebiegu albo pakietu aktualizuje `README.md` w tym samym commicie.
 - Zmiana tego, co trafia do model-service (format pakietu, sposób publikacji), aktualizuje też `docs/site/model-service.html`. Zmiana roli katalogu w repozytorium aktualizuje `docs/site/overview.html`.
+- Okno przesuwne strumienia w `src/model-service/app/streaming.py` ma tę samą logikę co `PhaseGatedWindowRecognizer` (okno w fazie migania), a domyślne parametry w sekundach (`MODEL_SERVICE_STREAM_*`) pochodzą z `continuous-eval`. Zmiana logiki okna albo nowe parametry z oceny zmieniają też usługę.
 - `continuous-eval` (`continuous.py`) odtwarza nagrania ciągłe przez te same klasy rozpoznawania co `live`; nie zmieniaj ich logiki pod ocenę. Parametry w sekundach są w `GRIDS`, a wyniki do pracy to wariant `dobrane` z walidacji krzyżowej (nie ustawienie najlepsze na wszystkich danych).

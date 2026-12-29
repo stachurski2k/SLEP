@@ -470,8 +470,8 @@ def thesis_figures_live(csv_paths, out):
 # ── rozpoznawanie ciągłe (continuous-eval) ──────────────────────────────────────────────────
 
 CONTINUOUS_METHODS = {"segmentacja": ("Segmentacja po pauzie", HEAD), "ruch": ("Segmentacja po ruchu", "#5A8F6A"),
-                      "okno": ("Okno przesuwne", ACCENT)}
-CONTINUOUS_SHORT = {"segmentacja": "pauza", "ruch": "ruch", "okno": "okno"}
+                      "okno": ("Okno przesuwne", ACCENT), "faza": ("Okno w fazie migania", "#7A4E9A")}
+CONTINUOUS_SHORT = {"segmentacja": "pauza", "ruch": "ruch", "okno": "okno", "faza": "faza"}
 PROTOCOL_NAMES = {"P1": "z opuszczaniem rąk", "P2": "płynnie"}
 
 
@@ -520,12 +520,12 @@ def continuous_confusion(rows, methods, protocols, labels, out, name="continuous
     true_names = [_display(label) for label in labels] + ["wstawienie"]
     pred_names = [_display(label) for label in labels] + ["brak"]
     index = {label: i for i, label in enumerate(labels)}
-    fig, axes = plt.subplots(len(protocols), len(methods),
-                             figsize=(TEXT_WIDTH_IN, TEXT_WIDTH_IN * 0.36 * len(protocols)))
-    axes = np.atleast_2d(axes)
+    # Wiersze to metody, kolumny protokoły (przy czterech metodach obok siebie tytuły się nie mieszczą).
+    fig, axes = plt.subplots(len(methods), len(protocols),
+                             figsize=(TEXT_WIDTH_IN * 0.8, TEXT_WIDTH_IN * 0.38 * len(methods)), squeeze=False)
     letters = iter("abcdefghi")
-    for row_axes, protocol in zip(axes, protocols):
-        for ax, method in zip(row_axes, methods):
+    for row_axes, method in zip(axes, methods):
+        for ax, protocol in zip(row_axes, protocols):
             cm = np.zeros((len(labels) + 1, len(labels) + 1), dtype=int)
             for r in rows:
                 if r["method"] != method or r["protocol"] != protocol:
@@ -546,7 +546,7 @@ def continuous_confusion(rows, methods, protocols, labels, out, name="continuous
                     if cm[i, j]:
                         ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=5.5,
                                 color="white" if norm[i, j] > 0.5 else "#222222")
-            ax.set_title(f"({next(letters)}) {protocol}, {CONTINUOUS_METHODS[method][0].lower()}", fontsize=7)
+            ax.set_title(f"({next(letters)}) {CONTINUOUS_METHODS[method][0]}, {protocol}", fontsize=7)
     for ax in axes[:, 0]:
         ax.set_ylabel("Glosa w nagraniu", fontsize=7)
     for ax in axes[-1, :]:
@@ -594,8 +594,8 @@ def continuous_delay(rows, methods, protocols, out, name="continuous-decision-ti
                     ax.hlines(np.median(delays), pos - 0.3, pos + 0.3, color="#222222", linewidth=1.0)
                 ticks.append((pos, f"{protocol} {'popr.' if op == 'zgodność' else 'zam.'} ({len(delays)})"))
                 pos += 1
-        ax.text(pos - 2.5, -0.32, CONTINUOUS_METHODS[method][0], transform=ax.get_xaxis_transform(), ha="center",
-                va="top", fontsize=7.5)
+        ax.text(pos - 2.5, -0.32, CONTINUOUS_METHODS[method][0].replace(" ", "\n", 1), transform=ax.get_xaxis_transform(),
+                ha="center", va="top", fontsize=7)
         pos += 0.8
     ax.set_xticks([t[0] for t in ticks], [t[1] for t in ticks], rotation=45, ha="right", fontsize=6.5)
     ax.axhline(0, color=LINE, linewidth=0.6)
