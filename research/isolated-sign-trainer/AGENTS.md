@@ -16,7 +16,7 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 
 ## Dane i wyniki
 - Dane wejściowe (`data/`) i wyniki przebiegów (`runs/`) są lokalne i w `.gitignore`; logi i wykresy zapisuj tam, nie w katalogu pakietu. Repozytorium jest publiczne: nie dodawaj nagrań, punktów osób ani wyników z danymi osobowymi.
-- Dane z data-collection pobiera `fetch`, który za każdym razem tworzy nowy eksport `training`. E-mail i hasło podaje użytkownik (`DC_EMAIL`/`DC_PASSWORD` albo pytanie w terminalu). Nie zapisuj ich w plikach, skryptach ani logach, i nie proś o nie w rozmowie; uruchom `fetch` w terminalu użytkownika.
+- Dane z data-collection pobiera `fetch`, który za każdym razem tworzy nowy eksport `sequences` (całe nagrania z `clips.json`; klipy do treningu wycina `sequences.py` tak samo jak dawny eksport `training`, nie zmieniaj tego bez porównania klipów). E-mail i hasło podaje użytkownik (`DC_EMAIL`/`DC_PASSWORD` albo pytanie w terminalu). Nie zapisuj ich w plikach, skryptach ani logach, i nie proś o nie w rozmowie; uruchom `fetch` w terminalu użytkownika.
 - Każdy przebieg ma własny katalog; `train` nie nadpisuje wyników bez `--overwrite`.
 - Wynik walidacji jest górnym oszacowaniem: ten sam zbiór służy do wyboru epoki i do raportu, a podział jest losowy w obrębie glosy (te same osoby i klipy z jednego nagrania mogą być po obu stronach). Tak go opisuj, także w pracy.
 

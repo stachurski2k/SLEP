@@ -14,7 +14,7 @@ import {
   recomputeLandmarks,
   uploadFileToSignedUrl,
 } from '../actions'
-import type { Dataset, ExportFormat, ImportVideoUploadPayload, Video } from '../actions'
+import type { Dataset, ImportVideoUploadPayload, Video } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import DatasetStats from '../components/DatasetStats'
 import ImportJobsTable from '../components/ImportJobsTable'
@@ -54,7 +54,6 @@ export default function DatasetVideosPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('raw')
   const [tableRefreshKey, setTableRefreshKey] = useState(0)
   const [selectedVideoState, setSelectedVideoState] = useState<{
     datasetId: number
@@ -202,7 +201,7 @@ export default function DatasetVideosPage() {
     setIsExporting(true)
 
     try {
-      await createExportDatasetJob(parsedDatasetId, exportFormat)
+      await createExportDatasetJob(parsedDatasetId)
       toast.success('Export started', {
         action: { label: 'View exports', onClick: () => navigate(routes.exports) },
       })
@@ -381,21 +380,12 @@ export default function DatasetVideosPage() {
                 ? `Recompute Landmarks (${checkedVideoIds.length})`
                 : 'Recompute All Landmarks'}
           </button>
-          <select
-            className={`${secondaryButtonClass} max-[720px]:w-full`}
-            value={exportFormat}
-            onChange={(event) => setExportFormat(event.target.value as ExportFormat)}
-            aria-label="Export format"
-            title="Raw: landmarks as stored (225 values per frame). Training: Features/<class>/*.npy with 144 values per frame, ready for research/test_version."
-          >
-            <option value="raw">Raw landmarks</option>
-            <option value="training">Training format</option>
-          </select>
           <button
             className={`${secondaryButtonClass} max-[720px]:w-full`}
             type="button"
             onClick={() => void handleExportDataset()}
             disabled={isExporting}
+            title="Zip with each recording's motion data, frame times and clips (sequences/<video>/)"
           >
             {isExporting ? 'Exporting...' : 'Export Dataset'}
           </button>

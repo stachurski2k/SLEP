@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { deleteExportDatasetJob, getExportDownloadUrl } from '../actions'
-import type { ExportDatasetJob } from '../actions'
+import type { ExportDatasetJob, ExportFormat } from '../actions'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import CustomTable from '../components/CustomTable'
 import type {
@@ -17,6 +17,12 @@ import { sizeColumn } from '../components/sizeColumn'
 import { panelClass } from '../ui/classes'
 
 const POLL_INTERVAL_MS = 3000
+
+const formatLabels: Record<ExportFormat, string> = {
+  sequences: 'Sequences',
+  raw: 'Raw (former)',
+  training: 'Training (former)',
+}
 
 function isPending(job: ExportDatasetJob) {
   return job.status === 'in_queue' || job.status === 'processing'
@@ -76,7 +82,7 @@ export default function ExportsPage() {
         id: 'format',
         header: 'Format',
         className: 'text-[#a8b0c3]',
-        render: (job) => (job.format === 'training' ? 'Training' : 'Raw'),
+        render: (job) => formatLabels[job.format],
       },
       sizeColumn<ExportDatasetJob>(
         (job) => job.size_bytes,

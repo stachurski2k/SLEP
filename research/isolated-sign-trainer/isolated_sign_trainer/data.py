@@ -3,7 +3,8 @@
 Wspólny format to katalog ``<glosa>/<nagranie>.npy`` z surowymi punktami [klatki x 144] (NaN, gdy brak
 detekcji). Taki katalog daje:
 - ``extract`` z katalogu filmów ``<glosa>/*.mp4`` (jak test_version/DataProcessing/collector.py),
-- eksport data-collection w formacie ``training`` (``Features/<glosa>/<wideo>_<klip>.npy`` w archiwum zip),
+- eksport data-collection ``sequences`` (zip z całymi nagraniami; klipy wycina ``sequences.write_clip_features``),
+- dawny eksport data-collection ``training`` (``Features/<glosa>/<wideo>_<klip>.npy`` w archiwum zip),
 - dawny katalog ``research/test_version/Features``.
 
 ``build_splits`` i ``GestureDataset`` są przeniesione bez zmian z test_version/DataProcessing/data_split.py.
@@ -20,6 +21,7 @@ from sklearn.model_selection import StratifiedKFold, train_test_split
 from torch.utils.data import Dataset
 
 from isolated_sign_trainer.preprocessing import preprocess
+from isolated_sign_trainer.sequences import SEQUENCES_DIR, write_clip_features
 
 FEATURE_SIZE = 144
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +51,8 @@ def resolve_features(source: str | os.PathLike, cache_dir: Path = DEFAULT_CACHE)
                 shutil.rmtree(tmp)  # pozostałość po przerwanym rozpakowaniu
             with zipfile.ZipFile(source) as archive:
                 archive.extractall(tmp)
+            if (tmp / SEQUENCES_DIR).is_dir():
+                write_clip_features(tmp / SEQUENCES_DIR, tmp / "Features")
             tmp.rename(target)
         source = target
 
@@ -64,7 +68,7 @@ def resolve_features(source: str | os.PathLike, cache_dir: Path = DEFAULT_CACHE)
     if width != FEATURE_SIZE:
         raise ValueError(
             f"Pliki w {source} mają {width} kolumn zamiast {FEATURE_SIZE}; "
-            "z data-collection weź eksport w formacie `training`, nie `raw`."
+            "z data-collection pobierz eksport przez `fetch` (format `sequences`), nie dawny `raw`."
         )
     return source
 

@@ -27,31 +27,6 @@ def test_unknown_layout_is_rejected():
         to_current_layout(np.zeros((1, 144), dtype=np.float32))
 
 
-def test_training_features_take_the_upper_body_and_both_hands():
-    from app.services.landmark_extraction import TRAINING_FEATURE_SIZE, to_training_features
-
-    landmarks = np.arange(2 * 225, dtype=np.float32).reshape(2, 225) + 1
-    features = to_training_features(landmarks)
-
-    assert features.shape == (2, TRAINING_FEATURE_SIZE)
-    assert features.dtype == np.float32
-    # Pose points 11–16 (shoulders, elbows, wrists), then the left and the right hand.
-    np.testing.assert_array_equal(features[:, :18], landmarks[:, 33:51])
-    np.testing.assert_array_equal(features[:, 18:], landmarks[:, 99:])
-
-
-def test_training_features_mark_missing_points_as_nan():
-    from app.services.landmark_extraction import to_training_features
-
-    landmarks = np.full((2, 225), 0.5, dtype=np.float32)
-    landmarks[0, 162:] = np.nan  # not detected (current files)
-    landmarks[1, 99:162] = 0  # not detected (former holistic files)
-    features = to_training_features(landmarks)
-
-    assert np.isnan(features[0, 81:]).all() and not np.isnan(features[0, :81]).any()
-    assert np.isnan(features[1, 18:81]).all() and not np.isnan(features[1, 81:]).any()
-
-
 def _point(x, y):
     return SimpleNamespace(x=x, y=y, z=0.0)
 

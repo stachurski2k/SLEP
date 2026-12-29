@@ -53,26 +53,6 @@ def to_current_layout(landmarks: np.ndarray) -> np.ndarray:
     raise ValueError(f"Unknown landmark row size {landmarks.shape[1]}")
 
 
-# Training features (research/test_version): pose points 11–16 (shoulders, elbows, wrists), then
-# the left and the right hand; 144 columns.
-TRAINING_POSE_POINTS = slice(11 * 3, 17 * 3)
-TRAINING_FEATURE_SIZE = 144
-
-
-def to_training_features(landmarks: np.ndarray) -> np.ndarray:
-    """The landmarks of a clip as the training reads them: (frames, 144) float32, NaN when missing.
-
-    Files from the former holistic extraction stored missing parts as zeros; those become NaN too.
-    """
-    current = to_current_layout(landmarks)
-    features = np.concatenate(
-        [current[:, TRAINING_POSE_POINTS], current[:, LEFT_HAND_SLICE], current[:, RIGHT_HAND_SLICE]], axis=1
-    ).astype(np.float32)
-    points = features.reshape(len(features), -1, 3)
-    points[(points == 0).all(axis=2)] = np.nan
-    return features
-
-
 MODELS_DIR = "/app/models"
 POSE_LEFT_WRIST = 15
 POSE_RIGHT_WRIST = 16

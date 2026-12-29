@@ -16,9 +16,11 @@ class ExportDatasetJobStatusEnum(enum.Enum):
     error = "error"
 
 class ExportFormatEnum(enum.Enum):
-    # The landmarks as stored: 225 columns per frame (full pose and both hands).
+    # Whole recordings with their clips (see export_dataset_task); the only format of new exports.
+    sequences = "sequences"
+    # Former formats, kept for the history of finished exports: clips only, as stored (225 columns)
+    # or as research/test_version read them (Features/<class>/*.npy, 144 columns).
     raw = "raw"
-    # Ready for research/test_version training: Features/<class>/*.npy, 144 columns, NaN when missing.
     training = "training"
 
 
@@ -35,7 +37,8 @@ class ExportDatasetJob(Base):
     # processing properties
     status: Mapped[ExportDatasetJobStatusEnum] = mapped_column(Enum(ExportDatasetJobStatusEnum))
     format: Mapped[ExportFormatEnum] = mapped_column(
-        Enum(ExportFormatEnum), default=ExportFormatEnum.raw, server_default=ExportFormatEnum.raw.value
+        Enum(ExportFormatEnum), default=ExportFormatEnum.sequences,
+        server_default=ExportFormatEnum.sequences.value,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

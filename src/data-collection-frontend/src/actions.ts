@@ -588,9 +588,9 @@ export function updateGestureType(
 
 export type ExportDatasetJobStatus = 'in_queue' | 'processing' | 'done' | 'error'
 
-// raw: the landmarks as stored (225 columns); training: Features/<class>/*.npy with 144 columns,
-// ready for research/test_version.
-export type ExportFormat = 'raw' | 'training'
+// sequences: whole recordings with their clips (the only format of new exports); raw and training
+// are former clip-only formats, still shown for finished exports.
+export type ExportFormat = 'sequences' | 'raw' | 'training'
 
 export type ExportDatasetJob = {
   id: number
@@ -608,13 +608,13 @@ export type ExportDatasetJob = {
   size_bytes: number | null
 }
 
-export function createExportDatasetJob(datasetId: number, format: ExportFormat) {
+export function createExportDatasetJob(datasetId: number) {
   return requestJson<ExportDatasetJob>('/api/v1/export-dataset-jobs/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ original_dataset_id: datasetId, format }),
+    body: JSON.stringify({ original_dataset_id: datasetId }),
   })
 }
 
