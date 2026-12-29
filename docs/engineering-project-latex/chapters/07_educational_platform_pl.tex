@@ -817,10 +817,9 @@ pomocą \texttt{uuid4}) jako klucze główne, co zapobiega kolizjom przy
 rozproszonym generowaniu encji w warstwie domeny oraz utrudnia enumerację
 zasobów w publicznych adresach URL API.
 
-Diagram związków encji (ERD) bazy danych platformy edukacyjnej
-przedstawiono na rysunku~\ref{fig:edu-database-erd}, zestawienie tabel wraz z
-ich kolumnami w tabeli~\ref{tab:edu-database-tables}, natomiast wykaz relacji
-pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
+Diagram związków encji (ERD) bazy danych platformy edukacyjnej, z kolumnami
+i kluczami wszystkich tabel, przedstawiono na rysunku~\ref{fig:edu-database-erd},
+a wykaz relacji pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
 
 \begin{center}
   \begin{minipage}{\textwidth}
@@ -835,40 +834,6 @@ pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
     }
     \captionof{figure}{Schemat związków encji (ERD) bazy danych platformy edukacyjnej.}
     \label{fig:edu-database-erd}
-  \end{minipage}
-\end{center}
-
-\begin{center}
-  \begin{minipage}{\textwidth}
-    \centering
-    \linespread{1.05}\footnotesize
-    \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.15}
-    \captionof{table}{Zestawienie tabel relacyjnej bazy danych PostgreSQL platformy edukacyjnej.}
-    \label{tab:edu-database-tables}
-    \begin{tabular}{p{3.5cm}p{1.9cm}p{3.8cm}p{4.6cm}}
-      \hline
-      \textbf{Tabela} & \textbf{Moduł} & \textbf{Klucze i ograniczenia} & \textbf{Kolumny} \tabularnewline
-      \hline
-      \texttt{user\_credentials} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{email} & \raggedright \texttt{id}, \texttt{email}, \texttt{password\_hash}, \texttt{role}, \texttt{created\_at} \tabularnewline
-      \texttt{refresh\_tokens} & \texttt{auth} & \raggedright PK: \texttt{id}, UK: \texttt{token}, IDX: \texttt{user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{token}, \texttt{expires\_at}, \texttt{is\_revoked}, \texttt{created\_at} \tabularnewline
-      \texttt{external\_identities} & \texttt{auth} & \raggedright PK: \texttt{id}, IDX: \texttt{user\_id}, \texttt{provider\_\allowbreak user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{provider}, \texttt{provider\_\allowbreak user\_id} \tabularnewline
-      \hline
-      \texttt{users} & \texttt{users} & \raggedright PK: \texttt{id}, UK: \texttt{email}, \texttt{username} & \raggedright \texttt{id}, \texttt{email}, \texttt{username}, \texttt{role}, \texttt{created\_at} \tabularnewline
-      \texttt{user\_profiles} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{display\_name}, \texttt{country} \tabularnewline
-      \texttt{user\_preferences} & \texttt{users} & \raggedright PK: \texttt{id}, FK/UK: \texttt{user\_id} $\rightarrow$ \texttt{users.id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{notifications\_\allowbreak enabled}, \texttt{theme}, \texttt{daily\_goal} \tabularnewline
-      \hline
-      \texttt{units} & \texttt{learning} & \raggedright PK: \texttt{id} & \raggedright \texttt{id}, \texttt{title}, \texttt{order\_no}, \texttt{language} \tabularnewline
-      \texttt{lessons} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{unit\_id} $\rightarrow$ \texttt{units.id} & \raggedright \texttt{id}, \texttt{unit\_id}, \texttt{title}, \texttt{description}, \texttt{order\_no}, \texttt{status} \tabularnewline
-      \texttt{exercises} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id} & \raggedright \texttt{id}, \texttt{lesson\_id}, \texttt{type}, \texttt{difficulty}, \texttt{points}, \texttt{content}, \texttt{answer} \tabularnewline
-      \texttt{exercise\_media} & \texttt{learning} & \raggedright PK: \texttt{id}, FK: \texttt{exercise\_id} $\rightarrow$ \texttt{exercises.id} & \raggedright \texttt{id}, \texttt{exercise\_id}, \texttt{type}, \texttt{url} \tabularnewline
-      \hline
-      \texttt{user\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, UK: \texttt{user\_id} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{xp}, \texttt{created\_at}, \texttt{updated\_at} \tabularnewline
-      \texttt{lesson\_progress} & \texttt{progress} & \raggedright PK: \texttt{id}, FK: \texttt{lesson\_id} $\rightarrow$ \texttt{lessons.id}, UK: \texttt{(user\_id, lesson\_id)} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{lesson\_id}, \texttt{completed}, \texttt{attempts}, \texttt{completed\_at}, \texttt{last\_\allowbreak attempt\_at} \tabularnewline
-      \hline
-      \texttt{daily\_activities} & \texttt{statistics} & \raggedright PK: \texttt{id}, UK: \texttt{(user\_id, activity\_date)} & \raggedright \texttt{id}, \texttt{user\_id}, \texttt{activity\_date}, \texttt{xp\_earned}, \texttt{lessons\_\allowbreak completed}, \texttt{created\_at}, \texttt{updated\_at} \tabularnewline
-      \hline
-    \end{tabular}
   \end{minipage}
 \end{center}
 
