@@ -330,8 +330,8 @@ Proces ten przebiega w następujących krokach:
         \texttt{LearningMapper} przekształca pobrany model
         \texttt{ExerciseModel} (wraz z kolekcją \texttt{MediaModel}) na czystą
         encję domenową \texttt{Exercise}.
-  \item Serwis aplikacyjny wykonuje logikę biznesową porównania odpowiedzi
-        i tworzy obiekt \texttt{ValidationResultDTO}, który wraca do kontrolera,
+  \item Serwis aplikacyjny wywołuje metodę \texttt{validate\_answer()} encji,
+        która porównuje odpowiedzi, i tworzy obiekt \texttt{ValidationResultDTO}, który wraca do kontrolera,
         zostaje zserializowany przez schemat wyjściowy Pydantic
         (\texttt{ValidationResultResponse}) i odesłany jako odpowiedź JSON do
         klienta.
@@ -340,8 +340,10 @@ Proces ten przebiega w następujących krokach:
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
-    \includegraphics[width=0.9\textwidth]{figures/educational-platform/backend_flow_diagram2.png}
-    \captionof{figure}{Przepływ informacji podczas obsługi żądania w architekturze heksagonalnej.}
+    \resizebox{\textwidth}{!}{\input{figures/educational-platform/request-flow.tex}}
+    \captionof{figure}[Przepływ informacji podczas obsługi żądania w architekturze heksagonalnej.]{Przepływ
+    informacji podczas obsługi żądania w architekturze heksagonalnej. Linie ciągłe to wywołania,
+    przerywane to zwracane wyniki, a numery odpowiadają krokom powyższej listy.}
     \label{fig:edu-hexagonal-dataflow}
   \end{minipage}
 \end{center}

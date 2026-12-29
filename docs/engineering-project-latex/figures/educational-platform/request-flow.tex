@@ -1,0 +1,61 @@
+%% Przepływ żądania weryfikacji odpowiedzi przez warstwy modułu learning (rysunek fig:edu-hexagonal-dataflow).
+%% Źródło: src/language-learning-backend/modules/learning, POST /api/v1/exercises/{id}/validate.
+%% Kolory: figures/thesis-style.tex. Linia ciągła to wywołanie, przerywana to zwracany wynik.
+%% Numery odpowiadają krokom listy w podrozdziale sec:edu-platform-hexagonal.
+\begin{tikzpicture}[
+  layer/.style={group, inner xsep=4mm, inner ysep=4mm},
+  layername/.style={lbl, font=\sffamily\scriptsize\bfseries}]
+  % --- komponenty ---
+  \node[box, minimum width=3.6cm] (client) at (0,0)
+    {\boxtitle{Klient}{przeglądarka}};
+  \node[box=fillfront, minimum width=3.6cm] (controller) at (0,-2.9)
+    {\boxtitle{Kontroler FastAPI}{2. token JWT, schemat \\ \texttt{ValidateAnswerRequest}}};
+  \node[box=fillapp, minimum width=3.6cm] (inport) at (0,-6.2)
+    {\boxtitle{Port wejściowy}{\texttt{ExerciseApplication-} \\ \texttt{Service}}};
+  \node[box=fillapp, minimum width=3.6cm] (service) at (0,-8.7)
+    {\boxtitle{Serwis aplikacyjny}{\texttt{ExerciseApplication-} \\ \texttt{ServiceImpl}}};
+  \node[box=fillapp, minimum width=3.6cm] (port) at (6.6,-8.7)
+    {\boxtitle{Port wyjściowy}{\texttt{ExerciseRepository}}};
+  \node[box=fillapp, minimum width=3.6cm] (entity) at (0,-12)
+    {\boxtitle{Encja domenowa}{\texttt{Exercise}}};
+  \node[box=filldata, minimum width=3.6cm] (adapter) at (6.6,-12)
+    {\boxtitle{Adapter repozytorium}{\texttt{PostgresExercise-} \\ \texttt{Repository}}};
+  \node[box=filldata, minimum width=3.6cm] (mapper) at (13.2,-12)
+    {\boxtitle{Maper}{\texttt{LearningMapper}}};
+  \node[box=filldata, minimum width=3.6cm] (session) at (6.6,-14.7)
+    {\boxtitle{Sesja SQLAlchemy}{\texttt{AsyncSession}}};
+  \node[box=filldata, minimum width=3.6cm] (db) at (0,-14.7)
+    {\boxtitle{PostgreSQL}{\texttt{exercises}, \texttt{exercise\_media}}};
+
+  % --- wywołania (linia ciągła) i wyniki (linia przerywana) ---
+  \draw[call] ([xshift=-4mm]client.south) -- node[lbl, left, pos=0.38] {1. POST, JSON} ([xshift=-4mm]controller.north);
+  \draw[call, dashed] ([xshift=4mm]controller.north) -- node[lbl, right, pos=0.62] {6. JSON, schemat \texttt{ValidationResultResponse}} ([xshift=4mm]client.south);
+  \draw[call] ([xshift=-4mm]controller.south) -- node[lbl, left] {3. \texttt{ValidateAnswerCommand}} ([xshift=-4mm]inport.north);
+  \draw[call, dashed] ([xshift=4mm]inport.north) -- node[lbl, right] {6. \texttt{ValidationResultDTO}} ([xshift=4mm]controller.south);
+  \draw[call] ([xshift=-4mm]inport.south) -- node[lbl, left] {3.} ([xshift=-4mm]service.north);
+  \draw[call, dashed] ([xshift=4mm]service.north) -- node[lbl, right] {6.} ([xshift=4mm]inport.south);
+  \draw[call] ([yshift=2.5mm]service.east) -- node[lbl, above] {4. \texttt{get\_by\_id()}} ([yshift=2.5mm]port.west);
+  \draw[call, dashed] ([yshift=-2.5mm]port.west) -- node[lbl, below] {5. \texttt{Exercise}} ([yshift=-2.5mm]service.east);
+  \draw[call] ([xshift=-4mm]port.south) -- node[lbl, left] {5. \texttt{get\_by\_id()}} ([xshift=-4mm]adapter.north);
+  \draw[call, dashed] ([xshift=4mm]adapter.north) -- node[lbl, right] {5. \texttt{Exercise}} ([xshift=4mm]port.south);
+  \draw[call] ([xshift=-4mm]adapter.south) -- node[lbl, left] {5. \texttt{select()}} ([xshift=-4mm]session.north);
+  \draw[call, dashed] ([xshift=4mm]session.north) -- node[lbl, right] {5. \texttt{ExerciseModel} z \texttt{MediaModel}} ([xshift=4mm]adapter.south);
+  \draw[call] ([yshift=2.5mm]session.west) -- node[lbl, above, pos=0.56] {5. SQL} ([yshift=2.5mm]db.east);
+  \draw[call, dashed] ([yshift=-2.5mm]db.east) -- node[lbl, below, pos=0.44] {5. wiersze} ([yshift=-2.5mm]session.west);
+  \draw[call] ([yshift=2.5mm]adapter.east) -- node[lbl, above] {5. \texttt{ExerciseModel}} ([yshift=2.5mm]mapper.west);
+  \draw[call, dashed] ([yshift=-2.5mm]mapper.west) -- node[lbl, below] {5. \texttt{Exercise}} ([yshift=-2.5mm]adapter.east);
+  \draw[call] ([xshift=-4mm]service.south) -- node[lbl, left] {6. \texttt{validate\_answer()}} ([xshift=-4mm]entity.north);
+  \draw[call, dashed] ([xshift=4mm]entity.north) -- node[lbl, right] {6. wynik, punkty} ([xshift=4mm]service.south);
+
+  % --- warstwy ---
+  \begin{scope}[on background layer]
+    \node[layer, fit=(controller)] (lpres) {};
+    \node[layer, fit=(inport) (service) (port)] (lapp) {};
+    \node[layer, fit=(entity)] (ldom) {};
+    \node[layer, fit=(adapter) (mapper) (session)] (linf) {};
+  \end{scope}
+  \node[layername, anchor=west] at ([xshift=1mm]lpres.east) {Warstwa prezentacji};
+  \node[layername, anchor=south east] at (lapp.north east) {Warstwa aplikacji};
+  \node[layername, anchor=north west] at (ldom.south west) {Warstwa domeny};
+  \node[layername, anchor=south east] at (linf.north east) {Warstwa infrastruktury};
+\end{tikzpicture}
