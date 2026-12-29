@@ -625,7 +625,7 @@ def continuous_timeline(results_dir, rows, methods, out, sequence=None, name="co
                 errors[key] = errors.get(key, 0) + 1
         sequence = max(errors, key=errors.get)
     chosen = [(p, s) for (p, s), k in zip(recordings, keys) if k == tuple(sequence)]
-    fig, axes = plt.subplots(len(chosen), 1, figsize=(TEXT_WIDTH_IN, 1.75 * len(chosen) + 0.3))
+    fig, axes = plt.subplots(len(chosen), 1, figsize=(TEXT_WIDTH_IN, 0.42 * (len(methods) + 1) * len(chosen) + 0.4))
     axes = np.atleast_1d(axes)
     for ax, (protocol, seq), letter in zip(axes, chosen, "abc"):
         lanes = ["Anotacja"] + [CONTINUOUS_METHODS[m][0] for m in methods]

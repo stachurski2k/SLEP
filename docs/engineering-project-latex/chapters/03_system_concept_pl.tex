@@ -43,7 +43,7 @@ i~\ref{sec:edu-platform-functional-requirements}.
       \hline
       \raggedright W1 & \raggedright Gromadzenie nagrań gestów z kamery w przeglądarce, z plików i z całych zbiorów, z wielu źródeł sprowadzonych do jednego formatu & \raggedright data-collection, rozdz.~\ref{chap:annotation-platform} \tabularnewline
       \raggedright W2 & \raggedright Oznaczanie zakresów klatek glosami (słowa i litery alfabetu palcowego) według jednego standardu anotacji & \raggedright data-collection, podrozdz.~\ref{sec:annotation-standard} \tabularnewline
-      \raggedright W3 & \raggedright Ekstrakcja punktów charakterystycznych i eksport opisanych klipów w formacie wczytywanym przez trening bez konwersji & \raggedright data-collection, tabela~\ref{tab:export-formats} \tabularnewline
+      \raggedright W3 & \raggedright Ekstrakcja punktów charakterystycznych i eksport opisanych nagrań, z którego trening i ocena korzystają bez ręcznej konwersji & \raggedright data-collection, tabela~\ref{tab:export-formats} \tabularnewline
       \raggedright W4 & \raggedright Rozpoznawanie izolowanych glos przy niewielkiej liczbie nagrań na klasę, z miarą pewności wyniku & \raggedright model, rozdz.~\ref{chap:isolated-gloss-recognition} \tabularnewline
       \raggedright W5 & \raggedright Rozpoznawanie gestów ze strumienia kamery i składanie rozpoznanych glos w sekwencję & \raggedright \texttt{model-service}, rozdz.~\ref{chap:realtime-recognition} \tabularnewline
       \raggedright W6 & \raggedright Nauka języka migowego: lekcje, ćwiczenia z kamerą z informacją zwrotną, śledzenie postępów & \raggedright language-learning, rozdz.~\ref{chap:educational-platform} \tabularnewline
@@ -51,7 +51,7 @@ i~\ref{sec:edu-platform-functional-requirements}.
       \multicolumn{3}{l}{\textit{Wymagania niefunkcjonalne}} \tabularnewline
       \hline
       \raggedright N1 & \raggedright Obsługa z przeglądarki, bez instalowania oprogramowania po stronie użytkownika; dostęp do kamery wymaga połączenia HTTPS & \raggedright obie aplikacje, podrozdz.~\ref{sec:concept-technology} \tabularnewline
-      \raggedright N2 & \raggedright Informacja zwrotna o rozpoznanym geście w trakcie ćwiczenia, a nie po jego zakończeniu & \raggedright okno przesuwne, podrozdz.~\ref{sec:realtime-performance} \tabularnewline
+      \raggedright N2 & \raggedright Informacja zwrotna o rozpoznanym geście w trakcie ćwiczenia, a nie po jego zakończeniu & \raggedright okno przesuwne, podrozdz.~\ref{sec:realtime-window} \tabularnewline
       \raggedright N3 & \raggedright Identyczne przetwarzanie punktów charakterystycznych w treningu i podczas rozpoznawania & \raggedright wspólny format cech, podrozdz.~\ref{sec:concept-architecture} \tabularnewline
       \raggedright N4 & \raggedright Długie operacje (normalizacja wideo, ekstrakcja punktów, import i eksport) wykonywane w tle, bez blokowania interfejsu & \raggedright zadania Celery, podrozdz.~\ref{sec:annotation-data-format} \tabularnewline
       \raggedright N5 & \raggedright Uruchomienie całego systemu jedną komendą, na komputerze bez karty graficznej; GPU tylko jako przyspieszenie & \raggedright Docker Compose, podrozdz.~\ref{sec:concept-technology} \tabularnewline
@@ -72,12 +72,10 @@ przechowywanych w jednym repozytorium:
         aplikacja webowa do nagrywania, importu i opisywania nagrań, która
         w tle wyznacza punkty charakterystyczne i eksportuje zbiory danych;
   \item \textbf{projekt badawczy} (\texttt{research/},
-        rozdział~\ref{chap:isolated-gloss-recognition}) -- skrypty
-        przetwarzania wstępnego i treningu enkodera sekwencji, prototypy
-        rozpoznawania z kamery i narzędzia diagnostyczne
-        (\texttt{test\_version}) oraz narzędzie \texttt{isolated-sign-trainer},
-        które pobiera eksporty z data-collection, trenuje i ocenia enkoder
-        i publikuje pakiet modelu dla usługi rozpoznawania;
+        rozdział~\ref{chap:isolated-gloss-recognition}) -- narzędzie
+        \texttt{isolated-sign-\allowbreak trainer}, które pobiera eksporty
+        z data-collection, trenuje i ocenia enkoder, ocenia rozpoznawanie
+        ze strumienia i publikuje pakiet modelu dla usługi rozpoznawania;
   \item \textbf{model-service} (rozdziały~\ref{chap:realtime-recognition}
         i~\ref{chap:educational-platform}) -- usługa rozpoznawania gestów
         z przesłanego nagrania albo ze strumienia klatek z kamery;
@@ -90,9 +88,10 @@ Części łączy cykl życia modelu przedstawiony na
 rysunku~\ref{fig:model-lifecycle}. W etapie przygotowania nagrania z kamery,
 z plików albo z archiwów ZIP trafiają do platformy data-collection, gdzie
 są sprowadzane do jednego formatu, opisywane glosami i przetwarzane przez
-MediaPipe~\cite{lugaresi2019mediapipe}. Eksport w formacie treningowym zapisuje każdy klip jako macierz
-$[F \times 144]$ w katalogu nazwanym nazwą glosy
-(tabela~\ref{tab:export-formats}). Trening prowadzi narzędzie wiersza poleceń
+MediaPipe~\cite{lugaresi2019mediapipe}. Eksport zapisuje całe nagrania
+z punktami charakterystycznymi, czasami klatek i granicami opisanych klipów
+(tabela~\ref{tab:export-formats}); trening wycina z nich klipy, a ocena
+rozpoznawania ciągłego korzysta z całych nagrań. Trening prowadzi narzędzie wiersza poleceń
 \texttt{isolated-sign-trainer} z projektu badawczego. Komenda \texttt{fetch}
 zleca przez API platformy data-collection nowy eksport i pobiera archiwum,
 a \texttt{train} uczy na nim enkoder; oprócz własnych nagrań narzędzie korzysta
@@ -182,7 +181,7 @@ embeddingów jej nagrań do bazy referencyjnej, a nie zmiany architektury.
 Wyszukiwanie zwraca też podobieństwo (\texttt{score}) i margines względem
 najbliższej innej klasy (\texttt{margin}), które pozwalają odrzucać niepewne
 wyniki podczas rozpoznawania ze strumienia
-(podrozdział~\ref{sec:realtime-segmentation}).
+(podrozdział~\ref{sec:realtime-window}).
 
 \textbf{Zbiór ASL do badań wstępnych, własny zbiór PJM.} Publicznie dostępnych
 nagrań PJM opisanych glosami jest za mało do trenowania i porównywania
@@ -203,20 +202,20 @@ i skalować niezależnie od aplikacji. Zapis modeli wymaga tokenu
 administratora, który zna tylko backend platformy language-learning
 i narzędzie treningowe.
 
-\textbf{Okno przesuwne we wdrożonym rozpoznawaniu.} Prototyp badawczy
-zawiera dwa tryby rozpoznawania ze strumienia: segmentację gestów
-rozdzielonych pauzą oraz okno przesuwne
-(podrozdział~\ref{sec:realtime-segmentation}). W teście z kamerą segmentacja
-rozpoznała poprawnie 41 z 42 prób, a okno przesuwne 26 z 42
-(tabela~\ref{tab:realtime-test-results}). We wdrożonej usłudze przyjęto mimo
-to okno przesuwne, ponieważ nie wymaga ono zatrzymywania się po każdym geście
-i pozwala dopisywać kolejne glosy podczas płynnego migania. W lekcji błędna
-glosa nie kończy ćwiczenia: strumień trwa, dopóki nie pojawi się oczekiwany
-znak albo nie minie limit czasu, więc pomyłki okna wydłużają próbę, ale jej
-nie przekreślają. Liczbę fałszywych wyników ograniczają progi \texttt{score}
-i \texttt{margin} oraz stabilizacja wyniku przez kilka kolejnych okien,
-a główne źródło błędów, czyli zbyt krótkie okno, omawia
-podrozdział~\ref{sec:realtime-experiments}.
+\textbf{Okno przesuwne w fazie migania we wdrożonym rozpoznawaniu.} Strumień
+z kamery można dzielić na znaki segmentacją, która czeka na pauzę albo
+zatrzymanie ruchu, albo rozpoznawać oknem przesuwnym w trakcie migania
+(podrozdziały~\ref{sec:realtime-segmentation} i~\ref{sec:realtime-window}).
+Na nagraniach kilku glos migających pod rząd segmentacja po pauzie dobrze
+radzi sobie, gdy ręce opadają między znakami, ale przy płynnym miganiu gubi
+większość znaków. Okno przesuwne z parametrami w sekundach ma niski współczynnik
+błędów w obu przypadkach (tabela~\ref{tab:realtime-test-results}) i decyduje
+w trakcie znaku, czego wymaga informacja zwrotna w lekcji (wymaganie N2).
+Przyjęto więc okno ograniczone do fazy migania, wyznaczanej z położenia
+i ruchu nadgarstków, żeby ręce w spoczynku nie dawały decyzji. W lekcji
+błędna glosa nie kończy ćwiczenia: strumień trwa, dopóki nie pojawi się
+oczekiwany znak albo nie minie limit czasu, więc pojedyncza pomyłka
+wydłuża próbę, ale jej nie przekreśla.
 
 \textbf{Osobne bazy danych w jednym serwerze PostgreSQL.} Obie aplikacje mają
 różnych użytkowników i niezależny cykl rozwoju. Każda ma więc własną bazę

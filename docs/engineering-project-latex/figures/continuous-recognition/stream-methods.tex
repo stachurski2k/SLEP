@@ -1,0 +1,75 @@
+%% Schemat metod rozpoznawania ze strumienia na przykładzie dwóch znaków migających płynnie
+%% (rysunek fig:realtime-methods). Oś czasu w sekundach (1 s = 1,2 cm). Kolory: figures/thesis-style.tex.
+%% Przebieg: ręce w spoczynku, uniesienie, znak A, krótkie zatrzymanie, znak B, opuszczenie rąk,
+%% spoczynek z dłońmi wciąż widocznymi w kadrze.
+\begin{tikzpicture}[x=1.2cm, y=1cm, font=\sffamily\footnotesize]
+  \def\lane#1#2{\node[lbl, anchor=east, font=\sffamily\scriptsize, text=diagline] at (-0.15,#1) {#2};}
+  % --- tory ---
+  \lane{0}{Anotacja}
+  \lane{-1}{Dłoń w kadrze}
+  \lane{-2.2}{Prędkość nadgarstka}
+  \lane{-3.4}{Faza migania}
+  \lane{-4.4}{Segmentacja po pauzie}
+  \lane{-5.4}{Segmentacja po ruchu}
+  \lane{-6.4}{Okno w fazie migania}
+  \foreach \y in {0,-1,-3.4,-4.4,-5.4,-6.4} \draw[diagmuted!40, line width=0.3pt] (0,\y) -- (10,\y);
+
+  % --- anotacja ---
+  \node[draw=diagline, fill=filldata, rounded corners=1pt, minimum height=0.42cm, minimum width=1.2*1.2cm,
+        inner sep=0pt] at (2.1,0) {znak A};
+  \node[draw=diagline, fill=filldata, rounded corners=1pt, minimum height=0.42cm, minimum width=1.2*1.2cm,
+        inner sep=0pt] at (3.8,0) {znak B};
+  \node[lbl, font=\sffamily\scriptsize, text=diagmuted, fill=white] at (0.55,0) {spoczynek};
+  \node[lbl, font=\sffamily\scriptsize, text=diagmuted, fill=white] at (7.2,0) {spoczynek, dłonie w kadrze};
+
+  % --- dłoń w kadrze ---
+  \fill[diaghead!70] (0.5,-1.12) rectangle (10,-0.88);
+  \node[lbl, font=\sffamily\scriptsize, text=diagmuted, anchor=west] at (0.5,-0.72) {także opuszczona};
+
+  % --- prędkość nadgarstka ---
+  \draw[diagline, line width=0.4pt] (0,-2.75) -- (10,-2.75);
+  \draw[diagmuted, dashed, line width=0.4pt] (0,-2.35) -- (10,-2.35)
+    node[lbl, font=\sffamily\tiny, anchor=west, text=diagmuted] {próg ruchu};
+  \draw[diagmuted, dotted, line width=0.5pt] (0,-2.6) -- (10,-2.6)
+    node[lbl, font=\sffamily\tiny, anchor=west, text=diagmuted] {bezruch};
+  \draw[diaghead, line width=0.8pt, smooth] plot coordinates {
+    (0,-2.72) (0.8,-2.71) (1.1,-2.3) (1.4,-1.8) (1.8,-1.95) (2.2,-1.75) (2.55,-2.1) (2.8,-2.65)
+    (3.0,-2.68) (3.2,-2.2) (3.6,-1.85) (4.0,-1.9) (4.4,-2.0) (4.8,-1.9) (5.1,-2.4) (5.4,-2.7)
+    (5.8,-2.72)};
+  \draw[diaghead, line width=0.8pt] (5.8,-2.72) -- (10,-2.72);
+
+  % --- faza migania ---
+  \fill[fillapp, draw=diagline, line width=0.4pt] (1.25,-3.55) rectangle (6.1,-3.25);
+  \node[lbl, font=\sffamily\scriptsize] at (3.7,-3.4) {otwarta};
+  \draw[diagline, -{Stealth[length=1.5mm]}] (6.1,-3.75) -- (6.1,-3.58);
+  \node[lbl, font=\sffamily\tiny, anchor=north] at (6.1,-3.72) {0,8 s bez ruchu};
+
+  % --- segmentacja po pauzie: jeden segment do zniknięcia dłoni ---
+  \fill[fillfront, draw=diagline, line width=0.4pt] (0.7,-4.55) rectangle (10,-4.25);
+  \node[lbl, font=\sffamily\scriptsize] at (5.4,-4.4) {jeden segment, decyzja dopiero po zniknięciu dłoni};
+
+  % --- segmentacja po ruchu ---
+  \fill[fillfront, draw=diagline, line width=0.4pt] (1.15,-5.55) rectangle (2.95,-5.25);
+  \fill[fillfront, draw=diagline, line width=0.4pt] (3.2,-5.55) rectangle (5.55,-5.25);
+  \foreach \x/\t in {2.95/A, 5.55/B} {
+    \fill[diaghead] (\x,-5.4) circle (2.2pt);
+    \node[lbl, font=\sffamily\scriptsize, anchor=south] at (\x,-5.22) {\t};
+  }
+
+  % --- okno w fazie migania: oceny co 0,16 s, okno 1,2 s ---
+  \foreach \x in {1.4,1.56,...,6.0} \draw[diagmuted, line width=0.4pt] (\x,-6.52) -- (\x,-6.28);
+  \draw[diaghead, line width=0.6pt, |-|] (1.3,-6.72) -- (2.5,-6.72)
+    node[lbl, font=\sffamily\tiny, anchor=west] {okno 1,2 s przed decyzją A};
+  \foreach \x/\t in {2.5/A, 4.2/B} {
+    \fill[diaghead] (\x,-6.4) circle (2.2pt);
+    \node[lbl, font=\sffamily\scriptsize, anchor=south] at (\x,-6.25) {\t};
+  }
+  \node[lbl, font=\sffamily\scriptsize, text=diagmuted] at (8.1,-6.4) {brak ocen poza fazą};
+
+  % --- oś czasu ---
+  \draw[diagline, -{Stealth[length=1.5mm]}] (0,-7.0) -- (10.2,-7.0) node[lbl, anchor=west] {$t$ [s]};
+  \foreach \x in {0,2,4,6,8,10} {
+    \draw[diagline] (\x,-6.95) -- (\x,-7.05);
+    \node[lbl, font=\sffamily\scriptsize, anchor=north] at (\x,-7.05) {\x};
+  }
+\end{tikzpicture}

@@ -98,9 +98,9 @@ Platforma nie wykrywa aktywności migowej automatycznie. W każdej klatce
 wykrywa jednak dłonie, a edytor pokazuje ich punkty na nagraniu, co pomaga
 anotatorowi wyznaczyć granice klipu. Robi to człowiek, ponieważ sama obecność
 dłoni w kadrze nie oznacza jeszcze znaku, a klipy służą do uczenia modelu
-i wymagają dokładnych granic. Automatyczne wyznaczanie granic na podstawie
-obecności dłoni zrealizowano w prototypie badawczym, w trybie segmentacji
-znaków rozdzielonych pauzą (podrozdział~\ref{sec:realtime-segmentation}).
+i wymagają dokładnych granic. Automatyczne wykrywanie aktywności na podstawie
+obecności i ruchu dłoni zrealizowano w rozpoznawaniu ze strumienia kamery
+(podrozdział~\ref{sec:realtime-segmentation}).
 
 \subsection{Architektura systemu i stos technologiczny}
 \label{sec:annotation-system-architecture}
@@ -485,8 +485,8 @@ Podczas anotacji w edytorze użytkownik nie modyfikuje samego nagrania ani pliku
 \texttt{.npy}, lecz zapisuje w bazie danych etykiety klipów określające klasę
 gestu oraz indeksy klatki początkowej i końcowej (np.\ klatki 2--4 dla gestu
 \texttt{HELLO} oraz klatki 6--7 dla gestu \texttt{BYE}). Przedziały te służą
-następnie do wycinania odpowiednich fragmentów macierzy podczas eksportu zbioru
-danych. Klatki bez detekcji (jak klatka~5) pozostają w pliku jako
+następnie do wycinania odpowiednich fragmentów macierzy w treningu modelu
+(podrozdział~\ref{sec:annotation-export}). Klatki bez detekcji (jak klatka~5) pozostają w pliku jako
 wiersze wartości \texttt{NaN}, a ich uzupełnianie przez interpolację wykonywane
 jest dopiero na etapie przetwarzania wstępnego przed trenowaniem modelu
 (podrozdział~\ref{sec:gloss-recognition-preprocessing}).
@@ -574,18 +574,18 @@ w trzech etapach:
 \end{enumerate}
 
 \subsubsection{Asynchroniczny eksport zbiorów danych}
-Po utworzeniu zlecenia eksportu (\texttt{POST /api/v1/export-dataset-jobs/}) ze
-wskazaniem formatu proces roboczy uruchamia zadanie
-\texttt{export\_dataset\_task}:
+\label{sec:annotation-export}
+Po utworzeniu zlecenia eksportu (\texttt{POST /api/v1/export-dataset-jobs/})
+proces roboczy uruchamia zadanie \texttt{export\_dataset\_task}:
 \begin{enumerate}
   \item zmienia status zlecenia na \texttt{processing} i pobiera nagrania
         zbioru wraz z ich plikami punktów charakterystycznych i klipami;
         nagrania bez klipów są pomijane;
-  \item dla każdego nagrania pobiera plik \texttt{.npy} z S3 i wycina z niego
-        klatki każdego klipu (od klatki początkowej do końcowej włącznie),
-        zapisując każdy klip jako osobny plik
-        \texttt{\{id\_nagrania\}\_\{id\_klipu\}.npy} w katalogu nazwanym
-        nazwą klasy gestu;
+  \item dla każdego nagrania pobiera plik \texttt{.npy} z S3 i zapisuje
+        w katalogu \texttt{sequences/\allowbreak\{id\_nagrania\}/} całe
+        nagranie, czasy jego klatek oraz listę klipów z glosą i granicami
+        (klatki od początkowej do końcowej włącznie, przycięte do długości
+        nagrania, oraz odpowiadające im czasy);
   \item jeżeli w zbiorze nie wyeksportowano żadnego klipu, kończy zlecenie
         błędem trwałym;
   \item pakuje pliki do archiwum ZIP, przesyła je do S3
@@ -594,14 +594,19 @@ wskazaniem formatu proces roboczy uruchamia zadanie
         z chwili eksportu oraz oznacza zlecenie jako \texttt{done}.
 \end{enumerate}
 
-Dostępne są dwa formaty archiwum (tabela~\ref{tab:export-formats}). Format
-surowy zachowuje pełne dane wraz z czasami klatek i służy do dalszej analizy,
-natomiast format treningowy zawiera dokładnie ten 144-wymiarowy wektor cech,
-który wczytuje potok trenowania modelu rozpoznawania izolowanych glos
+Archiwum ma jeden format (tabela~\ref{tab:export-formats}): całe nagrania
+z punktami charakterystycznymi, czasami klatek i granicami klipów. Z jednego
+archiwum korzystają dwa odbiorcy. Narzędzie treningowe wycina klipy
+i wybiera z nich 144-wymiarowy wektor cech, który wczytuje potok trenowania
+modelu rozpoznawania izolowanych glos
 (podrozdział~\ref{sec:gloss-recognition-preprocessing}): sześć punktów pozy
-górnej części ciała (barki, łokcie i nadgarstki) oraz pełne zbiory punktów obu
-dłoni. Wyeksportowany zbiór może więc trafić do treningu bez dodatkowej
-konwersji.
+górnej części ciała (barki, łokcie i nadgarstki) oraz pełne zbiory punktów
+obu dłoni. Ocena rozpoznawania ciągłego (rozdział~\ref{chap:realtime-recognition})
+korzysta z całych nagrań, razem z przejściami między znakami i okresami
+spoczynku, których same klipy nie zawierają. Wcześniejsze dwa formaty,
+z samymi klipami w pełnym układzie punktów albo w układzie treningowym,
+pozostają tylko w historii eksportów; klipy wycinane z nowego archiwum są
+identyczne z klipami dawnego formatu treningowego.
 
 \begin{center}
   \begin{minipage}{\textwidth}
@@ -609,14 +614,15 @@ konwersji.
     \linespread{1.05}\footnotesize
     \setlength{\tabcolsep}{4pt}
     \renewcommand{\arraystretch}{1.15}
-    \captionof{table}{Formaty archiwum eksportu zbioru danych.}
+    \captionof{table}{Zawartość archiwum eksportu zbioru danych dla jednego nagrania.}
     \label{tab:export-formats}
-    \begin{tabular}{p{2.0cm}p{4.6cm}p{1.8cm}p{5.4cm}}
+    \begin{tabular}{p{4.2cm}p{2.0cm}p{7.6cm}}
       \hline
-      \textbf{Format} & \textbf{Ścieżka pliku w archiwum} & \textbf{Wymiary} & \textbf{Zawartość} \tabularnewline
+      \textbf{Plik w archiwum} & \textbf{Wymiary} & \textbf{Zawartość} \tabularnewline
       \hline
-      \raggedright surowy (\texttt{raw}) & \raggedright\texttt{\{klasa\}/\allowbreak\{nagranie\}\_\{klip\}.npy} & $[F \times 225]$ & \raggedright Dane jak w pliku nagrania (poza i obie dłonie) oraz obok plik \texttt{\{nagranie\}\_\{klip\}\_\allowbreak timestamps.npy} z czasami klatek klipu \tabularnewline
-      \raggedright treningowy (\texttt{training}) & \raggedright\texttt{Features/\allowbreak\{klasa\}/\allowbreak\{nagranie\}\_\{klip\}.npy} & $[F \times 144]$ & \raggedright Punkty pozy 11--16 (18 wartości), lewa dłoń (63) i prawa dłoń (63) w układzie oczekiwanym przez potok trenowania \tabularnewline
+      \raggedright\texttt{sequences/\allowbreak\{nagranie\}/\allowbreak landmarks.npy} & $[F \times 225]$ & \raggedright Punkty całego nagrania: poza i obie dłonie, \texttt{NaN} dla części niewykrytych \tabularnewline
+      \raggedright\texttt{sequences/\allowbreak\{nagranie\}/\allowbreak timestamps.npy} & $[F]$ & \raggedright Chwila wyświetlenia każdej klatki w sekundach \tabularnewline
+      \raggedright\texttt{sequences/\allowbreak\{nagranie\}/\allowbreak clips.json} & -- & \raggedright Identyfikator i nazwa nagrania, liczba klatek, średnia liczba klatek na sekundę oraz lista klipów: glosa, klatka początkowa i końcowa, czas początku i końca \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -874,8 +880,7 @@ pozwalający szybko ocenić zbalansowanie zbioru. Tabelę nagrań można filtrow
 anotacji, a zaznaczone nagrania usunąć lub zlecić dla nich ponowne
 wyznaczenie punktów charakterystycznych. Wybrane nagranie można obejrzeć
 w panelu szczegółów \shotref{4} i otworzyć w edytorze. Z tego widoku
-importowane są też pojedyncze pliki wideo oraz zlecany jest eksport zbioru we
-wskazanym formacie (rysunek~\ref{fig:ui-dataset-videos}b).
+importowane są też pojedyncze pliki wideo oraz zlecany jest eksport zbioru.
 
 Nagrania pozbawione zbioru -- np.\ pozostawione po usunięciu zbioru bez jego
 nagrań -- trafiają do osobnego widoku \textit{Unassigned Videos}, z którego
@@ -883,23 +888,12 @@ można je przypisać do wybranego zbioru.
 
 \begin{figure}[htbp]
   \centering
-  \begin{subfigure}{\textwidth}
-    \centering
-    \markedshot{\textwidth}{figures/annotation-platform/dc-dataset-videos.jpg}{%
-      \shotmark{0.17}{0.80}{1}
-      \shotmark{0.512}{0.80}{2}
-      \shotmark{0.172}{0.60}{3}
-      \shotmark{0.745}{0.60}{4}}
-    \caption{Statystyki zbioru, filtrowana tabela nagrań i panel szczegółów.}
-  \end{subfigure}
-
-  \vspace{3mm}
-  \begin{subfigure}{\textwidth}
-    \centering
-    \includegraphics[width=0.4\textwidth]{figures/annotation-platform/dc-dataset-export.jpg}
-    \caption{Wybór formatu eksportu.}
-  \end{subfigure}
-  \caption{Widok nagrań zbioru danych.}
+  \markedshot{\textwidth}{figures/annotation-platform/dc-dataset-videos.jpg}{%
+    \shotmark{0.17}{0.80}{1}
+    \shotmark{0.512}{0.80}{2}
+    \shotmark{0.172}{0.60}{3}
+    \shotmark{0.745}{0.60}{4}}
+  \caption{Widok nagrań zbioru danych: statystyki zbioru, filtrowana tabela nagrań i panel szczegółów.}
   \label{fig:ui-dataset-videos}
 \end{figure}
 
@@ -1040,7 +1034,7 @@ objęte testami zestawiono w tabeli~\ref{tab:annotation-tests}.
       \hline
       \raggedright Import zbiorów & \raggedright\texttt{test\_dataset\_\allowbreak archive}, \texttt{test\_dataset\_\allowbreak import}, \texttt{test\_import\_\allowbreak rollback} & \raggedright Format archiwum ZIP, import do nowego zbioru, wycofanie zmian i usunięcie plików po błędzie \tabularnewline
       \hline
-      \raggedright Eksport zbiorów & \raggedright\texttt{test\_export\_\allowbreak formats}, \texttt{test\_export\_\allowbreak jobs} & \raggedright Zawartość archiwum w obu formatach, pobieranie i usuwanie eksportów \tabularnewline
+      \raggedright Eksport zbiorów & \raggedright\texttt{test\_export\_\allowbreak formats}, \texttt{test\_export\_\allowbreak jobs} & \raggedright Zawartość archiwum (całe nagranie, czasy klatek, granice klipów), pobieranie i usuwanie eksportów \tabularnewline
       \hline
       \raggedright Kolejka zadań & \raggedright\texttt{test\_task\_\allowbreak queue} & \raggedright Kolejność zapisu zlecenia i publikacji zadania, ponawianie błędów przejściowych, brak ponowień błędów trwałych \tabularnewline
       \hline
