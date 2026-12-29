@@ -312,8 +312,9 @@ jak `*_db_base` i `*_db_custom` w `test_version`; `--thresholds auto` wybiera we
 
 Nagrania z eksportu `sequences` (kilka glos pod rząd, każda oznaczona klipem w DC) są przerzedzane do `--fps`
 (w chwili t bierze się ostatnią klatkę nagrania wyświetloną do t, jak w kamerze) i przechodzą klatka po klatce
-przez `GestureSegmenter` (segmentacja po pauzie), `MotionSegmenter` (segmentacja po zatrzymaniu nadgarstków, nowa)
-i `SlidingWindowRecognizer` (okno przesuwne). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
+przez `GestureSegmenter` (segmentacja po pauzie), `MotionSegmenter` (segmentacja po zatrzymaniu nadgarstków, nowa),
+`SlidingWindowRecognizer` (okno przesuwne) i `PhaseGatedWindowRecognizer` (`faza`: okno oceniane tylko w fazie
+migania, gdy uniesiony nadgarstek się rusza; tak działa `model-service`). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
 remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
 
 - Parametry są w sekundach (`GRIDS` w `continuous.py`) i przeliczane na klatki dla tempa strumienia. Wariant

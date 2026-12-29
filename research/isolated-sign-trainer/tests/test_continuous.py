@@ -102,3 +102,41 @@ def test_motion_segmenter_ends_when_hands_leave():
     stream = [_frame(0.5 + 0.02 * i) for i in range(6)] + [_frame(0, hand=False)] * 2
     results = [recognizer.update(f, not np.isnan(f[18])) for f in stream]
     assert results[-1] is not None
+
+
+def test_phase_opens_on_raised_movement_and_closes_at_rest():
+    from isolated_sign_trainer.recognition import SigningPhase
+
+    phase = SigningPhase(fps=10, open_speed=0.3, open_frames=2, still_speed=0.15, close_frames=3, rest_level=0.8,
+                         smoothing_frames=1)
+
+    def frame(x, y):
+        f = _frame(x)
+        f[19] = y
+        return f
+
+    # Dłoń opuszczona (1 szer. barków pod barkami) i poruszana: faza się nie otwiera.
+    assert not any(phase.update(frame(0.5 + 0.02 * i, 0.7), True) is not None or phase.open for i in range(6))
+    # Dłoń uniesiona i w ruchu: otwiera się po 2 klatkach ruchu.
+    for i in range(3):
+        phase.update(frame(0.6 + 0.02 * i, 0.5), True)
+    assert phase.open
+    # Bezruch przez 3 klatki zamyka fazę (pierwsza klatka w miejscu jeszcze ma ruch względem poprzedniej).
+    closed = [phase.update(frame(0.66, 0.5), True) for _ in range(4)]
+    assert closed[-1] is False and not phase.open
+
+
+def test_gated_window_gives_no_decision_with_hands_at_rest():
+    from isolated_sign_trainer.recognition import PhaseGatedWindowRecognizer, SigningPhase
+
+    recognizer = PhaseGatedWindowRecognizer(encoder_bundle=None, faiss_index=None, train_labels=None,
+                                            id_to_label=None, device="cpu", window_frames=5, step_frames=1,
+                                            stability_window=2, required_votes=2, switch_required_votes=2,
+                                            activity_start_frames=1, cooldown_frames=0,
+                                            phase=SigningPhase(fps=10, smoothing_frames=1))
+    recognizer._encode = lambda seq: RecognitionResult("widzieć", 1.0, 1.0)
+    rest = _frame(0.5)
+    rest[19] = 0.75  # nadgarstek ok. 1,25 szer. barków pod barkami
+    assert all(recognizer.update(rest, True) is None for _ in range(30))
+    signing = [_frame(0.5 + 0.03 * (i % 6)) for i in range(20)]
+    assert any(recognizer.update(f, True) is not None for f in signing)

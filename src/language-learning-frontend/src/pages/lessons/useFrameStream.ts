@@ -6,6 +6,11 @@ import type { GesturePrediction } from '../../types/lesson'
 
 type StreamStatus = 'idle' | 'connecting' | 'streaming' | 'error'
 
+// Kolejna klatka idzie po odpowiedzi na poprzednią (bez kolejki), ale nie częściej niż co MIN_FRAME_MS.
+// model-service przelicza okno przesuwne na sekundy według faktycznego tempa klatek.
+const MIN_FRAME_MS = 66
+const FRAME_WIDTH = 640
+
 function createFrameStreamUrl(language: SignLanguage) {
   const baseUrl = modelServiceUrl.replace(/\/$/, '')
   const url = new URL(`${baseUrl}/api/v1/frames/stream`, window.location.origin)
@@ -51,6 +56,7 @@ export function useFrameStream(
     socketRef.current = socket
     let active = true
     let errorDetail: string | undefined
+    let lastSentAt = 0
 
     const sendFrame = () => {
       const source = video.current
@@ -61,8 +67,10 @@ export function useFrameStream(
       }
       const canvas = canvasRef.current ?? document.createElement('canvas')
       canvasRef.current = canvas
-      canvas.width = 640
-      canvas.height = 360
+      // Proporcje kamery bez zmian: rozciągnięty obraz zmienia położenie punktów względem treningu.
+      const width = Math.min(FRAME_WIDTH, source.videoWidth || FRAME_WIDTH)
+      canvas.width = width
+      canvas.height = Math.round(width * ((source.videoHeight || 360) / (source.videoWidth || FRAME_WIDTH)))
       const context = canvas.getContext('2d')
       if (!context) {
         setStatus('error')
@@ -73,6 +81,7 @@ export function useFrameStream(
       context.drawImage(source, 0, 0, canvas.width, canvas.height)
       canvas.toBlob((blob) => {
         if (!blob || socket.readyState !== WebSocket.OPEN) return
+        lastSentAt = performance.now()
         socket.send(blob)
       }, 'image/jpeg', 0.7)
     }
@@ -98,7 +107,7 @@ export function useFrameStream(
           setPrediction(message.prediction)
           onPredictionRef.current?.(message.prediction)
         }
-        timerRef.current = window.setTimeout(sendFrame, 100)
+        timerRef.current = window.setTimeout(sendFrame, Math.max(0, MIN_FRAME_MS - (performance.now() - lastSentAt)))
       }
     }
     socket.onerror = () => setStatus('error')

@@ -29,12 +29,14 @@ from isolated_sign_trainer.recognition import (
     TARGET_LEN,
     GestureSegmenter,
     MotionSegmenter,
+    PhaseGatedWindowRecognizer,
+    SigningPhase,
     SlidingWindowRecognizer,
     load_package,
 )
 from isolated_sign_trainer.sequences import Sequence, load_sequences, to_training_features
 
-METHODS = ("segmentacja", "ruch", "okno")
+METHODS = ("segmentacja", "ruch", "okno", "faza")
 TIME_TOLERANCE_S = 0.5
 
 # Siatki w sekundach. Pozostałe parametry: wartości z rozdziału 6 przeliczone na sekundy przy 12,5 klatki/s.
@@ -45,6 +47,11 @@ GRIDS = {
                  still_s=[0.16, 0.32], min_gesture_s=[0.3, 0.6], max_gesture_s=[6.0]),
     "okno": dict(window_s=[0.4, 0.8, 1.2, 1.6], step_s=[0.08, 0.16, 0.32], votes=["2/3", "3/4"],
                  min_score=[0.6, 0.75, 0.85], activity_end_s=[0.24], cooldown_s=[0.24]),
+    # Okno z ustawieniem wybranym dla model-service, oceniane tylko w fazie migania (siatka dotyczy fazy;
+    # rest_level 99 = bez linii spoczynku).
+    "faza": dict(window_s=[1.2], step_s=[0.16], votes=["3/4"], min_score=[0.85], activity_end_s=[0.24],
+                 cooldown_s=[0.24], open_speed=[0.2, 0.3, 0.5], still_speed=[0.1, 0.2],
+                 close_s=[0.4, 0.8, 1.2], rest_level=[0.6, 0.8, 1.0, 99.0]),
 }
 
 
@@ -76,6 +83,12 @@ def recognizer_kwargs(method: str, params: dict, fps: float) -> dict:
                     still_speed=params["still_speed"], still_frames=frames(params["still_s"], fps),
                     min_gesture_frames=frames(params["min_gesture_s"], fps),
                     max_buffer_frames=frames(params["max_gesture_s"], fps), fps=fps, target_len=TARGET_LEN)
+    if method == "faza":
+        kwargs = recognizer_kwargs("okno", params, fps)
+        kwargs["phase"] = SigningPhase(fps=fps, open_speed=params["open_speed"], still_speed=params["still_speed"],
+                                       close_frames=frames(params["close_s"], fps), rest_level=params["rest_level"],
+                                       open_frames=frames(0.16, fps))
+        return kwargs
     required, window = (int(v) for v in params["votes"].split("/"))
     base = {k: v for k, v in SLIDING_PARAMS.items()}
     base.update(window_frames=frames(params["window_s"], fps, minimum=2),
@@ -153,11 +166,15 @@ class Engine:
             recognizer = GestureSegmenter(**common, **kwargs)
         elif method == "ruch":
             recognizer = MotionSegmenter(**common, **kwargs)
+        elif method == "faza":
+            recognizer = PhaseGatedWindowRecognizer(**common, **kwargs, is_custom_database=self.index_kind == "custom")
         else:
             recognizer = SlidingWindowRecognizer(**common, **kwargs, is_custom_database=self.index_kind == "custom")
 
         position = {"i": 0}
-        recognize = recognizer._recognize
+        # Pamiętany jest sam wynik enkodera (metoda ENCODE_METHOD), a nie decyzja bramki fazy migania.
+        encode_method = getattr(recognizer, "ENCODE_METHOD", "_recognize")
+        recognize = getattr(recognizer, encode_method)
 
         def cached(sequence):
             end = position["i"]
@@ -166,7 +183,7 @@ class Engine:
                 self.cache[key] = recognize(sequence)
             return self.cache[key]
 
-        recognizer._recognize = cached
+        setattr(recognizer, encode_method, cached)
         decisions = []
         for i, (feature_vector, hand) in enumerate(zip(stream.features, stream.hands)):
             position["i"] = i
