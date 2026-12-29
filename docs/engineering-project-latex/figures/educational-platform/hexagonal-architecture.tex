@@ -1,0 +1,82 @@
+%% Architektura heksagonalna pojedynczego modułu backendu (rysunek fig:edu-hexagonal-architecture).
+%% Kolory: figures/thesis-style.tex.
+\begin{tikzpicture}[
+  hexout/.style={draw=diagline, line width=0.65pt, fill=fillfront},
+  hexmid/.style={draw=diagline, line width=0.65pt, fill=fillapp},
+  hexin/.style={draw=diaghead, line width=0.9pt, fill=white},
+  portbox/.style={draw=diaghead, line width=0.6pt, rounded corners=2pt, fill=white,
+                  minimum width=1.12cm, minimum height=1.45cm, align=center,
+                  font=\sffamily\scriptsize, inner sep=2pt},
+  adptbox/.style={draw=diagline, line width=0.6pt, rounded corners=2pt, fill=filldata,
+                  minimum width=1.12cm, minimum height=1.45cm, align=center,
+                  font=\sffamily\scriptsize, inner sep=2pt},
+  dep/.style={-{Stealth[length=1.8mm]}, draw=diaghead, line width=0.75pt},
+]
+  % --- trzy współśrodkowe sześciokąty (wierzchołek u góry) ---
+  \def\Rout{5.00}
+  \def\Rmid{3.30}
+  \def\Rin{1.55}
+
+  \draw[hexout]
+    (90:\Rout) -- (150:\Rout) -- (210:\Rout) -- (270:\Rout) -- (330:\Rout) -- (30:\Rout) -- cycle;
+  \draw[hexmid]
+    (90:\Rmid) -- (150:\Rmid) -- (210:\Rmid) -- (270:\Rmid) -- (330:\Rmid) -- (30:\Rmid) -- cycle;
+  \draw[hexin]
+    (90:\Rin) -- (150:\Rin) -- (210:\Rin) -- (270:\Rin) -- (330:\Rin) -- (30:\Rin) -- cycle;
+
+  % --- przerywana granica między presentation/ a infrastructure/ w zewnętrznym pierścieniu ---
+  \draw[draw=diagline, dashed, line width=0.5pt] (0,\Rmid) -- (0,\Rout);
+  \draw[draw=diagline, dashed, line width=0.5pt] (0,-\Rmid) -- (0,-\Rout);
+
+  % --- etykiety stron (Inbound / Outbound) ---
+  \node[font=\sffamily\footnotesize\bfseries, text=diaghead] at (-4.35, 3.80) {Strona wejściowa};
+  \node[font=\sffamily\scriptsize, text=diagmuted] at (-4.35, 3.43) {(\emph{Inbound / Driving})};
+  \node[font=\sffamily\footnotesize\bfseries, text=diaghead] at (4.35, 3.80) {Strona wyjściowa};
+  \node[font=\sffamily\scriptsize, text=diagmuted] at (4.35, 3.43) {(\emph{Outbound / Driven})};
+
+  % --- opisy warstw w sześciokątach ---
+  \node[align=center, font=\sffamily\footnotesize] at (-1.68, 3.22)
+    {\textbf{Prezentacja}\\\textcolor{diagmuted}{\scriptsize\texttt{presentation/}}};
+  \node[align=center, font=\sffamily\footnotesize] at (1.68, 3.22)
+    {\textbf{Infrastruktura}\\\textcolor{diagmuted}{\scriptsize\texttt{infrastructure/}}};
+
+  \node[align=center, font=\sffamily\footnotesize] at (0, 2.22)
+    {\textbf{Aplikacja}\\\textcolor{diagmuted}{\scriptsize\texttt{application/}}};
+
+  \node[align=center, font=\sffamily\footnotesize] at (0, 0.0)
+    {\textbf{\textcolor{diaghead}{Domena}}\\\textcolor{diagmuted}{\scriptsize\texttt{domain/}}\\[2pt]
+     \textcolor{diagline}{\scriptsize encje, obiekty}\\[-1pt]
+     \textcolor{diagline}{\scriptsize wartości, wyjątki}};
+
+  \node[align=center, font=\sffamily\scriptsize, text=diagline] at (0, -2.25)
+    {serwisy aplikacyjne,\\komendy i DTO};
+
+  % --- porty i adaptery ---
+  \node[adptbox] (adpt_in)  at (-3.62, 0) {\textbf{Adapter}\\sterujący\\\textcolor{diagmuted}{\tiny FastAPI}};
+  \node[portbox] (port_in)  at (-2.12, 0) {\textbf{Port}\\wejściowy\\\textcolor{diagmuted}{\tiny\texttt{interfaces}}};
+  \node[portbox] (port_out) at ( 2.12, 0) {\textbf{Port}\\wyjściowy\\\textcolor{diagmuted}{\tiny\texttt{repositories}}};
+  \node[adptbox] (adpt_out) at ( 3.62, 0) {\textbf{Adapter}\\wtórny\\\textcolor{diagmuted}{\tiny ORM, OAuth}};
+
+  % --- aktorzy zewnętrzni ---
+  \node[box=fillfront, minimum width=2.45cm, minimum height=1.35cm] (client) at (-7.65, 0)
+    {\boxtitle{Klient (SPA)}{HTTP / JSON \\ Bearer JWT}};
+  \node[box=filldata, minimum width=2.45cm, minimum height=1.35cm] (ext) at (7.65, 0)
+    {\boxtitle{Zasoby zewnętrzne}{PostgreSQL~17 \\ Google OAuth~2.0}};
+
+  % --- połączenia i kierunek zależności (do wewnątrz) ---
+  \draw[call] (client.east) -- node[lbl, above, pos=0.45] {żądanie} (adpt_in.west);
+  \draw[dep]  (adpt_in.east) -- (port_in.west);
+  \draw[dep]  (port_in.east) -- (-1.35, 0);
+
+  \draw[dep]  (adpt_out.west) -- (port_out.east);
+  \draw[dep]  (port_out.west) -- (1.35, 0);
+  \draw[call] (adpt_out.east) -- node[lbl, above, pos=0.55] {SQL / HTTPS} (ext.west);
+
+  % --- legenda kierunku zależności u dołu ---
+  \draw[dep] (-4.5, -5.30) -- (-1.1, -5.30);
+  \draw[dep] ( 4.5, -5.30) -- ( 1.1, -5.30);
+  \node[font=\sffamily\scriptsize, text=diaghead, align=center] at (0, -5.30)
+    {\textbf{Zależności}};
+  \node[font=\sffamily\scriptsize, text=diagmuted, align=center] at (0, -5.70)
+    {Reguła zależności: kod warstw zewnętrznych zależy wyłącznie od warstw wewnętrznych (ku domenie)};
+\end{tikzpicture}
