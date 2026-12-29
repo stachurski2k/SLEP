@@ -18,15 +18,18 @@ zbudowane i działają razem:
   \item platforma data-collection (rozdział~\ref{chap:annotation-platform})
         gromadzi nagrania z kamery, plików i archiwów ZIP, sprowadza je do
         jednego formatu, wyznacza punkty charakterystyczne i eksportuje
-        opisane klipy w formacie wczytywanym bezpośrednio przez trening;
+        opisane nagrania, z których trening wycina klipy, a ocena
+        rozpoznawania ciągłego korzysta z całych nagrań;
   \item enkoder Transformer uczony metrycznie, porównany z czterema
         enkoderami rekurencyjnymi, osiągnął 91,11\% dokładności
         wyszukiwania 1-NN na podzbiorze 32 glos zbioru ASL Citizen, a każda
         klasa uzyskała czułość powyżej 0,75
         (rozdział~\ref{chap:isolated-gloss-recognition});
-  \item rozpoznawanie ze strumienia kamery 7 glos PJM rozpoznało poprawnie 41 z 42 prób
-        w trybie segmentacji i 26 z 42 prób w trybie okna przesuwnego, przy czasie odpowiedzi
-        serwera ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
+  \item rozpoznawanie ze strumienia kamery zamienia miganie 7 glos PJM na zapis
+        glosowy: na nagraniach kilku glos migających pod rząd okno przesuwne w fazie
+        migania osiągnęło WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk
+        między znakami, a segmentacja po pauzie przy płynnym miganiu gubiła
+        większość znaków; czas odpowiedzi serwera wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
         rozpoznawana z kamery przez usługę \texttt{model-service}; działy kursu
@@ -55,20 +58,20 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 3 & \raggedright Wybór architektur i technologii & \raggedright zrealizowany & \raggedright Decyzje z odrzuconymi wariantami, porównanie pięciu enkoderów \tabularnewline
       \raggedright 4 & \raggedright Specyfikacja modułów zbierania danych & \raggedright zrealizowany & \raggedright Format wideo H.264 z czasami klatek, wymagania sprzętowe \tabularnewline
       \raggedright 5 & \raggedright Moduł zbierania danych (wideo i zdjęcia) & \raggedright zrealizowany & \raggedright Wyłącznie wideo, z uzasadnieniem w podrozdziale~\ref{sec:concept-decisions} \tabularnewline
-      \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Moduł anotacji wykrywa dłonie w każdej klatce, a granice klipów wyznacza anotator (uzasadnienie w podrozdziale~\ref{sec:annotation-standard}); automatycznie wyznacza je tryb segmentacji w prototypie badawczym \tabularnewline
+      \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Moduł anotacji wykrywa dłonie w każdej klatce, a granice klipów wyznacza anotator (uzasadnienie w podrozdziale~\ref{sec:annotation-standard}); automatyczne wykrywanie aktywności działa w rozpoznawaniu ze strumienia (podrozdział~\ref{sec:realtime-segmentation}) \tabularnewline
       \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
-      \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Segmentacja po pauzie, 41 z 42 poprawnych prób w teście z kamerą \tabularnewline
-      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright częściowo & \raggedright Wynikiem jest sekwencja glos; segmentacja rozpoznała 41 z 42 prób, okno przesuwne (bez pauz) 26 z 42; tłumaczenie glos na zdania pozostaje kierunkiem dalszych prac \tabularnewline
+      \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Trzy kryteria aktywności (obecność dłoni, zatrzymanie ruchu, faza migania) porównane na 28 nagraniach ciągłych (podrozdział~\ref{sec:realtime-experiments}) \tabularnewline
+      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
       \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
-      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Zmierzono skuteczność obu trybów, czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczbę klatek na sekundę (podrozdział~\ref{sec:realtime-performance}); wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
+      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczba klatek na sekundę (podrozdział~\ref{sec:realtime-performance}) oraz skuteczność metod przy 12,5 i 30 klatkach na sekundę; czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
       \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright niezrealizowany & \raggedright Testy obejmują backendy aplikacji; brak testów komunikacji interfejsu z \texttt{model-service} \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
 
-\todo[inline]{DO UZUPEŁNIENIA: po dodaniu wyników PJM (podrozdziały~\ref{sec:gloss-recognition-pjm} i~\ref{sec:gloss-recognition-transfer}), pomiarów wydajności (podrozdział~\ref{sec:realtime-performance}) i testów integracyjnych (podrozdział~\ref{sec:edu-platform-verification}) zaktualizować punkty 7, 12 i 13 tabeli oraz listę wyników powyżej.}
+\todo[inline]{DO UZUPEŁNIENIA: po dodaniu testów integracyjnych (podrozdział~\ref{sec:edu-platform-verification}) zaktualizować punkt 13 tabeli.}
 
 \subsection{Ograniczenia}
 \label{sec:conclusions-limitations}
@@ -118,16 +121,18 @@ eksport zbioru, lecz ma kilka znanych ograniczeń:
 Ograniczenia rozpoznawania ze strumienia kamery
 (rozdział~\ref{chap:realtime-recognition}) i całego systemu:
 \begin{itemize}
-  \item testy z kamerą objęły 42 próby na tryb, 7 glos i jedną osobę migającą,
-        więc pokazują działanie obu trybów, ale nie pozwalają na ocenę statystyczną
-        ani na ocenę na osobach spoza treningu;
-  \item okno przesuwne ma pięć klatek, czyli przy osiąganym tempie ok. 0{,}4~s ruchu;
-        rozpoznaje więc ułożenia rąk mijane w drodze do znaku i w testach myliło się
-        w 16 z 42 prób, często wskazując \texttt{PRZEPRASZAM}; parametry okna są
-        wyrażone w klatkach, więc ich znaczenie zależy od tempa strumienia;
-  \item wdrożona usługa korzysta z okna przesuwnego o tych samych parametrach,
-        przy tempie poniżej 10 klatek na sekundę, i nie stosuje okresu chłodzenia
-        obecnego w prototypie;
+  \item ocena na nagraniach ciągłych objęła 7 glos, jedną osobę migającą
+        i 56 wystąpień glos na protokół; nie wiadomo, czy nagrania tej osoby są
+        w zbiorze treningowym, więc wynik nie jest oceną na nowych osobach,
+        a różnica jednego, dwóch znaków zmienia WER o 2--4 punkty procentowe;
+  \item sekwencje ułożono pod kątem pokrycia przejść między glosami, a nie jako
+        naturalne wypowiedzi, co utrudniało płynne miganie;
+  \item nagrania prawie nie zawierają dłuższego spoczynku, więc fałszywych decyzji
+        przy rękach w spoczynku nie zmierzono liczbowo; progi fazy migania wybrano
+        jako najostrzejsze bez straty WER, a ich działanie w spoczynku sprawdzono
+        tylko w praktyce;
+  \item parametry dobrano na tych samych 28 nagraniach, na których je oceniono
+        (walidacja krzyżowa po sekwencjach ogranicza, ale nie usuwa tego wpływu);
   \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
         niemanualne, takie jak mimika i ruch ust;
   \item trening i publikacja modelu są uruchamiane ręcznie komendami narzędzia
@@ -191,9 +196,10 @@ następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
         był dostępny bez narzędzi wiersza poleceń;
   \item lekcje wprowadzające nowe znaki przed ćwiczeniem, z nagraniem
         wzorcowym wykonania gestu;
-  \item dostrojenie okna przesuwnego: parametry wyrażone w sekundach zamiast
-        klatek i dobrane na zapisanych strumieniach z ciągłymi sekwencjami wielu
-        znaków, które pozwalają porównywać ustawienia bez ponownego nagrywania;
+  \item poszerzenie oceny rozpoznawania ciągłego o kolejne osoby migające,
+        naturalne wypowiedzi i nagrania spoczynku (fałszywe decyzje na minutę);
+        zebrane nagrania ciągłe z anotacją glos mogą też posłużyć jako punkt
+        wyjścia do uczenia z funkcją CTC;
   \item pomiary i optymalizacja opóźnienia rozpoznawania, w tym uruchomienie
         MediaPipe na GPU lub w przeglądarce (do serwera trafiałyby wtedy same punkty
         charakterystyczne zamiast obrazu), oraz testy integracyjne interfejsu z usługą

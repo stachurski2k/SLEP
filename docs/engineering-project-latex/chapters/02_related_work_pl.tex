@@ -273,9 +273,10 @@ ciągłych opisanych glosami, którego dla PJM w postaci gotowej do uczenia
 brakuje (podrozdział~\ref{sec:existing-systems-benchmarks}).
 
 Rozdział~\ref{chap:realtime-recognition} korzysta z wykrywania aktywności
-i okna przesuwnego w najprostszej postaci: aktywność rozpoznaje się po
-obecności dłoni w kadrze, a gesty rozdzielone pauzą wycina się jako osobne
-segmenty. Uczenie z funkcją CTC pozostaje kierunkiem dalszych prac
+i okna przesuwnego w prostej postaci, bez osobnego modelu: aktywność
+rozpoznaje się po obecności dłoni w kadrze, po ruchu nadgarstków i po ich
+położeniu względem barków, a enkoder izolowanych glos ocenia kolejne okna
+strumienia. Uczenie z funkcją CTC pozostaje kierunkiem dalszych prac
 (podrozdział~\ref{sec:conclusions-future-work}).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

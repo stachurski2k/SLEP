@@ -735,8 +735,10 @@ na wolną parę żądanie otrzymuje odpowiedź HTTP~503.
 
 Strumień z kamery jest obsługiwany przez WebSocket. Każde połączenie otrzymuje
 własną parę detektorów oraz stan okna przesuwnego, które są zwalniane po
-zamknięciu połączenia. Pula wykorzystywana do plików wideo działa niezależnie
-od tych sesji.
+zamknięciu połączenia. Detektory dostają jako znacznik czasu rzeczywisty
+czas przyjścia klatki, a dłonie i poza są wyznaczane równolegle w dwóch
+wątkach. Pula wykorzystywana do plików wideo działa niezależnie od tych
+sesji.
 
 \subsubsection{Potok przetwarzania nagrania i wnioskowania}
 Przebieg rozpoznawania gestu i przekazania etykiety do API lekcji przedstawiono
@@ -786,12 +788,17 @@ wynik zawierający etykietę oraz miary podobieństwa. Serwis udostępnia też
         się znajdzie; tylko przy słowniku z jedną klasą \texttt{margin} ma
         wartość \texttt{null}. Wynik zawiera pola
         \texttt{label}, \texttt{score} i \texttt{margin}.
-  \item \textbf{Stabilizacja strumienia} -- sesja przechowuje domyślnie okno
-        pięciu klatek z wykrytą dłonią i sprawdza kolejne predykcje co dwie
-        takie klatki. Odrzuca wyniki o \texttt{score} poniżej 0,75 lub
-        \texttt{margin} poniżej 0,03. Etykieta jest zwracana po uzyskaniu
-        co najmniej dwóch zgodnych wyników w buforze głosów. Trzy kolejne
-        klatki bez wykrytej dłoni zerują stan okna.
+  \item \textbf{Stabilizacja strumienia} -- sesja (\texttt{app/streaming.py})
+        realizuje okno przesuwne w fazie migania
+        (podrozdział~\ref{sec:realtime-window}) z parametrami wybranymi
+        w ocenie na nagraniach ciągłych (tabela~\ref{tab:realtime-parameters}):
+        okno 1,2~s oceniane co 0,16~s, 3 zgodne wyniki z 4, \texttt{score}
+        co najmniej 0,85, faza migania zamykana po 0,8~s bez ruchu. Parametry
+        są w sekundach w ustawieniach \texttt{MODEL\_SERVICE\_STREAM\_*},
+        a sesja przelicza je na klatki według tempa strumienia mierzonego
+        z czasów przyjścia klatek. Logika decyzji jest taka sama jak w kodzie
+        użytym w ocenie: te same 28 nagrań ciągłych przepuszczone przez sesję
+        serwisu przy 12,5 klatki na sekundę daje dokładnie te same decyzje.
   \item \textbf{Integracja z lekcją} -- przeglądarka przekazuje rozpoznaną
         etykietę do \texttt{POST /api/v1/exercises/\allowbreak\{id\}/validate}.
         Po ukończeniu wszystkich ćwiczeń wywołuje osobny punkt końcowy
@@ -1020,8 +1027,8 @@ Przebieg interakcji obejmuje następujące kroki:
         użytkownika o zgodę na dostęp do kamery.
   \item Komponent \texttt{useFrameStream} otwiera połączenie WebSocket
         z serwisem modelu. Po potwierdzeniu gotowości obraz z podglądu jest
-        zapisywany na płótnie i przesyłany jako klatki JPEG o rozmiarze
-        $640 \times 360$ pikseli.
+        zapisywany na płótnie i przesyłany jako klatki JPEG o szerokości
+        640 pikseli i proporcjach obrazu z kamery.
   \item Po odpowiedzi serwisu przeglądarka planuje wysłanie kolejnej klatki.
         Serwis może dołączyć stabilną predykcję do potwierdzenia odbioru.
         Dla ćwiczenia pobranego z API etykieta jest przesyłana do punktu
@@ -1160,9 +1167,13 @@ wideo jest gotowy, współdzielony hook \texttt{useFrameStream} nawiązuje
 połączenie WebSocket z punktem końcowym \texttt{/api/v1/\allowbreak frames/\allowbreak stream}
 serwisu \texttt{model-service}, podając wybrany język. Po odebraniu komunikatu gotowości
 (\texttt{ready}) klient zrzuca obraz z kamery na pomocniczy element
-\texttt{canvas} o rozdzielczości $640 \times 360$~px, koduje klatkę jako
-JPEG (jakość $0{,}7$) i po każdym potwierdzeniu odbioru
-(\texttt{frame\_received}) wysyła kolejną po upływie 100~ms. W prawym górnym
+\texttt{canvas} o szerokości 640~px i proporcjach obrazu z kamery, bo
+rozciągnięty obraz zmieniałby położenie punktów charakterystycznych względem
+danych treningowych. Klatkę koduje jako JPEG (jakość $0{,}7$), a kolejną
+wysyła zaraz po potwierdzeniu odbioru poprzedniej (\texttt{frame\_received}),
+nie wcześniej jednak niż 66~ms po jej wysłaniu, czyli najwyżej ok. 15 klatek
+na sekundę. Klatki nie czekają w kolejce, a tempo zależy od czasu odpowiedzi
+serwisu. W prawym górnym
 rogu podglądu wyświetlany jest bieżący stan połączenia (uruchamianie kamery,
 łączenie z modelem, aktywna analiza na żywo albo błąd połączenia, np.\ brak
 modelu dla wybranego języka).
@@ -1180,7 +1191,11 @@ rzeczywistym:
         z bieżącej sesji (wraz ze wskaźnikami \texttt{score} i \texttt{margin}
         oraz licznikiem wpisów w nagłówku). Użytkownik może usunąć ostatni wpis
         (\emph{Remove last}) lub wyczyścić całą listę (\emph{Clear all}), co
-        ułatwia sekwencyjne testowanie kolejnych znaków.
+        ułatwia sekwencyjne testowanie kolejnych znaków. Przycisk
+        \emph{Speak all} odczytuje całą listę syntezą mowy przeglądarki
+        (Web Speech API), a przełącznik \emph{Read aloud} odczytuje każdą
+        nową glosę zaraz po rozpoznaniu; glosy PJM czyta głos polski, a ASL
+        angielski.
 \end{itemize}
 
 Po opuszczeniu widoku komponent zamyka połączenie WebSocket, zatrzymuje
