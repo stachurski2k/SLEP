@@ -61,11 +61,6 @@ platformy do zbierania i anotacji danych z podrozdziału~\ref{sec:annotation-bac
   \end{minipage}
 \end{center}
 
-\section{Instrukcja uruchomienia}
-\label{app:setup}
-
-\todo[inline]{DO UZUPEŁNIENIA: uruchomienie całego systemu (Docker Compose, wariant z GPU), wymagane zmienne środowiskowe i pierwsze logowanie; bez opisu instalacji narzędzi powszechnie znanych.}
-
 \section{Zasoby projektu}
 \label{app:project-resources}
 
@@ -75,3 +70,18 @@ i tłumaczenia (rozdziały~\ref{chap:isolated-gloss-recognition}--\ref{chap:real
 są dostępne w publicznym repozytorium projektu w serwisie GitHub:
 \url{https://github.com/stachurski2k/SLEP}, gdzie znajduje się również tablica
 projektowa wykorzystywana do zarządzania pracami.
+
+Instrukcja uruchomienia systemu znajduje się w pliku \texttt{README.md}
+w katalogu głównym repozytorium. Cały system, czyli obie platformy, usługę
+\texttt{model-service}, bazę danych, magazyn plików i dokumentację, uruchamia
+jedno polecenie (\texttt{make up}, a w systemie Windows skrypt
+\texttt{start.ps1}), które buduje i startuje kontenery Docker Compose;
+wariant \texttt{make up-gpu} przydziela usłudze rozpoznawania kartę graficzną
+NVIDIA. Plik podaje też adresy aplikacji, domyślne konta administratora
+do pierwszego logowania i token potrzebny do podmiany modeli z panelu
+administratora. Ten sam plik wprowadza w projekt nowe osoby w zespole: opisuje
+ideę systemu, przepływ danych między jego częściami, zasady pracy
+w repozytorium oraz polecenia uruchamiające testy. Szczegółową dokumentację
+konfiguracji, interfejsów API i architektury zawiera katalog
+\texttt{docs/\allowbreak site}, serwowany po uruchomieniu systemu pod adresem
+\url{http://localhost:8088}.
