@@ -4,7 +4,7 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 
 ## Komendy
 - Środowisko: `uv sync` (z testami `uv sync --group dev`); Python 3.12, torch z CUDA 12.6.
-- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `thesis-figures`, `publish`, `upload`, `release`, `live`.
+- Wejście: `uv run python -m isolated_sign_trainer <polecenie>`. Dostępne polecenia: `fetch`, `extract`, `check`, `train`, `evaluate`, `report`, `compare`, `thesis-figures`, `publish`, `upload`, `release`, `live`, `continuous-eval`.
 - Testy: `uv run python -m pytest -q tests`.
 
 ## Zgodność z test_version i model-service
@@ -27,3 +27,4 @@ Obowiązują też zasady z głównego `AGENTS.md`. Pakiet trenuje, ocenia i publ
 ## Dokumentacja
 - Zmiana poleceń, formatu przebiegu albo pakietu aktualizuje `README.md` w tym samym commicie.
 - Zmiana tego, co trafia do model-service (format pakietu, sposób publikacji), aktualizuje też `docs/site/model-service.html`. Zmiana roli katalogu w repozytorium aktualizuje `docs/site/overview.html`.
+- `continuous-eval` (`continuous.py`) odtwarza nagrania ciągłe przez te same klasy rozpoznawania co `live`; nie zmieniaj ich logiki pod ocenę. Parametry w sekundach są w `GRIDS`, a wyniki do pracy to wariant `dobrane` z walidacji krzyżowej (nie ustawienie najlepsze na wszystkich danych).

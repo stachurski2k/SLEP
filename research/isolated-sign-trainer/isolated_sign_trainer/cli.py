@@ -96,6 +96,19 @@ def main(argv=None):
     p.add_argument("--eval", action="store_true",
                    help="katalogi to wyniki `evaluate`: macierz pomyłek, t-SNE i krzywa wzorców (pjm-*)")
     p.add_argument("--live", action="store_true", help="argumenty to CSV z testów `live` (rozdział 6)")
+    p.add_argument("--continuous", action="store_true",
+                   help="argument to katalog wyników `continuous-eval` (rozdział 6, nagrania ciągłe)")
+
+    p = sub.add_parser("continuous-eval", help="ocena rozpoznawania ciągłego na nagraniach z eksportu sequences "
+                                               "(segmentacja, ruch, okno; siatka w sekundach, walidacja krzyżowa)")
+    p.add_argument("--package", required=True, help="pakiet z `publish` albo katalog przebiegu, np. runs/packages/pjm")
+    p.add_argument("--data", required=True, nargs="+", metavar="PROTOKÓŁ=ZIP",
+                   help="nagrania ciągłe: nazwa protokołu i zip eksportu, np. P1=data/dc/PJM-CONTINOUS-1-...zip")
+    p.add_argument("--out", required=True, help="katalog wyników, np. runs/continuous/pjm")
+    p.add_argument("--fps", type=float, default=12.5, help="tempo strumienia (12,5 jak w teście z kamerą)")
+    p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0], help="dodatkowe tempa do porównania")
+    p.add_argument("--methods", nargs="+", default=["segmentacja", "ruch", "okno"],
+                   choices=["segmentacja", "ruch", "okno"])
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
@@ -161,7 +174,10 @@ def main(argv=None):
         compare([Path(r) for r in args.runs], Path(args.out), args.group_by)
     elif args.command == "thesis-figures":
         from isolated_sign_trainer.thesis_figures import thesis_figures, thesis_figures_eval
-        if args.live:
+        if args.continuous:
+            from isolated_sign_trainer.thesis_figures import thesis_figures_continuous
+            thesis_figures_continuous(args.runs[0], args.out)
+        elif args.live:
             from isolated_sign_trainer.thesis_figures import thesis_figures_live
             thesis_figures_live(args.runs, args.out)
         elif args.eval:
@@ -169,6 +185,15 @@ def main(argv=None):
                 thesis_figures_eval(run, args.out)
         else:
             thesis_figures(args.runs, args.out, args.main)
+    elif args.command == "continuous-eval":
+        from isolated_sign_trainer.continuous import continuous_eval
+        data = {}
+        for item in args.data:
+            if "=" not in item:
+                parser.error(f"--data: oczekiwano PROTOKÓŁ=ZIP, jest {item!r}")
+            name, path = item.split("=", 1)
+            data[name] = path
+        continuous_eval(args.package, data, args.out, args.fps, args.compare_fps, args.methods)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.language, args.index_data)

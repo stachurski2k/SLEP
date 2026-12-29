@@ -52,11 +52,12 @@ Dwa katalogi robocze, oba poza gitem:
 | `evaluate` | ocena gotowego enkodera na innym zbiorze, bez treningu | przebieg + zbiór | [katalog oceny](#ocena-evaluate) w `--out` |
 | `report` | robocze wykresy | przebieg, ocena albo CSV z `live` | `<przebieg>/figures/`, `<ocena>/figures/`, `runs/live/live-<sesja>/` |
 | `compare` | tabela średnia ± odchylenie | wiele przebiegów i ocen | [`--out`](#tabela-compare): `table.md/.csv/.tex`, `accuracy.pdf/.png` |
-| `thesis-figures` | rysunki do rozdziałów 5 i 6 pracy | przebiegi (po jednym na enkoder), ocena (`--eval`) albo CSV z `live` (`--live`) | `--out/*.pdf` i `*.png` |
+| `thesis-figures` | rysunki do rozdziałów 5 i 6 pracy | przebiegi (po jednym na enkoder), ocena (`--eval`), CSV z `live` (`--live`) albo wynik `continuous-eval` (`--continuous`) | `--out/*.pdf` i `*.png` |
 | `publish` | pakiet dla model-service | przebieg (Transformer), język + opcjonalnie zbiór na słownik | [pakiet](#pakiet-publish) i `<język>.zip` w `--to` |
 | `upload` | podmiana modelu języka w działającym model-service | pakiet albo `<język>.zip`, token w `MODEL_SERVICE_ADMIN_TOKEN` | nic lokalnie; nowy model w usłudze |
 | `release` | zip do wydania GitHub `models` (pobiera je model-service przy pierwszym starcie) | pakiet albo `<język>.zip` | zasób `<język>.zip` w wydaniu |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
+| `continuous-eval` | ocena rozpoznawania ciągłego: segmentacja po pauzie, segmentacja po ruchu, okno przesuwne | pakiet + zipy `sequences` z nagraniami kilku glos pod rząd | [wyniki](#ocena-ciągła-continuous-eval) w `--out` |
 
 ## Scenariusze
 
@@ -200,6 +201,9 @@ poprzedni model tego języka.
 **`live`**: `--package` (przebieg albo pakiet), `--port` (7860), `--out` (`runs/live`), `--thresholds`
 (`auto` / `base` / `custom`, [niżej](#test-z-kamerą-live)).
 
+**`continuous-eval`**: `--package`, `--data P1=<zip> P2=<zip>` (nazwa protokołu i eksport `sequences`), `--out`,
+`--fps` (tempo strumienia, 12,5 jak w teście z kamerą), `--compare-fps` (domyślnie 30), `--methods`.
+
 **`extract`**: `--videos`, `--out`, `--mediapipe` (katalog z `hand_landmarker.task` i
 `pose_landmarker_full.task`), `--workers`.
 
@@ -303,6 +307,30 @@ podać przy porównywaniu wyników). Progi okna przesuwnego zależą od słownik
 baza podstawowa (`min_score` 0,75), słownik z `publish --index-data` to baza własna (`custom_min_score` 0,1),
 jak `*_db_base` i `*_db_custom` w `test_version`; `--thresholds auto` wybiera według `manifest.json`.
 „Pomiń” zeruje stan rozpoznawania.
+
+### Ocena ciągła (`continuous-eval`)
+
+Nagrania z eksportu `sequences` (kilka glos pod rząd, każda oznaczona klipem w DC) są przerzedzane do `--fps`
+(w chwili t bierze się ostatnią klatkę nagrania wyświetloną do t, jak w kamerze) i przechodzą klatka po klatce
+przez `GestureSegmenter` (segmentacja po pauzie), `MotionSegmenter` (segmentacja po zatrzymaniu nadgarstków, nowa)
+i `SlidingWindowRecognizer` (okno przesuwne). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
+remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
+
+- Parametry są w sekundach (`GRIDS` w `continuous.py`) i przeliczane na klatki dla tempa strumienia. Wariant
+  `rozdział 6` to parametry z pracy w klatkach (`SEGMENTER_PARAMS`, `SLIDING_PARAMS`).
+- Dobór: walidacja krzyżowa po sekwencjach (2 fałdy; ta sama sekwencja we wszystkich protokołach jest w jednym
+  fałdzie). Każde nagranie jest oceniane ustawieniem o najmniejszym WER na drugim fałdzie (wariant `dobrane`).
+  `best_params.json` ma też ustawienie najlepsze na wszystkich danych (do wdrożenia, nie do raportu).
+- Wynik enkodera dla odcinka strumienia jest liczony raz i dzielony między ustawieniami siatki.
+
+```
+<out>/
+├─ summary.csv       tempo × metoda × wariant × protokół: WER, zamiany, usunięcia, wstawienia, score, margines, czas
+├─ decisions.csv     wiersz na glosę z anotacji (zgodność, zamiana, usunięcie) i na wstawienie, z czasem decyzji
+├─ grid.csv          każde ustawienie siatki na każdym fałdzie
+├─ best_params.json  ustawienia dobrane w każdym fałdzie i na wszystkich danych
+└─ config.json       pakiet, dane, siatki, tolerancja
+```
 
 ## Jak czytać wyniki
 

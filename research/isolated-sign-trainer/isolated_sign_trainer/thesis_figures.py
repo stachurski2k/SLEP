@@ -465,3 +465,203 @@ def thesis_figures_live(csv_paths, out):
     live_confusion(rows, modes, labels, out)
     live_score_margin(rows, modes, labels, out)
     live_trial_length(rows, modes, out)
+
+
+# ── rozpoznawanie ciągłe (continuous-eval) ──────────────────────────────────────────────────
+
+CONTINUOUS_METHODS = {"segmentacja": ("Segmentacja po pauzie", HEAD), "ruch": ("Segmentacja po ruchu", "#5A8F6A"),
+                      "okno": ("Okno przesuwne", ACCENT)}
+CONTINUOUS_SHORT = {"segmentacja": "pauza", "ruch": "ruch", "okno": "okno"}
+PROTOCOL_NAMES = {"P1": "z opuszczaniem rąk", "P2": "płynnie"}
+
+
+def _continuous_rows(results_dir, fps=None, variant="dobrane"):
+    import csv
+    import json
+    config = json.loads((Path(results_dir) / "config.json").read_text())
+    fps = fps or config["fps"]
+    with open(Path(results_dir) / "decisions.csv", newline="") as f:
+        rows = [r for r in csv.DictReader(f) if float(r["fps"]) == fps and r["variant"] == variant]
+    methods = [m for m in CONTINUOUS_METHODS if any(r["method"] == m for r in rows)]
+    protocols = list(config["data"])
+    labels = sorted({r["true_label"] for r in rows if r["true_label"]})
+    return rows, methods, protocols, labels
+
+
+def _protocol_title(protocol, letter):
+    return f"({letter}) {protocol}: {PROTOCOL_NAMES.get(protocol, protocol)}"
+
+
+def continuous_accuracy(rows, methods, protocols, labels, out, name="continuous-accuracy"):
+    fig, axes = plt.subplots(1, len(protocols), figsize=(TEXT_WIDTH_IN, 2.5), sharey=True)
+    axes = np.atleast_1d(axes)
+    x = np.arange(len(labels))
+    width = 0.8 / len(methods)
+    for ax, protocol, letter in zip(axes, protocols, "abc"):
+        for i, method in enumerate(methods):
+            title, color = CONTINUOUS_METHODS[method]
+            ref = [r for r in rows if r["method"] == method and r["protocol"] == protocol and r["true_label"]]
+            acc = [100 * np.mean([r["op"] == "zgodność" for r in ref if r["true_label"] == label] or [np.nan])
+                   for label in labels]
+            ax.bar(x + (i - (len(methods) - 1) / 2) * width, acc, width, color=color, label=title)
+        ax.set_title(_protocol_title(protocol, letter))
+        ax.set_xticks(x, [_display(label) for label in labels], rotation=45, ha="right")
+        ax.set_ylim(0, 100)
+        ax.yaxis.set_major_formatter(COMMA_TICKS)
+    axes[0].set_ylabel("Poprawnie rozpoznane [%]")
+    handles, names = axes[0].get_legend_handles_labels()
+    fig.legend(handles, names, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=len(methods))
+    fig.tight_layout(w_pad=1.5)
+    _save(fig, Path(out), name)
+
+
+def continuous_confusion(rows, methods, protocols, labels, out, name="continuous-confusion-matrices"):
+    """Macierze z wyrównania: wiersze to glosy z anotacji i „wstawienie”, kolumny glosy przewidziane i „brak”."""
+    true_names = [_display(label) for label in labels] + ["wstawienie"]
+    pred_names = [_display(label) for label in labels] + ["brak"]
+    index = {label: i for i, label in enumerate(labels)}
+    fig, axes = plt.subplots(len(protocols), len(methods),
+                             figsize=(TEXT_WIDTH_IN, TEXT_WIDTH_IN * 0.36 * len(protocols)))
+    axes = np.atleast_2d(axes)
+    letters = iter("abcdefghi")
+    for row_axes, protocol in zip(axes, protocols):
+        for ax, method in zip(row_axes, methods):
+            cm = np.zeros((len(labels) + 1, len(labels) + 1), dtype=int)
+            for r in rows:
+                if r["method"] != method or r["protocol"] != protocol:
+                    continue
+                i = index.get(r["true_label"], len(labels))
+                j = index.get(r["predicted_label"], len(labels))
+                cm[i, j] += 1
+            rows_sum = cm.sum(axis=1, keepdims=True)
+            norm = np.divide(cm, rows_sum, out=np.zeros_like(cm, dtype=float), where=rows_sum != 0)
+            ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
+            ax.set_xticks(range(len(pred_names)), pred_names, rotation=90, fontsize=5.5)
+            ax.set_yticks(range(len(true_names)), true_names, fontsize=5.5)
+            ax.axhline(len(labels) - 0.5, color=LINE, linewidth=0.6)
+            ax.axvline(len(labels) - 0.5, color=LINE, linewidth=0.6)
+            ax.grid(False)
+            for i in range(len(true_names)):
+                for j in range(len(pred_names)):
+                    if cm[i, j]:
+                        ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=5.5,
+                                color="white" if norm[i, j] > 0.5 else "#222222")
+            ax.set_title(f"({next(letters)}) {protocol}, {CONTINUOUS_METHODS[method][0].lower()}", fontsize=7)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Glosa w nagraniu", fontsize=7)
+    for ax in axes[-1, :]:
+        ax.set_xlabel("Decyzja", fontsize=7)
+    fig.tight_layout(w_pad=0.8, h_pad=1.0)
+    _save(fig, Path(out), name)
+
+
+def continuous_score_margin(rows, methods, protocols, out, name="continuous-score-margin"):
+    """Średnie podobieństwo i margines decyzji poprawnych i błędnych (zamiany i wstawienia)."""
+    fig, axes = plt.subplots(1, 2, figsize=(TEXT_WIDTH_IN, 2.3), sharey=True)
+    groups = [(m, p) for m in methods for p in protocols]
+    x = np.arange(len(groups))
+    for ax, key, title in zip(axes, ["score", "margin"], ["(a) podobieństwo (score)", "(b) margines"]):
+        for k, (ops, label, color) in enumerate([(("zgodność",), "poprawne", HEAD),
+                                                 (("zamiana", "wstawienie"), "błędne", ACCENT)]):
+            values = [np.mean([float(r[key]) for r in rows if r["method"] == m and r["protocol"] == p
+                               and r["op"] in ops] or [np.nan]) for m, p in groups]
+            ax.bar(x + (k - 0.5) * 0.38, values, 0.38, color=color, label=label)
+        ax.set_title(title)
+        ax.set_xticks(x, [f"{CONTINUOUS_SHORT[m]}\n{p}" for m, p in groups], fontsize=6.5)
+        ax.set_ylim(0, 1.05)
+        ax.yaxis.set_major_formatter(COMMA_TICKS)
+    axes[0].set_ylabel("Średnia z decyzji")
+    handles, names = axes[0].get_legend_handles_labels()
+    fig.legend(handles, names, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
+    fig.tight_layout(w_pad=1.5)
+    _save(fig, Path(out), name)
+
+
+def continuous_delay(rows, methods, protocols, out, name="continuous-decision-time"):
+    """Czas decyzji od początku klipu glosy: poprawne i zamiany; wstawienia w przejściach i w klipach."""
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.4))
+    rng = np.random.default_rng(0)
+    ticks, pos = [], 0
+    for method in methods:
+        color = CONTINUOUS_METHODS[method][1]
+        for protocol in protocols:
+            sel = [r for r in rows if r["method"] == method and r["protocol"] == protocol]
+            for op, marker in [("zgodność", "o"), ("zamiana", "x")]:
+                delays = [float(r["delay_s"]) for r in sel if r["op"] == op]
+                ax.scatter(pos + rng.uniform(-0.18, 0.18, len(delays)), delays, s=9, marker=marker, color=color,
+                           linewidths=0.9 if marker == "x" else 0, alpha=0.85)
+                if delays:
+                    ax.hlines(np.median(delays), pos - 0.3, pos + 0.3, color="#222222", linewidth=1.0)
+                ticks.append((pos, f"{protocol} {'popr.' if op == 'zgodność' else 'zam.'} ({len(delays)})"))
+                pos += 1
+        ax.text(pos - 2.5, -0.32, CONTINUOUS_METHODS[method][0], transform=ax.get_xaxis_transform(), ha="center",
+                va="top", fontsize=7.5)
+        pos += 0.8
+    ax.set_xticks([t[0] for t in ticks], [t[1] for t in ticks], rotation=45, ha="right", fontsize=6.5)
+    ax.axhline(0, color=LINE, linewidth=0.6)
+    ax.set_ylabel("Czas od początku klipu [s]")
+    ax.yaxis.set_major_formatter(COMMA_TICKS)
+    ax.grid(axis="x", visible=False)
+    _save(fig, Path(out), name)
+
+
+def continuous_timeline(results_dir, rows, methods, out, sequence=None, name="continuous-timeline"):
+    """Oś czasu nagrań jednej sekwencji (każdy protokół): klipy z anotacji i decyzje każdej metody."""
+    import json
+    from isolated_sign_trainer.continuous import _unpacked
+    from isolated_sign_trainer.sequences import load_sequences
+
+    config = json.loads((Path(results_dir) / "config.json").read_text())
+    recordings = []
+    for protocol, path in config["data"].items():
+        for seq in load_sequences(_unpacked(Path(path))):
+            recordings.append((protocol, seq))
+    keys = [tuple(c["gloss"] for c in seq.clips) for _, seq in recordings]
+    if sequence is None:  # sekwencja z największą liczbą błędów wszystkich metod
+        errors = {}
+        for r in rows:
+            if r["op"] != "zgodność":
+                key = next(k for (_, s), k in zip(recordings, keys) if str(s.video_id) == r["video_id"])
+                errors[key] = errors.get(key, 0) + 1
+        sequence = max(errors, key=errors.get)
+    chosen = [(p, s) for (p, s), k in zip(recordings, keys) if k == tuple(sequence)]
+    fig, axes = plt.subplots(len(chosen), 1, figsize=(TEXT_WIDTH_IN, 1.75 * len(chosen) + 0.3))
+    axes = np.atleast_1d(axes)
+    for ax, (protocol, seq), letter in zip(axes, chosen, "abc"):
+        lanes = ["Anotacja"] + [CONTINUOUS_METHODS[m][0] for m in methods]
+        for clip in seq.clips:
+            ax.barh(0, clip["end_s"] - clip["start_s"], left=clip["start_s"], height=0.6, color="#DDE6EF",
+                    edgecolor=LINE, linewidth=0.5)
+            ax.text((clip["start_s"] + clip["end_s"]) / 2, 0, _display(clip["gloss"]), ha="center", va="center",
+                    fontsize=5.5)
+        for lane, method in enumerate(methods, start=1):
+            decided = sorted((float(r["time_s"]), r) for r in rows
+                             if r["method"] == method and r["video_id"] == str(seq.video_id) and r["time_s"])
+            for k, (t, r) in enumerate(decided):
+                ok = r["op"] == "zgodność"
+                ax.plot(t, lane, "o" if ok else "x", color=CONTINUOUS_METHODS[method][1] if ok else "#B03030",
+                        markersize=3.5)
+                # Podpisy na przemian pod i nad znacznikiem, żeby bliskie decyzje się nie nakładały.
+                below = k % 2 == 0
+                ax.text(t, lane + (0.22 if below else -0.22), _display(r["predicted_label"]), ha="center",
+                        va="top" if below else "bottom", fontsize=5, color="#222222" if ok else "#B03030")
+        ax.set_yticks(range(len(lanes)), lanes, fontsize=6.5)
+        ax.set_ylim(len(lanes) - 0.35, -0.6)
+        ax.set_xlim(0, seq.timestamps[-1] if seq.timestamps is not None else None)
+        ax.set_title(f"({letter}) {protocol}: {PROTOCOL_NAMES.get(protocol, protocol)}, nagranie {seq.video_id}",
+                     fontsize=7.5)
+        ax.grid(axis="y", visible=False)
+        ax.xaxis.set_major_formatter(COMMA_TICKS)
+    axes[-1].set_xlabel("Czas nagrania [s]")
+    fig.tight_layout(h_pad=0.8)
+    _save(fig, Path(out), name)
+
+
+def thesis_figures_continuous(results_dir, out):
+    rows, methods, protocols, labels = _continuous_rows(results_dir)
+    print(f"Rysunki oceny ciągłej ({len(rows)} wierszy) -> {out}")
+    continuous_accuracy(rows, methods, protocols, labels, out)
+    continuous_confusion(rows, methods, protocols, labels, out)
+    continuous_score_margin(rows, methods, protocols, out)
+    continuous_delay(rows, methods, protocols, out)
+    continuous_timeline(results_dir, rows, methods, out)
