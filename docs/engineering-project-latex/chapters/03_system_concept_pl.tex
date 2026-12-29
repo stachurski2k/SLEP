@@ -278,4 +278,11 @@ na procesorze, podobnie jak enkoder. Nakładka \texttt{docker-compose.gpu.yml}
 przydziela usłudze \texttt{model-service} kartę NVIDIA, na której działa
 wtedy enkoder; pozostałe usługi nie wymagają GPU.
 
-\todo[inline]{DO UZUPEŁNIENIA: sprzęt użyty do treningu modeli (GPU, czas treningu) oraz sprzęt, na którym mierzono wydajność rozpoznawania (punkt~4 formularza).}
+\textbf{Sprzęt użyty w pracy.} Modele trenowano i oceniano, a wydajność
+rozpoznawania mierzono (podrozdział~\ref{sec:realtime-performance}) na jednym
+komputerze z procesorem Intel Core i9-12900KF (24 wątki), 128~GB pamięci RAM
+i kartą NVIDIA RTX A5000 (24~GB). Trening jest krótki, ponieważ model uczy się
+na sekwencjach 144 cech na klatkę, a nie na obrazach: jeden enkoder na 843
+klipach ASL (do 250 epok) trenował się od 104 do 144~s, a na zbiorze PJM od 16
+do 41~s na jeden podział walidacji krzyżowej. Trening można więc powtarzać
+po każdym uzupełnieniu zbioru.
