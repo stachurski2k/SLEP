@@ -87,19 +87,30 @@
 \newtheorem{twa}{Twierdzenie}%[section]
 \newtheorem{dd}{Definicja}%[subsection]
 
-%% UWAGA: należy pracować nad tym przykładem, zmieniając treść
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%: uzupełnić
 \drugaStrona
 
 \strDrNap{Streszczenie}
 
-Głównym celem projektu jest praca nad rozwojem i implementacją zaawansowanych metod tłumaczenia języka migowego na język pisany/mówiony. W obliczu ograniczonych zasobów danych dostępnych na rynku , nasz projekt koncentruje się na badaniach i tworzeniu kompleksowego rozwiązania, które będzie miało wymierną wartość praktyczną i naukową.
-
+Praca dotyczy rozpoznawania polskiego języka migowego (PJM) z obrazu kamery, czyli
+zamiany migania na zapis glosowy, w sytuacji, gdy brakuje zbioru nagrań PJM
+przygotowanego do uczenia modeli. Zbudowano system obejmujący cały cykl: platformę
+do nagrywania, importu i anotacji nagrań z wyznaczaniem punktów charakterystycznych
+dłoni i sylwetki (MediaPipe), narzędzie do treningu i publikacji modeli, usługę
+rozpoznawania oraz platformę do nauki języka migowego z ćwiczeniami sprawdzanymi
+przez kamerę. Pojedyncze glosy rozpoznaje enkoder uczony metrycznie wraz
+z wyszukiwaniem najbliższego wzorca w indeksie FAISS, dzięki czemu nową glosę można
+dodać bez ponownego treningu. Spośród pięciu porównanych enkoderów najlepszy wynik,
+91,11\% dokładności na 32 glosach zbioru ASL Citizen, osiągnął Transformer. Na
+własnym zbiorze 7 glos PJM (250 klipów, 5 osób) enkoder wytrenowany wyłącznie na
+ASL rozpoznał 87,2\% klipów, a po treningu na PJM 98,0\%. Rozpoznawanie ciągłe
+wykorzystuje okno przesuwne oceniane tylko w fazie migania; na nagraniach sekwencji
+glos uzyskało ono WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk między
+znakami.
 
 \strDrNap{Słowa kluczowe}
 
-tłumaczenie języka migowego, wizja komputerowa, uczenie głębokie, rozpoznawanie gestów, przetwarzanie obrazu, język naturalny
+polski język migowy, rozpoznawanie języka migowego, punkty charakterystyczne,
+uczenie metryczne, Transformer, rozpoznawanie w czasie rzeczywistym, anotacja danych
 
 \strDrNap{Thesis title}
 Sign Language Translation Leveraging Computer Vision and Deep Learning Techniques
@@ -107,12 +118,26 @@ Sign Language Translation Leveraging Computer Vision and Deep Learning Technique
 
 \strDrNap{Abstract}
 
-The main objective of the project is to work on the development and implementation of advanced methods for translating sign language into written/spoken language. In view of the limited data resources available on the market, our project focuses on research and the creation of a comprehensive solution that will have tangible practical and scientific value.
-
+The thesis addresses recognition of Polish Sign Language (PJM) from camera video,
+that is, converting signing into a gloss sequence, when no PJM dataset prepared for
+model training is available. A system covering the whole cycle was built: a platform
+for recording, importing and annotating videos with hand and body landmark
+extraction (MediaPipe), a tool for training and publishing models, a recognition
+service, and a sign language learning platform whose exercises are checked through
+the camera. Isolated glosses are recognised by a metric-learning encoder combined
+with nearest-neighbour search in a FAISS index, so a new gloss can be added without
+retraining. Of the five encoders compared, the Transformer performed best, with
+91.11\% accuracy on 32 glosses of the ASL Citizen dataset. On a custom dataset of
+7 PJM glosses (250 clips, 5 signers), the encoder trained only on ASL recognised
+87.2\% of clips, and 98.0\% after training on PJM. Continuous recognition uses
+a sliding window evaluated only during the signing phase; on recordings of gloss
+sequences it achieved a WER of 0.09 for fluent signing and 0.20 when the hands were
+lowered between signs.
 
 \strDrNap{Keywords}
 
-sign language translation, computer vision, deep learning, gesture recognition, image processing, natural language processing
+Polish Sign Language, sign language recognition, landmarks, metric learning,
+Transformer, real-time recognition, data annotation
 
 \koniecDrugaStrona
 
