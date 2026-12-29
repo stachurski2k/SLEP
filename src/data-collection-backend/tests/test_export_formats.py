@@ -1,5 +1,6 @@
-"""The export worker's zip in both formats, against a real Postgres (see test_entity_deletes)."""
+"""The export worker's zip (whole recordings with their clips), against a real Postgres (see test_entity_deletes)."""
 import io
+import json
 import zipfile
 
 import numpy as np
@@ -49,12 +50,12 @@ def exported(monkeypatch, tmp_path, sync_db):
     monkeypatch.setattr(tasks, "S3Service", FakeS3)
     monkeypatch.setattr(tasks.config, "tmp_dir", str(tmp_path))
 
-    def run(format_):
+    def run():
         with sync_db.begin() as conn:
             job_id = conn.execute(text(
-                "INSERT INTO export_dataset_jobs (original_dataset_id, status, format, created_at, updated_at) "
-                "VALUES (1, 'in_queue', :format, now(), now()) RETURNING id"
-            ), {"format": format_}).scalar_one()
+                "INSERT INTO export_dataset_jobs (original_dataset_id, status, created_at, updated_at) "
+                "VALUES (1, 'in_queue', now(), now()) RETURNING id"
+            )).scalar_one()
         key = tasks.export_dataset_task.run(job_id)
         return key, zipfile.ZipFile(io.BytesIO(uploads[key]))
 
@@ -67,47 +68,51 @@ def load(archive, name):
 
 
 @db_required
-def test_raw_export_keeps_the_stored_layout(exported, sync_db):
-    key, archive = exported("raw")
+def test_export_holds_the_whole_recording_and_its_clips(exported, sync_db):
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE landmarks SET timestamps_filepath = 'v_timestamps.npy'"))
 
-    assert key.endswith("_raw.zip")
-    assert sorted(archive.namelist()) == ["CAT/1_2.npy", "DOG/1_1.npy"]
-    assert load(archive, "DOG/1_1.npy").shape == (4, 225)
+    key, archive = exported()
+
+    assert key.endswith("_sequences.zip")
+    assert sorted(archive.namelist()) == [
+        "sequences/1/clips.json", "sequences/1/landmarks.npy", "sequences/1/timestamps.npy",
+    ]
+    landmarks = load(archive, "sequences/1/landmarks.npy")
+    assert landmarks.shape == (10, 225) and landmarks.dtype == np.float32
+    assert load(archive, "sequences/1/timestamps.npy").tolist() == FRAME_TIMES.tolist()
+    info = json.loads(archive.read("sequences/1/clips.json"))
+    assert info["video_id"] == 1 and info["frame_count"] == 10
+    assert info["clips"] == [
+        {"clip_id": 1, "gloss": "DOG", "start_frame": 0, "end_frame": 3, "start_s": 0.0, "end_s": 0.3},
+        {"clip_id": 2, "gloss": "CAT", "start_frame": 5, "end_frame": 9, "start_s": 0.9, "end_s": 1.3},
+    ]
     with sync_db.connect() as conn:
         size = conn.execute(text("SELECT size_bytes FROM exported_datasets")).scalar_one()
     assert size == archive.fp.getbuffer().nbytes
 
 
 @db_required
-def test_raw_export_adds_the_frame_times_of_each_clip(exported, sync_db):
-    with sync_db.begin() as conn:
-        conn.execute(text("UPDATE landmarks SET timestamps_filepath = 'v_timestamps.npy'"))
-
-    _, archive = exported("raw")
-
-    assert sorted(archive.namelist()) == [
-        "CAT/1_2.npy", "CAT/1_2_timestamps.npy", "DOG/1_1.npy", "DOG/1_1_timestamps.npy",
-    ]
-    assert load(archive, "CAT/1_2_timestamps.npy").tolist() == [0.9, 1.0, 1.1, 1.2, 1.3]
-
-
-@db_required
-def test_raw_export_places_older_landmarks_by_fps(exported, sync_db):
+def test_export_places_older_landmarks_by_fps(exported, sync_db):
     with sync_db.begin() as conn:
         conn.execute(text("UPDATE videos SET fps = 10"))
 
-    _, archive = exported("raw")
+    _, archive = exported()
 
-    assert load(archive, "DOG/1_1_timestamps.npy").tolist() == [0.0, 0.1, 0.2, 0.3]
+    assert load(archive, "sequences/1/timestamps.npy").tolist() == pytest.approx(np.arange(10) / 10)
+    assert json.loads(archive.read("sequences/1/clips.json"))["clips"][1]["start_s"] == 0.5
 
 
 @db_required
-def test_training_export_is_ready_for_the_training(exported):
-    key, archive = exported("training")
+def test_export_without_frame_times_has_no_seconds(exported, sync_db):
+    with sync_db.begin() as conn:
+        conn.execute(text("UPDATE videos SET fps = 0"))
+        conn.execute(text("UPDATE clips SET end_frame_index = 20 WHERE id = 2"))
 
-    assert key.endswith("_training.zip")
-    assert sorted(archive.namelist()) == ["Features/CAT/1_2.npy", "Features/DOG/1_1.npy"]
-    features = load(archive, "Features/CAT/1_2.npy")
-    assert features.shape == (5, 144) and features.dtype == np.float32
-    assert not np.isnan(features[:, :81]).any()
-    assert np.isnan(features[:, 81:]).all()
+    _, archive = exported()
+
+    assert "sequences/1/timestamps.npy" not in archive.namelist()
+    clips = json.loads(archive.read("sequences/1/clips.json"))["clips"]
+    # A clip past the end of the landmarks is cut to the last frame.
+    assert clips[1] == {"clip_id": 2, "gloss": "CAT", "start_frame": 5, "end_frame": 9,
+                        "start_s": None, "end_s": None}

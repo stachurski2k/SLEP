@@ -16,7 +16,7 @@ class ExportDatasetJobCrud:
     async def create(
         self,
         original_dataset_id: int,
-        format: ExportFormatEnum = ExportFormatEnum.raw,
+        format: ExportFormatEnum = ExportFormatEnum.sequences,
         created_by_id: int | None = None,
     ) -> ExportDatasetJobSchema:
         now = datetime.now(timezone.utc)

@@ -30,7 +30,7 @@ class ExportDatasetService:
     async def create_export_job(
         self,
         original_dataset_id: int,
-        format: ExportFormatEnum = ExportFormatEnum.raw,
+        format: ExportFormatEnum = ExportFormatEnum.sequences,
         created_by_id: int | None = None,
     ) -> ExportDatasetJobSchema:
         job = await self.crud.create(original_dataset_id, format, created_by_id=created_by_id)

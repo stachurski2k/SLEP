@@ -1,3 +1,4 @@
+import json
 import mimetypes
 import os
 import secrets
@@ -18,14 +19,14 @@ from app.crud.gesture_type import GestureTypeCrud
 from app.crud.import_dataset_job import ImportDatasetJobCrud
 from app.crud.import_video_job import ImportVideoJobCrud
 from app.crud.landmark_job import LandmarkJobCrud
-from app.models.export_dataset_job import ExportDatasetJobStatusEnum, ExportFormatEnum
+from app.models.export_dataset_job import ExportDatasetJobStatusEnum
 from app.models.import_dataset_job import ImportDatasetJobStatusEnum
 from app.models.import_video_job import ImportVideoJobStatusEnum
 from app.models.landmark_job import LandmarkJobStatusEnum
 from app.workers.celery_app import celery_app
 from app.services.s3 import S3Service, build_upload_key
 from app.services.dataset_archive import DatasetArchiveError, extract_video, open_archive, read_archive
-from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout, to_training_features
+from app.services.landmark_extraction import LandmarkExtractionService, to_current_layout
 from app.services.video_normalization import VideoNormalizationError, normalize_video
 from app.db.database import AsyncSessionLocal
 from app.crud.video import VideoCrud
@@ -499,7 +500,7 @@ def recompute_landmarks(self, job_id: int):
 _UNSAFE_PATH_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
-TRAINING_FEATURES_DIR = "Features"
+SEQUENCES_DIR = "sequences"
 
 
 def class_folder_name(gesture_class) -> str:
@@ -579,6 +580,8 @@ def export_dataset_task(self, job_id: int):
         # Create temporary directory for landmarks inside config.tmp_dir
         os.makedirs(config.tmp_dir, exist_ok=True)
         temp_dir = tempfile.mkdtemp(dir=config.tmp_dir)
+        # What goes into the zip: sequences/<video id>/{landmarks.npy, timestamps.npy, clips.json}.
+        sequences_dir = os.path.join(temp_dir, "export", SEQUENCES_DIR)
         exported_clips_count = 0
         video_count = len(videos)
 
@@ -597,45 +600,43 @@ def export_dataset_task(self, job_id: int):
                 s3_service.download(s3_key, local_npy_temp_path)
                 # Load with memory mapping to avoid high RAM usage
                 landmarks_array = np.load(local_npy_temp_path, mmap_mode='r')
-                frame_times = (
-                    video_frame_times(s3_service, video, landmark_record, len(landmarks_array), temp_dir)
-                    if job.format == ExportFormatEnum.raw else None
+                frame_times = video_frame_times(
+                    s3_service, video, landmark_record, len(landmarks_array), temp_dir
                 )
-                
-                # Slice and save each clip
+
                 if video.clips:
-                    for clip in video.clips:
-                        start = clip.start_frame_index
-                        end = clip.end_frame_index
-                        
-                        # Bound checking
-                        if start < 0:
-                            start = 0
-                        if end >= len(landmarks_array):
-                            end = len(landmarks_array) - 1
-                        
-                        # Force in-memory array copy to release the memmap handle after slicing;
-                        # files from before the face mesh was dropped get the same columns.
-                        clip_frames = landmarks_array[start : end + 1]
-                        if job.format == ExportFormatEnum.training:
-                            # research/test_version reads Features/<class>/*.npy (144 columns).
-                            clip_landmarks = to_training_features(clip_frames)
-                            class_dir = os.path.join(
-                                temp_dir, TRAINING_FEATURES_DIR, class_folder_name(clip.gesture_class)
-                            )
-                        else:
-                            clip_landmarks = np.array(to_current_layout(clip_frames))
-                            class_dir = os.path.join(temp_dir, class_folder_name(clip.gesture_class))
-                        os.makedirs(class_dir, exist_ok=True)
-                        clip_filepath = os.path.join(class_dir, f"{video.id}_{clip.id}.npy")
-                        np.save(clip_filepath, clip_landmarks)
-                        if frame_times is not None:
-                            # When each frame of the clip is shown, in seconds of the video.
-                            np.save(
-                                os.path.join(class_dir, f"{video.id}_{clip.id}_timestamps.npy"),
-                                frame_times[start : end + 1],
-                            )
-                        exported_clips_count += 1
+                    # The whole recording, so that the signs can be read in context (transitions,
+                    # pauses); the trainer cuts the clips out of it with the bounds in clips.json.
+                    video_dir = os.path.join(sequences_dir, str(video.id))
+                    os.makedirs(video_dir, exist_ok=True)
+                    np.save(
+                        os.path.join(video_dir, "landmarks.npy"),
+                        np.asarray(to_current_layout(landmarks_array), dtype=np.float32),
+                    )
+                    if frame_times is not None:
+                        np.save(os.path.join(video_dir, "timestamps.npy"), frame_times)
+                    clips = []
+                    for clip in sorted(video.clips, key=lambda c: (c.start_frame_index, c.id)):
+                        # Clipped to the recording, end frame included (as in the former exports).
+                        start = max(clip.start_frame_index, 0)
+                        end = min(clip.end_frame_index, len(landmarks_array) - 1)
+                        clips.append({
+                            "clip_id": clip.id,
+                            "gloss": class_folder_name(clip.gesture_class),
+                            "start_frame": start,
+                            "end_frame": end,
+                            "start_s": float(frame_times[start]) if frame_times is not None else None,
+                            "end_s": float(frame_times[end]) if frame_times is not None else None,
+                        })
+                    with open(os.path.join(video_dir, "clips.json"), "w", encoding="utf-8") as file:
+                        json.dump({
+                            "video_id": video.id,
+                            "video_name": video.name,
+                            "frame_count": len(landmarks_array),
+                            "fps": video.fps,
+                            "clips": clips,
+                        }, file, ensure_ascii=False, indent=2)
+                    exported_clips_count += len(clips)
                 else:
                     logger.info(f"Video {video.id} has no clips. Skipping exporting as no gesture label is present.")
                 
@@ -660,12 +661,11 @@ def export_dataset_task(self, job_id: int):
         local_zip_path = os.path.join(config.tmp_dir, zip_filename)
         
         with zipfile.ZipFile(local_zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-            for root, dirs, files in os.walk(temp_dir):
+            export_root = os.path.dirname(sequences_dir)
+            for root, dirs, files in os.walk(export_root):
                 for file in files:
-                    if file.endswith('.npy') and not file.endswith('_raw.npy'):
-                        file_path = os.path.join(root, file)
-                        # Keep the class folder: [Features/]<class name>/<video>_<clip>.npy
-                        zip_file.write(file_path, arcname=os.path.relpath(file_path, temp_dir))
+                    file_path = os.path.join(root, file)
+                    zip_file.write(file_path, arcname=os.path.relpath(file_path, export_root))
 
         # Upload zip to S3
         s3_zip_key = f"exports/{zip_filename}"

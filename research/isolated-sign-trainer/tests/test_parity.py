@@ -83,7 +83,7 @@ def test_resolve_features_from_dc_training_zip(tmp_path):
 
 def test_resolve_features_rejects_raw_export(tmp_path):
     _write_features(tmp_path / "raw", width=225)
-    with pytest.raises(ValueError, match="training"):
+    with pytest.raises(ValueError, match="sequences"):
         resolve_features(tmp_path / "raw")
 
 

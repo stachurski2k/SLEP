@@ -30,7 +30,7 @@
       </section>
       <section id="przeglad">
         <h2>Co robi i z czego się składa<a class="anchor" href="#przeglad" aria-label="Odnośnik do sekcji Co robi i z czego się składa">#</a></h2>
-        <p>Data-collection zbiera nagrania języka migowego i opisuje je do treningu modelu. Użytkownik nagrywa gest w przeglądarce albo importuje plik wideo. Worker liczy dla każdej klatki punkty dłoni i sylwetki (MediaPipe) i zapisuje je jako plik <code>.npy</code>. W edytorze użytkownik zaznacza klipy, czyli zakresy klatek z klasą i typem gestu. Gotowy zbiór eksportuje się do zipa z plikami <code>.npy</code> pogrupowanymi według klas. Obsługę z punktu widzenia anotatora opisuje <a href="dc-user-guide.html">przewodnik użytkownika</a>, a tabele bazy strona <a href="database.html#tabele-dc">Baza danych</a>. Diagram połączeń jest w <a href="architecture/data-collection.html">architekturze data-collection</a>.</p>
+        <p>Data-collection zbiera nagrania języka migowego i opisuje je do treningu modelu. Użytkownik nagrywa gest w przeglądarce albo importuje plik wideo. Worker liczy dla każdej klatki punkty dłoni i sylwetki (MediaPipe) i zapisuje je jako plik <code>.npy</code>. W edytorze użytkownik zaznacza klipy, czyli zakresy klatek z klasą i typem gestu. Gotowy zbiór eksportuje się do zipa z całymi nagraniami (pliki <code>.npy</code>) i listą ich klipów. Obsługę z punktu widzenia anotatora opisuje <a href="dc-user-guide.html">przewodnik użytkownika</a>, a tabele bazy strona <a href="database.html#tabele-dc">Baza danych</a>. Diagram połączeń jest w <a href="architecture/data-collection.html">architekturze data-collection</a>.</p>
         <table>
           <thead><tr><th>Usługa (Compose)</th><th>Port na hoście</th><th>Rola</th></tr></thead>
           <tbody>
@@ -180,7 +180,7 @@ npm run dev</code></pre>
         <table>
           <thead><tr><th>Metoda</th><th>Ścieżka</th><th>Kto</th><th>Opis</th></tr></thead>
           <tbody>
-            <tr><td>POST</td><td><code>/export-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenie eksportu: <code>original_dataset_id</code> i <code>format</code> (<code>raw</code> domyślnie albo <code>training</code>). Publikuje zadanie <code>export_dataset_task</code>.</td></tr>
+            <tr><td>POST</td><td><code>/export-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenie eksportu zbioru <code>original_dataset_id</code> w formacie <code>sequences</code> (jedynym; <code>format</code> w odpowiedzi). Publikuje zadanie <code>export_dataset_task</code>.</td></tr>
             <tr><td>GET</td><td><code>/export-dataset-jobs/</code></td><td>zalogowany</td><td>Zlecenia od najnowszego.</td></tr>
             <tr><td>GET</td><td><code>/export-dataset-jobs/{id}</code></td><td>zalogowany</td><td>Jedno zlecenie.</td></tr>
             <tr><td>GET</td><td><code>/export-dataset-jobs/{id}/download-url</code></td><td>zalogowany</td><td>Podpisany adres pobrania zipa (godzina ważności, zapis pod nazwą pliku). Eksport niegotowy → 409.</td></tr>
@@ -249,7 +249,7 @@ npm run dev</code></pre>
         <h3><code>export_dataset_task</code>: eksport zbioru</h3>
         <ol>
           <li>Ustawia <code>processing</code>, czyta zbiór i jego wideo z klipami.</li>
-          <li>Dla każdego wideo z danymi o ruchu pobiera pierwszy plik <code>.npy</code> i wycina klatki każdego klipu (włącznie z końcową, przycięte do długości pliku). W formacie <code>raw</code> dokłada czasy tych klatek. Wideo bez klipów jest pomijane.</li>
+          <li>Dla każdego wideo z danymi o ruchu i klipami pobiera pierwszy plik <code>.npy</code> i zapisuje całe nagranie (starsze pliki przycięte do 225 kolumn), czasy jego klatek i <code>clips.json</code> z granicami klipów (włącznie z końcową klatką, przycięte do długości pliku). Wideo bez klipów jest pomijane.</li>
           <li>Pakuje pliki do zipa (<a href="#eksport">format</a>), wgrywa go do MinIO, tworzy rekord <code>exported_datasets</code> (z nazwą i opisem zbioru z chwili eksportu) i ustawia <code>done</code>.</li>
           <li>Eksport bez żadnego klipu kończy się błędem. Błąd jednego wideo (np. brak pliku) jest tylko logowany, a wideo pomijane.</li>
         </ol>
@@ -340,31 +340,24 @@ times = np.load("..._timestamps.npy")             # (F,) float64, sekundy</code>
       </section>
       <section id="eksport">
         <h2>Formaty eksportu<a class="anchor" href="#eksport" aria-label="Odnośnik do sekcji Formaty eksportu">#</a></h2>
-        <p>Zip zawiera jeden plik <code>.npy</code> na klip, nazwany <code>&lt;id wideo&gt;_&lt;id klipu&gt;.npy</code>, w katalogu klasy gestu. Nazwa katalogu to nazwa klasy, w której znaki <code>\ / : * ? " &lt; &gt; |</code> i znaki sterujące są zamienione na <code>_</code>, a spacje i kropki na brzegach usunięte (pusta nazwa daje <code>class_&lt;id&gt;</code>). Plik ma klatki od <code>start_frame_index</code> do <code>end_frame_index</code> włącznie.</p>
+        <p>Eksport ma jeden format, <code>sequences</code>: całe nagrania razem z klipami. Z jednego zipa trening wycina klipy (<code>research/isolated-sign-trainer</code>, <code>sequences.py</code>), a ocena rozpoznawania ciągłego czyta całe nagrania z przejściami między znakami. Dawne formaty <code>raw</code> i <code>training</code> (same klipy) widać już tylko w historii eksportów.</p>
         <table>
-          <thead><tr><th>Format</th><th>Ścieżka w zipie</th><th>Kształt klipu</th><th>Zawartość</th></tr></thead>
+          <thead><tr><th>Plik w <code>sequences/&lt;id wideo&gt;/</code></th><th>Zawartość</th></tr></thead>
           <tbody>
-            <tr><td><code>raw</code> (domyślny)</td><td><code>&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 225)</code></td><td>Dane jak w pliku wideo (sylwetka i obie dłonie), starsze pliki przycięte do 225 kolumn. Obok <code>&lt;wideo&gt;_&lt;klip&gt;_timestamps.npy</code>: czasy klatek klipu w sekundach od początku wideo (<code>float64</code>; dla danych sprzed czasów klatek <code>i / fps</code>, a bez fps pliku brak).</td></tr>
-            <tr><td><code>training</code></td><td><code>Features/&lt;klasa&gt;/&lt;wideo&gt;_&lt;klip&gt;.npy</code></td><td><code>(klatki, 144)</code></td><td>Układ, który czyta trening w <code>research/test_version</code>: punkty sylwetki 11–16 (barki, łokcie, nadgarstki; 18 kolumn), lewa dłoń (63), prawa dłoń (63), <code>float32</code>. Punkt równy (0, 0, 0) z dawnych plików Holistic zamienia się na <code>NaN</code>.</td></tr>
+            <tr><td><code>landmarks.npy</code></td><td>Dane o ruchu całego nagrania, <code>(klatki, 225)</code>, <code>float32</code>: sylwetka i obie dłonie (<a href="#landmarki">układ kolumn</a>), <code>NaN</code>, gdy części nie wykryto; starsze pliki przycięte do 225 kolumn.</td></tr>
+            <tr><td><code>timestamps.npy</code></td><td>Chwila wyświetlenia każdej klatki w sekundach od początku wideo (<code>float64</code>; dla danych sprzed czasów klatek <code>i / fps</code>, a bez fps pliku brak).</td></tr>
+            <tr><td><code>clips.json</code></td><td><code>video_id</code>, <code>video_name</code>, <code>frame_count</code>, <code>fps</code> i <code>clips</code> posortowane po początku: <code>clip_id</code>, <code>gloss</code> (nazwa klasy), <code>start_frame</code> i <code>end_frame</code> (włącznie, przycięte do nagrania), <code>start_s</code> i <code>end_s</code> (czasy tych klatek albo <code>null</code>).</td></tr>
           </tbody>
         </table>
-        <pre><code>dataset_3_export_12_training.zip
-└── Features/
-    ├── dzień dobry/
-    │   ├── 41_107.npy
-    │   └── 42_108.npy
-    └── dziękuję/
-        └── 43_109.npy
-
-dataset_3_export_13_raw.zip
-├── dzień dobry/
-│   ├── 41_107.npy
-│   ├── 41_107_timestamps.npy
-│   ├── 42_108.npy
-│   └── 42_108_timestamps.npy
-└── dziękuję/
-    ├── 43_109.npy
-    └── 43_109_timestamps.npy</code></pre>
+        <p>W <code>gloss</code> znaki <code>\ / : * ? " &lt; &gt; |</code> i znaki sterujące są zamienione na <code>_</code>, a spacje i kropki na brzegach usunięte (pusta nazwa daje <code>class_&lt;id&gt;</code>), bo trening robi z niej nazwę katalogu.</p>
+        <pre><code>dataset_3_export_14_sequences.zip
+└── sequences/
+    ├── 41/
+    │   ├── landmarks.npy
+    │   ├── timestamps.npy
+    │   └── clips.json      {"clips": [{"clip_id": 107, "gloss": "dzień", "start_frame": 12, "end_frame": 58, ...}, ...]}
+    └── 42/
+        └── ...</code></pre>
         <p>Paczka nie zawiera typu gestu ani pliku z opisem. Pole <code>videos_count</code> w rekordzie eksportu to liczba wszystkich wideo zbioru, także pominiętych.</p>
       </section>
       <section id="frontend">
@@ -421,7 +414,7 @@ docker stop slep-test-db</code></pre>
             <tr><td><code>test_dataset_import.py</code></td><td>Unikalne nazwy zbiorów, API importu zbioru, rozpakowanie (klasy bez duplikatów, zbiór, zlecenia wideo z klipem) i wycofanie po błędzie.</td><td>tak</td></tr>
             <tr><td><code>test_dataset_stats.py</code></td><td>Statystyki zbioru.</td><td>tak</td></tr>
             <tr><td><code>test_video_search.py</code></td><td>Filtry listy wideo.</td><td>tak</td></tr>
-            <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu w formatach <code>raw</code> (z czasami klatek) i <code>training</code>.</td><td>tak</td></tr>
+            <tr><td><code>test_export_formats.py</code></td><td>Zip eksportu <code>sequences</code>: całe nagranie, czasy klatek (zapisane albo z fps), granice klipów.</td><td>tak</td></tr>
             <tr><td><code>test_landmark_recompute.py</code></td><td>Ponowne liczenie danych o ruchu z normalizacją starych wideo i przesuwanie klipów.</td><td>tak</td></tr>
             <tr><td><code>test_export_jobs.py</code></td><td>Adres pobrania, usuwanie zleceń eksportu, bezpieczne nazwy katalogów klas.</td><td>nie</td></tr>
             <tr><td><code>test_task_queue.py</code></td><td>Commit przed publikacją, 503 przy niedostępnej kolejce, ponowienia i błędy trwałe, jedna pętla zdarzeń.</td><td>nie</td></tr>

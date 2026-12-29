@@ -46,7 +46,7 @@ def main(argv=None):
     p.add_argument("--mediapipe", help="katalog z hand_landmarker.task i pose_landmarker_full.task")
     p.add_argument("--workers", type=int)
 
-    p = sub.add_parser("fetch", help="nowy eksport `training` z data-collection i pobranie zipa")
+    p = sub.add_parser("fetch", help="nowy eksport `sequences` z data-collection i pobranie zipa")
     p.add_argument("--dataset", required=True, help="nazwa albo id zbioru w data-collection")
     p.add_argument("--out", default="data/dc")
     p.add_argument("--url", help="adres data-collection (domyślnie DC_URL albo https://localhost:3444)")

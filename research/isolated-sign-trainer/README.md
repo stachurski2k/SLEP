@@ -45,7 +45,7 @@ Dwa katalogi robocze, oba poza gitem:
 
 | Polecenie | Co robi | Wejście | Zapisuje |
 |---|---|---|---|
-| `fetch` | nowy eksport `training` w DC i pobranie zipa | nazwa albo id zbioru w DC | `data/dc/<zbiór>-<data>-export<id>_training.zip` |
+| `fetch` | nowy eksport `sequences` w DC i pobranie zipa | nazwa albo id zbioru w DC | `data/dc/<zbiór>-<data>-export<id>_sequences.zip` |
 | `extract` | punkty MediaPipe z filmów | katalog `<glosa>/*.mp4` | `--out/<glosa>/*.npy` |
 | `check` | klatki bez dłoni, znaki jednoręczne | [zbiór](#dane-wejściowe) albo plik `.npy` | nic (wynik w terminalu); `--dump` zapisuje współrzędne do pliku tekstowego |
 | `train` | trening enkodera (80/20 albo k podziałów) | zbiór | [katalog przebiegu](#przebieg-treningu-train) w `--out` |
@@ -66,7 +66,7 @@ Tak powstały wyniki w pracy (zbiór 9 w data-collection, ziarno 42).
 
 ```bash
 uv run isolated-sign-trainer fetch --dataset 9
-#   -> data/dc/ASL-CUSTOM32-<data>-export<id>_training.zip
+#   -> data/dc/ASL-CUSTOM32-<data>-export<id>_sequences.zip
 uv run isolated-sign-trainer train --data data/dc/ASL-CUSTOM32-*.zip --out runs/asl-dc9 --model all --seeds 42
 #   -> runs/asl-dc9/{transformer,lstm,bilstm,gru,bigru}/seed42/   (ok. 2–3 min na enkoder na RTX A5000)
 uv run isolated-sign-trainer compare runs/asl-dc9/*/* --out runs/compare/asl-dc9
@@ -82,8 +82,8 @@ Kilka ziaren (`--seeds 1 2 3`) daje w `compare` średnią ± odchylenie dla każ
 Zbiór 2 (PJM), 5-krotna walidacja krzyżowa, trzy warianty. `--variant` to nazwa wiersza w tabeli `compare`.
 
 ```bash
-uv run isolated-sign-trainer fetch --dataset 2          # -> data/dc/PL-<data>-export<id>_training.zip
-PJM=data/dc/PL-20261222-222723-export19_training.zip    # wstaw nazwę swojego pliku
+uv run isolated-sign-trainer fetch --dataset 2          # -> data/dc/PL-<data>-export<id>_sequences.zip
+PJM=data/dc/PL-<data>-export<id>_sequences.zip         # wstaw nazwę swojego pliku
 
 # (a) enkoder ASL bez douczania, słownik z PJM; --shots: accuracy przy k wzorcach na glosę
 uv run isolated-sign-trainer evaluate --encoder runs/asl-dc9/transformer/seed42 --data $PJM \
@@ -206,8 +206,11 @@ poprzedni model tego języka.
 ## Dane wejściowe
 
 `--data` i `--index-data` przyjmują zbiór w jednej z postaci:
-- **archiwum eksportu z data-collection w formacie `training`** (`Features/<glosa>/<wideo>_<klip>.npy`),
-  rozpakowywane do `data/cache/`. Format `raw` (225 kolumn) jest odrzucany;
+- **archiwum eksportu z data-collection (`sequences`)**: całe nagrania `sequences/<wideo>/landmarks.npy`
+  [klatki × 225] z `clips.json` (glosa i granice klipów). Przy rozpakowaniu do `data/cache/` klipy są wycinane
+  do `Features/<glosa>/<wideo>_<klip>.npy` (`sequences.py`) tak samo jak w dawnym eksporcie `training`, więc
+  podziały i wyniki się nie zmieniają. Całe nagrania czyta `sequences.load_sequences` (ocena ciągła);
+- dawne archiwum eksportu `training` (`Features/<glosa>/<wideo>_<klip>.npy`); dawny `raw` jest odrzucany;
 - katalog `<glosa>/*.npy`;
 - katalog z podkatalogiem `Features/` (np. `../test_version`).
 

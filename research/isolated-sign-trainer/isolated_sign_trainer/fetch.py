@@ -1,9 +1,10 @@
-"""Pobranie zbioru z data-collection: logowanie, nowy eksport ``training`` i pobranie zipa.
+"""Pobranie zbioru z data-collection: logowanie, nowy eksport ``sequences`` i pobranie zipa.
 
 Za każdym razem zlecany jest NOWY eksport, więc zip odpowiada stanowi zbioru w chwili pobrania.
 Dane logowania pochodzą ze zmiennych ``DC_EMAIL`` i ``DC_PASSWORD`` albo z pytania w terminalu; nie są
 nigdzie zapisywane, a tokeny żyją tylko w pamięci (na końcu sesja jest wylogowywana).
-Wynik to archiwum, które przyjmuje ``--data`` w ``train``, ``evaluate`` i ``publish``.
+Wynik to archiwum z całymi nagraniami i klipami (``sequences.py``), które przyjmuje ``--data`` w ``train``,
+``evaluate`` i ``publish``.
 """
 import getpass
 import json
@@ -82,9 +83,10 @@ class DCClient:
             raise DCError(f"Nie ma zbioru {dataset!r}; dostępne: {names}")
         return matches[0]
 
-    def export_training(self, dataset_id: int, poll_seconds: float = 2, max_wait: float = 1800) -> dict:
-        job = self.request("POST", "/api/v1/export-dataset-jobs/",
-                           {"original_dataset_id": dataset_id, "format": "training"})
+    def export(self, dataset_id: int, poll_seconds: float = 2, max_wait: float = 1800) -> dict:
+        job = self.request("POST", "/api/v1/export-dataset-jobs/", {"original_dataset_id": dataset_id})
+        if job.get("format") != "sequences":
+            raise DCError(f"data-collection zrobił eksport {job.get('format')!r} zamiast 'sequences'; zaktualizuj DC")
         started = time.monotonic()
         while job["status"] in ("in_queue", "processing"):
             if time.monotonic() - started > max_wait:
@@ -123,10 +125,10 @@ def fetch(dataset: str, out_dir: str, base_url: str | None = None, verify_tls: b
     client.login(email, password)
     try:
         info = client.find_dataset(dataset)
-        print(f"Zbiór {info['id']}: {info['name']} — zlecam nowy eksport training…")
-        job = client.export_training(info["id"])
+        print(f"Zbiór {info['id']}: {info['name']} — zlecam nowy eksport sequences…")
+        job = client.export(info["id"])
         safe_name = re.sub(r"[^\w.-]+", "_", info["name"]).strip("_") or f"dataset{info['id']}"
-        target = Path(out_dir) / f"{safe_name}-{time.strftime('%Y%m%d-%H%M%S')}-export{job['id']}_training.zip"
+        target = Path(out_dir) / f"{safe_name}-{time.strftime('%Y%m%d-%H%M%S')}-export{job['id']}_sequences.zip"
         client.download(job["id"], target)
     finally:
         client.logout()
