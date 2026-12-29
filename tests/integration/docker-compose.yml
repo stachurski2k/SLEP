@@ -1,0 +1,79 @@
+# Jednorazowy stos testów integracyjnych: language-learning (frontend, backend, baza) i model-service
+# z prawdziwymi modelami z wydania GitHub `models`. Osobna nazwa projektu, bez portów na hoście
+# i bez nazw kontenerów, więc nie koliduje z działającym stosem `slep`. Uruchamia `run.sh`.
+name: slep-it
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: slep
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ../../scripts/postgres-init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d slep"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  model-service:
+    build: ../../src/model-service
+    environment:
+      MODEL_SERVICE_ADMIN_TOKEN: integration-test-token
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5001/api/v1/health')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  language-learning-api:
+    build: ../../src/language-learning-backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/language_learning
+      ENVIRONMENT: development
+      MODEL_SERVICE_URL: http://model-service:5001
+      MODEL_SERVICE_ADMIN_TOKEN: integration-test-token
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Ten sam obraz co w aplikacji; nginx kieruje /api i /model-service do usług tego stosu
+  # zamiast do portów hosta (host.docker.internal).
+  language-learning-frontend:
+    build: ../../src/language-learning-frontend
+    command:
+      - sh
+      - -c
+      - >-
+        sed -i -e 's#host.docker.internal:8000#language-learning-api:8000#'
+        -e 's#host.docker.internal:5001#model-service:5001#' /etc/nginx/conf.d/default.conf
+        && exec nginx -g 'daemon off;'
+    depends_on:
+      language-learning-api:
+        condition: service_healthy
+      model-service:
+        condition: service_healthy
+
+  tester:
+    build: .
+    profiles: ["test"]
+    user: "${TEST_UID:-1000}:${TEST_GID:-1000}"
+    environment:
+      HOME: /tmp
+      APP_URL: https://language-learning-frontend
+      MODEL_RELEASE_URL: https://github.com/stachurski2k/SLEP/releases/download/models
+    volumes:
+      - .:/tests
+    working_dir: /tests
+    depends_on:
+      language-learning-frontend:
+        condition: service_started

@@ -305,7 +305,22 @@ uv run pytest</code></pre>
             <tr><td><code>tests/test_user_settings.py</code></td><td>Zakładanie profilu przy pierwszym odczycie, zapis ustawień, walidacja, brak dostępu do cudzych kont, wymóg logowania.</td></tr>
           </tbody>
         </table>
-        <p class="muted">Frontend nie ma testów automatycznych; sprawdza go <code>npm.cmd run lint</code> i <code>npm.cmd run build</code>.</p>
+        <p class="muted">Frontend nie ma testów jednostkowych; sprawdza go <code>npm.cmd run lint</code> i <code>npm.cmd run build</code>, a jego współpracę z backendem i model-service testy integracyjne poniżej.</p>
+
+        <h3 id="testy-integracyjne">Testy integracyjne z model-service</h3>
+        <p><code>tests/integration</code> sprawdza language-learning razem z model-service na prawdziwych modelach: buduje obrazy z bieżącego kodu, stawia jednorazowy stos (projekt Docker Compose <code>slep-it</code>: baza, <code>model-service</code>, <code>language-learning-api</code>, <code>language-learning-frontend</code>, bez portów na hoście, więc działa obok uruchomionej aplikacji), uruchamia pytest w kontenerze <code>tester</code> i usuwa stos z danymi. model-service startuje z pustym magazynem i pobiera modele z wydania GitHub <code>models</code>, więc potrzebny jest internet.</p>
+        <pre><code>python3 tests/integration/fetch_videos.py   # raz: nagrania z data-collection (pyta o login)
+make test-integration                        # albo ./tests/integration/run.sh [argumenty pytest]</code></pre>
+        <p>Testy wołają te same adresy co strona, przez nginx frontendu (<code>/model-service/…</code>, <code>/api/v1/…</code>). Strumień wysyła klatki jak <code>useFrameStream.ts</code>: JPEG o szerokości 640 px, kolejna po odpowiedzi i nie częściej niż co 66 ms, w czasie rzeczywistym nagrania.</p>
+        <table>
+          <thead><tr><th>Plik</th><th>Co sprawdza</th></tr></thead>
+          <tbody>
+            <tr><td><code>test_1_recognition.py</code></td><td>Modele z wydania wczytane; lista glos języka lekcji; nginx frontendu blokuje zapis modeli; <code>POST /predict</code> na nagraniach pojedynczych znaków (glosa z anotacji); strumień WebSocket na tych nagraniach (żadnej błędnej decyzji; krótkie, ciasno przycięte klipy mogą skończyć się bez decyzji, bo okno potrzebuje ok. 1,7 s migania); sekwencje kilku glos (WER ≤ 0,34); brak decyzji bez dłoni; odrzucenie nieznanego języka i obcego <code>Origin</code>.</td></tr>
+            <tr><td><code>test_2_lesson_e2e.py</code></td><td>Przeglądarka (Playwright, Chromium): administrator zakłada przez API lekcję PJM, uczeń loguje się, otwiera lekcję i miga do kamery, którą jest nagranie (<code>--use-file-for-fake-video-capture</code>); oczekiwany komunikat <em>Correct sign!</em>.</td></tr>
+            <tr><td><code>test_3_admin_models.py</code></td><td>Panel administratora przez backend z tokenem: odczyt modeli dla zalogowanych, zapis tylko dla admina, podmiana słownika PJM (pakiet z wydania bez jednej glosy) widoczna od razu na stronie lekcji, zły pakiet odrzucony z zachowaniem poprzedniego modelu, przywrócenie modeli z wydania.</td></tr>
+          </tbody>
+        </table>
+        <p>Nagrania osób nie trafiają do repozytorium: <code>fetch_videos.py</code> pobiera z data-collection po dwa nagrania każdej glosy ze zbioru <code>PL</code> i po dwie sekwencje z <code>PJM-CONTINOUS-1</code> i <code>PJM-CONTINOUS-2</code> do <code>tests/integration/data/</code> (ignorowany przez git). Bez nich testy na nagraniach są pomijane, a pozostałe działają.</p>
       </section>
 
       <section id="otwarte">
