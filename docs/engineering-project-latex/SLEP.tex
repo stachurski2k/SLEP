@@ -51,6 +51,9 @@
 \usepackage[hidelinks,bookmarksnumbered]{hyperref}
 % Zakładki PDF bez kropki, którą klasa wstawia przed tytułem sekcji.
 \pdfstringdefDisableCommands{\def\kernsekcyjny{}\def\kernsubsekcyjny{}\def\kernsubsubsekcyjny{}}
+% Dodatkowe rozciąganie odstępów tylko tam, gdzie wiersz inaczej wystawałby poza margines
+% (długie nazwy z kodu w \texttt, których TeX nie dzieli).
+\setlength{\emergencystretch}{1.5em}
 %\drukJednostronny
 
 %% tytuł promotor iautor (\title to komenda standardowa)

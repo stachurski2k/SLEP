@@ -718,7 +718,7 @@ i logicznych w tabeli~\ref{tab:annotation-database-relations}.
       \raggedright\texttt{dc\_users} $\rightarrow$ zbiory, nagrania, klipy, zlecenia, eksporty & 1:N & \raggedright FK (\texttt{SET NULL}) & \raggedright Autor rekordu (\texttt{created\_by\_id}, dla klipów \texttt{owner\_id}); usunięcie konta nie usuwa danych. \tabularnewline
       \hline
       \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{videos} & 1:1 & \raggedright Logiczna (\texttt{video\_id}) & \raggedright Nagranie utworzone po zakończeniu importu. \tabularnewline
-      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{datasets}, \texttt{gesture\_classes} & N:1 & \raggedright Logiczna (\texttt{dataset\_id}, \texttt{gesture\_class\_id}) & \raggedright Docelowy zbiór oraz klasa gestu początkowego klipu wskazane w zleceniu. \tabularnewline
+      \raggedright\texttt{import\_video\_jobs} $\rightarrow$ \texttt{datasets}, \texttt{gesture\_classes} & N:1 & \raggedright Logiczna (\texttt{dataset\_id}, \texttt{gesture\_\allowbreak class\_id}) & \raggedright Docelowy zbiór oraz klasa gestu początkowego klipu wskazane w zleceniu. \tabularnewline
       \raggedright\texttt{export\_dataset\_\allowbreak jobs} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:1 & \raggedright Logiczna (\texttt{exported\_\allowbreak dataset\_id}) & \raggedright Archiwum ZIP wygenerowane przez zakończone zlecenie eksportu. \tabularnewline
       \raggedright\texttt{datasets} $\rightarrow$ \texttt{exported\_\allowbreak datasets} & 1:N & \raggedright Logiczna (\texttt{original\_\allowbreak dataset\_id}) & \raggedright Historyczne migawki eksportów z zdenormalizowanymi metadanymi zbioru. \tabularnewline
       \hline
