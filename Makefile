@@ -1,5 +1,5 @@
 # Variables - Default to 'statistics' if no app is specified
-.PHONY: help build run run-dev up up-gpu down
+.PHONY: help build run run-dev up up-gpu down test-integration
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-15s\033[0m %s\n", $$1, $$2}'
@@ -30,3 +30,6 @@ up-gpu: ## Start everything, model-service on NVIDIA GPU
 
 down: ## Stop all containers
 	docker compose down
+
+test-integration: ## Integration tests LL <-> model-service on a throwaway stack (tests/integration)
+	./tests/integration/run.sh

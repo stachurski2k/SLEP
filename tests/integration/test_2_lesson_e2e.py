@@ -1,0 +1,87 @@
+"""Scenariusz end-to-end w przeglądarce: administrator zakłada lekcję PJM przez API, uczeń loguje się
+w interfejsie, otwiera lekcję i miga do kamery. Kamerą jest nagranie z data-collection podane
+Chromium jako sztuczne urządzenie (--use-file-for-fake-video-capture), więc przechodzi tę samą drogę
+co obraz z prawdziwej kamery: strona → WebSocket → model-service → ocena odpowiedzi w backendzie."""
+from fractions import Fraction
+from pathlib import Path
+
+import cv2
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from conftest import APP_URL, DATA, FRAME_WIDTH, needs_recordings, recordings
+
+ISOLATED = recordings("isolated")
+
+
+def write_y4m(video: Path, target: Path) -> None:
+    """Nagranie jako plik Y4M (YUV 4:2:0), który Chromium odtwarza w pętli jako kamerę."""
+    capture = cv2.VideoCapture(str(video))
+    rate = Fraction(capture.get(cv2.CAP_PROP_FPS) or 30).limit_denominator(1001)
+    with open(target, "wb") as out:
+        header_written = False
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            height, width = frame.shape[:2]
+            if width > FRAME_WIDTH:
+                frame = cv2.resize(frame, (FRAME_WIDTH, round(height * FRAME_WIDTH / width) // 2 * 2),
+                                   interpolation=cv2.INTER_AREA)
+            if not header_written:
+                h, w = frame.shape[:2]
+                out.write(f"YUV4MPEG2 W{w} H{h} F{rate.numerator}:{rate.denominator} Ip A1:1 C420jpeg\n".encode())
+                header_written = True
+            out.write(b"FRAME\n" + cv2.cvtColor(frame, cv2.COLOR_BGR2YUV_I420).tobytes())
+    capture.release()
+
+
+@pytest.fixture
+def lesson(client, admin_headers):
+    """Dział PJM z jedną opublikowaną lekcją i jednym ćwiczeniem: zamigaj glosę z nagrania."""
+    row = ISOLATED[0]
+    gloss = row["glosses"][0]
+    unit = client.post("/api/v1/units", headers=admin_headers,
+                       json={"title": "Test integracyjny", "order": 99, "language": "pjm"}).json()
+    lesson = client.post(f"/api/v1/lessons/for-unit/{unit['id']}", headers=admin_headers,
+                         json={"title": "Powitania", "description": "", "order": 1}).json()
+    exercise = client.post(f"/api/v1/exercises/for-lesson/{lesson['id']}", headers=admin_headers,
+                           json={"type": "single", "difficulty": "beginner", "points": 10,
+                                 "content": f"Zamigaj {gloss}", "answer": gloss, "media": []})
+    assert exercise.status_code == 201, exercise.text
+    assert client.post(f"/api/v1/lessons/{lesson['id']}/publish", headers=admin_headers).status_code == 200
+    yield {"id": lesson["id"], "row": row}
+    client.delete(f"/api/v1/units/{unit['id']}", headers=admin_headers)
+
+
+@needs_recordings(ISOLATED)
+def test_learner_signs_to_camera(client, lesson, tmp_path):
+    camera = tmp_path / "camera.y4m"
+    write_y4m(DATA / lesson["row"]["file"], camera)
+    email = f"e2e-{lesson['id'][:8]}@example.com"
+    client.post("/api/v1/auth/register",
+                json={"email": email, "password": "secret1", "passwordConfirmation": "secret1"}).raise_for_status()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=[
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+            f"--use-file-for-fake-video-capture={camera}",
+        ])
+        page = browser.new_page(ignore_https_errors=True, viewport={"width": 1280, "height": 800})
+        try:
+            page.goto(f"{APP_URL}/login")
+            page.get_by_label("Email").fill(email)
+            page.get_by_label("Password", exact=True).fill("secret1")
+            page.locator("form button[type=submit]").click()
+            page.wait_for_url(lambda url: "/login" not in url)
+
+            page.goto(f"{APP_URL}/lessons/{lesson['id']}")
+            page.get_by_role("button", name="Start recording").click()
+            expect(page.get_by_text("Correct sign!").or_(page.get_by_text("Congratulations!"))).to_be_visible(
+                timeout=60_000)
+        except Exception:
+            page.screenshot(path=str(Path(__file__).parent / "data" / "e2e-failure.png"))
+            raise
+        finally:
+            browser.close()

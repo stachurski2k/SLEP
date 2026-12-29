@@ -216,6 +216,14 @@ http://localhost:5174    http://127.0.0.1:5174</code></pre>
         <p>Żądania przez proxy <code>/model-service/</code> są same-origin, więc CORS dotyczy tylko bezpośrednich wywołań <code>:5001</code> (np. z <code>VITE_MODEL_SERVICE_URL=http://localhost:5001</code>). Nowy adres frontendu trzeba dopisać do tej listy.</p>
       </section>
 
+      <section id="testy">
+        <h2>Testy<a class="anchor" href="#testy" aria-label="Odnośnik do sekcji Testy">#</a></h2>
+        <pre><code>cd src/model-service
+uv run pytest</code></pre>
+        <p>Testy jednostkowe nie pobierają modeli: <code>tests/conftest.py</code> buduje w pamięci małe pakiety w układzie <code>isolated-sign-trainer publish</code>. <code>test_api.py</code> sprawdza endpointy (język w zapytaniu, token administratora, strumień bez języka), <code>test_registry.py</code> podmianę i przywracanie modeli, a <code>test_streaming.py</code> okno przesuwne i fazę migania na sztucznych punktach.</p>
+        <p>Działanie z prawdziwymi modelami, MediaPipe i nagraniami, przez nginx frontendu language-learning, sprawdzają <a href="language-learning.html#testy-integracyjne">testy integracyjne</a> (<code>make test-integration</code>).</p>
+      </section>
+
       <section id="ograniczenia">
         <h2>Ograniczenia<a class="anchor" href="#ograniczenia" aria-label="Odnośnik do sekcji Ograniczenia">#</a></h2>
         <ul>

@@ -1270,4 +1270,47 @@ język ma zawsze jeden model, który można jedynie podmienić.
 \subsection{Weryfikacja}
 \label{sec:edu-platform-verification}
 
-\todo[inline]{DO UZUPEŁNIENIA: testy integracyjne interfejsu z usługą rozpoznawania (\texttt{model-service}) oraz istniejące testy backendu (punkt~13 formularza).}
+Platformę sprawdzają testy automatyczne na trzech poziomach
+(tabela~\ref{tab:edu-platform-tests}). Testy jednostkowe backendu i usługi
+\texttt{model-service} działają bez sieci i bez bazy: backend zastępuje
+repozytoria wersjami w pamięci, a usługę rozpoznawania atrapą klienta HTTP, natomiast
+testy \texttt{model-service} budują w pamięci małe pakiety modeli w układzie
+pakietu z narzędzia treningowego. Współpracę interfejsu z usługą rozpoznawania
+sprawdzają dopiero testy integracyjne, w których wszystkie elementy są prawdziwe.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \linespread{1.05}\footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Testy automatyczne platformy edukacyjnej i usługi rozpoznawania.}
+    \label{tab:edu-platform-tests}
+    \begin{tabular}{p{3.0cm}p{3.4cm}p{1.8cm}p{5.6cm}}
+      \hline
+      \textbf{Poziom} & \textbf{Katalog} & \textbf{Przypadki} & \textbf{Co sprawdzają} \tabularnewline
+      \hline
+      \raggedright Jednostkowe backendu & \raggedright\texttt{src/\allowbreak language-learning-\allowbreak backend/\allowbreak tests} & 50 & \raggedright Uwierzytelnianie, kurs i ocena odpowiedzi, postęp, statystyki, ustawienia konta, pośrednik do \texttt{model-service} (atrapa) \tabularnewline
+      \hline
+      \raggedright Jednostkowe usługi rozpoznawania & \raggedright\texttt{src/\allowbreak model-service/\allowbreak tests} & 18 & \raggedright Endpointy i token administratora, podmiana i przywracanie modeli, okno przesuwne i faza migania na sztucznych punktach \tabularnewline
+      \hline
+      \raggedright Integracyjne interfejsu z usługą rozpoznawania & \raggedright\texttt{tests/\allowbreak integration} & 45 & \raggedright Adresy wywoływane przez stronę lekcji, rozpoznawanie nagrań PJM (przesłanie nagrania i strumień), panel administratora, scenariusz w przeglądarce \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Testy integracyjne uruchamia jedno polecenie (\texttt{make test-integration}),
+które stawia jednorazowy zestaw kontenerów z bieżącego kodu: bazę,
+\texttt{model-service} z modelami z wydania repozytorium oraz backend i frontend
+platformy. Testy wywołują te same adresy co przeglądarka i używają nagrań PJM
+z platformy do anotacji, które ze względu na wizerunek osób migających nie są
+przechowywane w repozytorium. Sprawdzają rozpoznawanie przesłanego nagrania
+i strumienia klatek wysyłanego tak jak przez stronę lekcji, zarządzanie modelami
+w panelu administratora oraz pełny scenariusz w przeglądarce sterowanej przez
+Playwright: uczeń otwiera lekcję i miga do kamery, którą jest nagranie
+z platformy do anotacji, a strona wyświetla informację o poprawnym znaku.
+
+Na wersji opisanej w pracy wszystkie testy kończą się powodzeniem. Aplikację
+kliencką sprawdzają dodatkowo analiza statyczna ESLint i kompilacja TypeScript
+(\texttt{npm run lint} i \texttt{npm run build}).

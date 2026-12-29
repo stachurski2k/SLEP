@@ -92,9 +92,10 @@ make down          # albo .\start.ps1 -Down</code></pre>
             <tr><td><code>docs/site</code></td><td>ta dokumentacja (statyczny HTML) z diagramami w <code>architecture/</code></td></tr>
             <tr><td><code>docs/engineering-project-latex</code></td><td>praca inżynierska w LaTeX-u (poza stroną)</td></tr>
             <tr><td><code>tools/demo-video-dc</code></td><td>automatycznie nagrywany film demonstracyjny data-collection (Playwright, edge-tts, Remotion; opis w <code>README.md</code> katalogu)</td></tr>
+            <tr><td><code>tests/integration</code></td><td>testy integracyjne language-learning ↔ model-service na jednorazowym stosie (opis w <a href="language-learning.html#testy-integracyjne">language-learning</a>)</td></tr>
             <tr><td><code>scripts/</code></td><td><code>check-docs.py</code> (sprawdzanie dokumentacji) i <code>migrate-postgres-volume.sh</code> (jednorazowa migracja wolumenu)</td></tr>
             <tr><td><code>docker-compose.yml</code></td><td>wszystkie usługi; <code>docker-compose.gpu.yml</code> to nakładka GPU</td></tr>
-            <tr><td><code>Makefile</code></td><td>cele <code>run</code>, <code>run-dev</code>, <code>build</code></td></tr>
+            <tr><td><code>Makefile</code></td><td>cele <code>run</code>, <code>run-dev</code>, <code>build</code>, <code>up</code>, <code>up-gpu</code>, <code>down</code>, <code>test-integration</code></td></tr>
             <tr><td><code>AGENTS.md</code></td><td>zasady pracy w repozytorium; dodatkowe pliki <code>AGENTS.md</code> leżą obok kodu (<code>docs/</code>, <code>src/data-collection-*</code>)</td></tr>
             <tr><td><code>tmp/</code></td><td>lokalne dane, ignorowane przez git (m.in. <code>tmp/s3-data</code> dla <code>s3-dev</code>)</td></tr>
           </tbody>
