@@ -94,11 +94,13 @@ jest znak, i przypisaniu im glosy. Przyjęto następujące zasady:
         zawęzić.
 \end{itemize}
 
-Platforma nie wykrywa automatycznie aktywności migowej: granice klipów
-wyznacza anotator, wspomagany nakładką punktów charakterystycznych
-w edytorze. Automatyczne wykrywanie aktywności na podstawie obecności dłoni
-w kadrze zrealizowano w module rozpoznawania ze strumienia kamery
-(podrozdział~\ref{sec:realtime-segmentation}).
+Platforma nie wykrywa aktywności migowej automatycznie. W każdej klatce
+wykrywa jednak dłonie, a edytor pokazuje ich punkty na nagraniu, co pomaga
+anotatorowi wyznaczyć granice klipu. Robi to człowiek, ponieważ sama obecność
+dłoni w kadrze nie oznacza jeszcze znaku, a klipy służą do uczenia modelu
+i wymagają dokładnych granic. Automatyczne wyznaczanie granic na podstawie
+obecności dłoni zrealizowano w prototypie badawczym, w trybie segmentacji
+znaków rozdzielonych pauzą (podrozdział~\ref{sec:realtime-segmentation}).
 
 \subsection{Architektura systemu i stos technologiczny}
 \label{sec:annotation-system-architecture}
