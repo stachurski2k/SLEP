@@ -1,10 +1,11 @@
-"""Rozpoznawanie ze strumienia: segmentacja po pauzie i okno przesuwne.
+"""Rozpoznawanie ze strumienia: segmentacja po pauzie, segmentacja po zatrzymaniu ruchu i okno przesuwne.
 
 Klasy ``GestureSegmenter``, ``SlidingWindowRecognizer`` oraz ``recognize_gesture`` i ``embed_sequence``
 są przeniesione bez zmian z research/test_version/Recognition/recognition_utils.py, a parametry
 ``SEGMENTER_PARAMS`` i ``SLIDING_PARAMS`` ze stałych w test_version/Recognition/live_recognition.py
-(te same wartości opisuje rozdział 6 pracy). Jedyna zmiana: ``recognize_gesture`` przeszukuje cały słownik,
-więc margines jest zawsze skończony (tak samo w src/model-service/app/inference.py).
+(te same wartości opisuje rozdział 6 pracy). Jedyna zmiana w przeniesionym kodzie: ``recognize_gesture``
+przeszukuje cały słownik, więc margines jest zawsze skończony (tak samo w src/model-service/app/inference.py).
+``MotionSegmenter`` jest nowy i służy ocenie rozpoznawania ciągłego (``continuous.py``).
 """
 from collections import deque
 from dataclasses import dataclass, field
@@ -233,6 +234,88 @@ class GestureSegmenter(BaseGestureRecognizer):
             return self._recognize(sequence)
 
         return None
+
+
+@dataclass
+class MotionSegmenter(BaseGestureRecognizer):
+    """Segmentacja po zatrzymaniu ruchu: znak kończy się, gdy dłonie znikną (jak w ``GestureSegmenter``)
+    albo gdy nadgarstki zwolnią poniżej ``still_speed`` na ``still_frames`` klatek.
+
+    Nowa metoda (nie ma jej w test_version). Pozwala dzielić płynne miganie, w którym dłonie nie opuszczają
+    kadru między znakami. Prędkość to przesunięcie nadgarstka w obrazie (x, y) na sekundę, w szerokościach
+    barków, wygładzone średnią z ``smoothing_frames`` klatek; przy dwóch dłoniach liczy się szybsza.
+    Nowy znak zaczyna się po ``activity_start_frames`` klatkach z dłonią i prędkością powyżej
+    ``start_speed_ratio`` × ``still_speed`` (histereza, żeby drżenie po zatrzymaniu nie otwierało znaku).
+    """
+    fps: float = 12.5
+    still_speed: float = 0.35
+    still_frames: int = 3
+    start_speed_ratio: float = 1.5
+    smoothing_frames: int = 3
+    max_buffer_frames: int = 75
+    min_gesture_frames: int = 4
+
+    buffer: deque = field(init=False)
+    speeds: deque = field(init=False)
+    previous: np.ndarray | None = field(default=None, init=False)
+    shoulder_width: float | None = field(default=None, init=False)
+    moving_streak: int = field(default=0, init=False)
+    still_streak: int = field(default=0, init=False)
+
+    WRISTS = (slice(18, 20), slice(81, 83))  # x, y punktu 0 lewej i prawej dłoni w wektorze 144 cech
+
+    def __post_init__(self):
+        self.buffer = deque(maxlen=self.max_buffer_frames)
+        self.speeds = deque(maxlen=self.smoothing_frames)
+
+    def _speed(self, feature_vector: np.ndarray) -> float:
+        """Wygładzona prędkość nadgarstków; NaN, gdy nie ma dłoni widocznej w dwóch kolejnych klatkach."""
+        width = float(np.linalg.norm(feature_vector[0:2] - feature_vector[3:5]))
+        if np.isfinite(width) and width > 0:
+            self.shoulder_width = width
+        previous, self.previous = self.previous, feature_vector
+        speed = np.nan
+        if previous is not None and self.shoulder_width:
+            moves = [np.linalg.norm(feature_vector[w] - previous[w]) for w in self.WRISTS]
+            moves = [m for m in moves if np.isfinite(m)]
+            if moves:
+                speed = max(moves) * self.fps / self.shoulder_width
+        if np.isnan(speed):
+            self.speeds.clear()
+            return np.nan
+        self.speeds.append(speed)
+        return float(np.mean(self.speeds))
+
+    def update(self, feature_vector: np.ndarray, hand_detected: bool) -> RecognitionResult | None:
+        self._update_streaks(hand_detected)
+        speed = self._speed(feature_vector)
+        # Brak pomiaru (dłoń dopiero się pojawiła) nie jest ani ruchem, ani zatrzymaniem.
+        moving = hand_detected and not np.isnan(speed) and speed > self.still_speed * self.start_speed_ratio
+        still = hand_detected and not np.isnan(speed) and speed < self.still_speed
+        self.moving_streak = self.moving_streak + 1 if moving else 0
+        self.still_streak = self.still_streak + 1 if still else 0
+
+        if self.state == RecognizerState.WAITING:
+            if self.moving_streak >= self.activity_start_frames:
+                self.state = RecognizerState.RECORDING
+                self.buffer.clear()
+                self.buffer.append(feature_vector)
+                self.still_streak = 0
+            return None
+
+        self.buffer.append(feature_vector)
+        ended = (self.inactive_streak >= self.activity_end_frames or self.still_streak >= self.still_frames
+                 or len(self.buffer) >= self.max_buffer_frames)
+        if not ended:
+            return None
+
+        self.state = RecognizerState.WAITING
+        sequence = np.array(self.buffer, dtype=np.float32)
+        self.buffer.clear()
+        self.moving_streak = 0
+        if sequence.shape[0] < self.min_gesture_frames:
+            return None
+        return self._recognize(sequence)
 
 
 @dataclass
