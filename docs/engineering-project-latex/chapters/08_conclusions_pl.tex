@@ -65,13 +65,11 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
       \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
       \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczba klatek na sekundę (podrozdział~\ref{sec:realtime-performance}) oraz skuteczność metod przy 12,5 i 30 klatkach na sekundę; czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
-      \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright niezrealizowany & \raggedright Testy obejmują backendy aplikacji; brak testów komunikacji interfejsu z \texttt{model-service} \tabularnewline
+      \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright zrealizowany & \raggedright Testy platformy edukacyjnej razem z \texttt{model-service} na prawdziwych modelach i nagraniach PJM, w tym scenariusz lekcji w przeglądarce (podrozdział~\ref{sec:edu-platform-verification}) \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
-
-\todo[inline]{DO UZUPEŁNIENIA: po dodaniu testów integracyjnych (podrozdział~\ref{sec:edu-platform-verification}) zaktualizować punkt 13 tabeli.}
 
 \subsection{Ograniczenia}
 \label{sec:conclusions-limitations}
@@ -202,6 +200,5 @@ następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
         wyjścia do uczenia z funkcją CTC;
   \item pomiary i optymalizacja opóźnienia rozpoznawania, w tym uruchomienie
         MediaPipe na GPU lub w przeglądarce (do serwera trafiałyby wtedy same punkty
-        charakterystyczne zamiast obrazu), oraz testy integracyjne interfejsu z usługą
-        \texttt{model-service}.
+        charakterystyczne zamiast obrazu).
 \end{itemize}
