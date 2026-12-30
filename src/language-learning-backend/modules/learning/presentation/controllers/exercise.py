@@ -43,6 +43,7 @@ async def create_exercise(
         points=schema.points,
         content=schema.content,
         answer=schema.answer,
+        instructions=schema.instructions,
         mediaList=[
             CreateMediaCommand(type=m.type.value, url=m.url) for m in schema.media
         ],
@@ -133,6 +134,7 @@ async def update_exercise(
         points=schema.points,
         content=schema.content,
         answer=schema.answer,
+        instructions=schema.instructions,
         mediaList=[
             CreateMediaCommand(type=m.type.value, url=m.url) for m in schema.media
         ],

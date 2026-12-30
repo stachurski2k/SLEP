@@ -104,6 +104,7 @@ class LearningMapper:
             points=model.points,
             content=model.content,
             answer=model.answer,
+            instructions=model.instructions or "",
             media=media_list,
         )
 
@@ -129,6 +130,7 @@ class LearningMapper:
                 points=entity.points,
                 content=entity.content,
                 answer=entity.answer,
+                instructions=entity.instructions,
                 media=media_models,
             )
         existing_model.type = entity.type.value
@@ -136,6 +138,7 @@ class LearningMapper:
         existing_model.points = entity.points
         existing_model.content = entity.content
         existing_model.answer = entity.answer
+        existing_model.instructions = entity.instructions
         return existing_model
 
     @staticmethod

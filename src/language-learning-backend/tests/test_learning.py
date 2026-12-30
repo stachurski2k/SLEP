@@ -383,7 +383,7 @@ def test_api_unit_and_exercise_endpoints(client):
     assert res.status_code == 200, res.text
     val_data = res.json()
     assert val_data["isCorrect"] is True
-    assert val_data["expectedAnswer"] == "cześć"
+    assert "expectedAnswer" not in val_data
     assert val_data["earnedPoints"] == 10
 
     # Wrong answer
@@ -395,6 +395,8 @@ def test_api_unit_and_exercise_endpoints(client):
     val_data = res.json()
     assert val_data["isCorrect"] is False
     assert val_data["earnedPoints"] == 0
+    # Zła odpowiedź nie zdradza poprawnej.
+    assert "cześć" not in res.text
 
     # 8. Update exercise with updated media list
     res = client.put(
@@ -533,4 +535,35 @@ def test_api_unit_language(client):
     assert client.get(f"/api/v1/units/{unit_id}").json()["language"] == "asl"
 
     res = client.post("/api/v1/units", json={"title": "BSL", "order": 3, "language": "bsl"})
+    assert res.status_code == 422
+
+
+def test_api_exercise_instructions(client):
+    """Opis wykonania znaku trafia do ucznia (także w szczegółach lekcji), a odpowiedź nadal nie."""
+    unit_id = client.post("/api/v1/units", json={"title": "PJM", "order": 1, "language": "pjm"}).json()["id"]
+    lesson_id = client.post(
+        f"/api/v1/lessons/for-unit/{unit_id}", json={"title": "Powitania", "description": "", "order": 1}
+    ).json()["id"]
+
+    exercise = {"type": "single", "difficulty": "beginner", "points": 10, "content": "Pokaż znak: dzień",
+                "answer": "dzień", "media": []}
+    res = client.post(f"/api/v1/exercises/for-lesson/{lesson_id}", json=exercise)
+    assert res.status_code == 201, res.text
+    ex_id = res.json()["id"]
+    assert res.json()["instructions"] == ""
+
+    instructions = "Dłoń płaska, przesuń ją łukiem od lewej do prawej."
+    res = client.put(f"/api/v1/exercises/{ex_id}", json={**exercise, "instructions": f"  {instructions}  "})
+    assert res.status_code == 200, res.text
+    assert res.json()["instructions"] == instructions
+
+    public = client.get(f"/api/v1/exercises/{ex_id}").json()
+    assert public["instructions"] == instructions
+    assert "answer" not in public
+
+    details = client.get(f"/api/v1/lessons/{lesson_id}").json()
+    assert details["exercises"][0]["instructions"] == instructions
+    assert "answer" not in details["exercises"][0]
+
+    res = client.put(f"/api/v1/exercises/{ex_id}", json={**exercise, "instructions": "x" * 1001})
     assert res.status_code == 422

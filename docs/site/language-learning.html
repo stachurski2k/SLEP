@@ -169,13 +169,13 @@ npm.cmd run dev</code></pre>
             <tr><td>GET</td><td><code>/lessons/{lesson_id}</code></td><td>zalogowany</td><td>Lekcja z ćwiczeniami bez poprawnych odpowiedzi.</td></tr>
             <tr><td>PUT, DELETE</td><td><code>/lessons/{lesson_id}</code></td><td>admin</td><td>Edycja, usunięcie lekcji z ćwiczeniami.</td></tr>
             <tr><td>POST</td><td><code>/lessons/{lesson_id}/publish</code></td><td>admin</td><td>Zmienia status na <code>published</code>.</td></tr>
-            <tr><td>GET</td><td><code>/exercises/by-lesson/{lesson_id}</code></td><td>zalogowany</td><td>Ćwiczenia lekcji bez odpowiedzi.</td></tr>
+            <tr><td>GET</td><td><code>/exercises/by-lesson/{lesson_id}</code></td><td>zalogowany</td><td>Ćwiczenia lekcji bez odpowiedzi (z <code>instructions</code>).</td></tr>
             <tr><td>GET</td><td><code>/exercises/by-lesson/{lesson_id}/full</code></td><td>admin</td><td>Ćwiczenia z odpowiedziami.</td></tr>
-            <tr><td>POST</td><td><code>/exercises/for-lesson/{lesson_id}</code></td><td>admin</td><td>Nowe ćwiczenie: <code>type</code> (<code>single</code>/<code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code>, <code>media</code> (lista <code>{type: image|video, url}</code>).</td></tr>
-            <tr><td>GET</td><td><code>/exercises/{exercise_id}</code></td><td>zalogowany</td><td>Ćwiczenie bez odpowiedzi.</td></tr>
+            <tr><td>POST</td><td><code>/exercises/for-lesson/{lesson_id}</code></td><td>admin</td><td>Nowe ćwiczenie: <code>type</code> (<code>single</code>/<code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code>, opcjonalnie <code>instructions</code> (do 1000 znaków), <code>media</code> (lista <code>{type: image|video, url}</code>).</td></tr>
+            <tr><td>GET</td><td><code>/exercises/{exercise_id}</code></td><td>zalogowany</td><td>Ćwiczenie bez odpowiedzi (z <code>instructions</code>).</td></tr>
             <tr><td>GET</td><td><code>/exercises/{exercise_id}/full</code></td><td>admin</td><td>Ćwiczenie z odpowiedzią.</td></tr>
             <tr><td>PUT, DELETE</td><td><code>/exercises/{exercise_id}</code></td><td>admin</td><td>Edycja, usunięcie ćwiczenia.</td></tr>
-            <tr><td>POST</td><td><code>/exercises/{exercise_id}/validate</code></td><td>zalogowany</td><td>Porównuje <code>submittedAnswer</code> z odpowiedzią (bez wielkości liter i nadmiarowych spacji); zwraca <code>isCorrect</code>, <code>earnedPoints</code>, <code>expectedAnswer</code>, <code>feedback</code>.</td></tr>
+            <tr><td>POST</td><td><code>/exercises/{exercise_id}/validate</code></td><td>zalogowany</td><td>Porównuje <code>submittedAnswer</code> z odpowiedzią (bez wielkości liter i nadmiarowych spacji); zwraca <code>isCorrect</code>, <code>earnedPoints</code> i <code>feedback</code>, bez poprawnej odpowiedzi.</td></tr>
           </tbody>
         </table>
         <h3>models</h3>
@@ -218,7 +218,7 @@ npm.cmd run dev</code></pre>
         <ul>
           <li><strong>Dział (unit)</strong>: tytuł, kolejność i język migowy (<code>pjm</code> albo <code>asl</code>); zawiera lekcje. Język wybiera model w model-service dla wszystkich lekcji działu. Działy sprzed wprowadzenia języka mają <code>asl</code>.</li>
           <li><strong>Lekcja</strong>: tytuł, opis, kolejność i status <code>draft</code> / <code>published</code> (enum ma też <code>archived</code>, ale żaden endpoint go nie ustawia). Status jest tylko etykietą: lista dla uczącego się pokazuje też szkice.</li>
-          <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo).</li>
+          <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>, niewidoczna dla ucznia), opis wykonania znaku (<code>instructions</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo).</li>
           <li><strong>Postęp</strong>: jeden rekord XP na użytkownika, rekord na parę użytkownik–lekcja (ukończona, próby) i aktywność dzienna (XP, ukończone lekcje).</li>
         </ul>
         <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu języka działu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia. Używają znaków ASL i modelu ASL.</p>

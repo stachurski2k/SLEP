@@ -41,7 +41,6 @@ export type ExerciseUpdateInput = {
 export type ValidationResultResponse = {
   isCorrect: boolean
   earnedPoints: number
-  expectedAnswer: string
   feedback: string
 }
 
