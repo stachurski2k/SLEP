@@ -17,6 +17,8 @@ export type ExerciseEntity = {
   points: number
   content: string
   answer: string
+  // Opis wykonania znaku; pusty, gdy admin go nie podał.
+  instructions?: string
   media?: MediaAsset[]
 }
 
@@ -26,6 +28,7 @@ export type ExerciseCreateInput = {
   points: number
   content: string
   answer: string
+  instructions?: string
   media?: Array<{ type: 'video' | 'image'; url: string }>
 }
 
@@ -35,6 +38,7 @@ export type ExerciseUpdateInput = {
   points: number
   content: string
   answer: string
+  instructions?: string
   media?: Array<{ type: 'video' | 'image'; url: string }>
 }
 

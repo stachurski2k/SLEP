@@ -1,5 +1,5 @@
 """Scenariusz end-to-end w przeglądarce: administrator zakłada lekcję PJM przez API, uczeń loguje się
-w interfejsie, otwiera lekcję i miga do kamery. Kamerą jest nagranie z data-collection podane
+w interfejsie, otwiera lekcję, ogląda wzorzec z opisem i miga do kamery. Kamerą jest nagranie z data-collection podane
 Chromium jako sztuczne urządzenie (--use-file-for-fake-video-capture), więc przechodzi tę samą drogę
 co obraz z prawdziwej kamery: strona → WebSocket → model-service → ocena odpowiedzi w backendzie."""
 from fractions import Fraction
@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from conftest import APP_URL, DATA, FRAME_WIDTH, needs_recordings, recordings
 
 ISOLATED = recordings("isolated")
+INSTRUCTIONS = "Pokaż znak tak jak na wzorcu."
 
 
 def write_y4m(video: Path, target: Path) -> None:
@@ -38,7 +39,8 @@ def write_y4m(video: Path, target: Path) -> None:
 
 @pytest.fixture
 def lesson(client, admin_headers):
-    """Dział PJM z jedną opublikowaną lekcją i jednym ćwiczeniem: zamigaj glosę z nagrania."""
+    """Dział PJM z jedną opublikowaną lekcją i jednym ćwiczeniem: zamigaj glosę z nagrania.
+    Wzorcem jest obraz serwowany przez frontend, żeby test nie zależał od internetu."""
     row = ISOLATED[0]
     gloss = row["glosses"][0]
     unit = client.post("/api/v1/units", headers=admin_headers,
@@ -47,7 +49,9 @@ def lesson(client, admin_headers):
                          json={"title": "Powitania", "description": "", "order": 1}).json()
     exercise = client.post(f"/api/v1/exercises/for-lesson/{lesson['id']}", headers=admin_headers,
                            json={"type": "single", "difficulty": "beginner", "points": 10,
-                                 "content": f"Zamigaj {gloss}", "answer": gloss, "media": []})
+                                 "content": f"Zamigaj {gloss}", "answer": gloss,
+                                 "instructions": INSTRUCTIONS,
+                                 "media": [{"type": "image", "url": "/favicon.svg"}]})
     assert exercise.status_code == 201, exercise.text
     assert client.post(f"/api/v1/lessons/{lesson['id']}/publish", headers=admin_headers).status_code == 200
     yield {"id": lesson["id"], "row": row}
@@ -77,7 +81,10 @@ def test_learner_signs_to_camera(client, lesson, tmp_path):
             page.wait_for_url(lambda url: "/login" not in url)
 
             page.goto(f"{APP_URL}/lessons/{lesson['id']}")
-            page.get_by_role("button", name="Start recording").click()
+            # Krok 1: wzorzec z opisem; kamera startuje dopiero po „My turn”, bez osobnego nagrywania.
+            expect(page.get_by_text(INSTRUCTIONS)).to_be_visible()
+            page.get_by_role("button", name="My turn").click()
+            expect(page.get_by_text("Now it's your turn")).to_be_visible()
             expect(page.get_by_text("Correct sign!").or_(page.get_by_text("Congratulations!"))).to_be_visible(
                 timeout=60_000)
         except Exception:

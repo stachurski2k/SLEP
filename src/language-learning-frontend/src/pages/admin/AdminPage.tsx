@@ -71,6 +71,7 @@ export default function AdminPage() {
     points: 10,
     content: '',
     answer: '',
+    instructions: '',
     media: [],
   })
 
@@ -365,6 +366,7 @@ export default function AdminPage() {
       points: 10,
       content: `Show the sign for: ${defaultPose}`,
       answer: defaultPose,
+      instructions: '',
       media: [],
     })
     setShowExerciseModal(true)
@@ -378,6 +380,7 @@ export default function AdminPage() {
       points: exercise.points,
       content: exercise.content,
       answer: exercise.answer,
+      instructions: exercise.instructions ?? '',
       media: exercise.media ? exercise.media.map((m) => ({ type: m.type, url: m.url })) : [],
     })
     setShowExerciseModal(true)
@@ -442,6 +445,7 @@ export default function AdminPage() {
           points: exerciseForm.points,
           content: exerciseForm.content.trim(),
           answer: exerciseForm.answer.trim().toUpperCase(),
+          instructions: (exerciseForm.instructions ?? '').trim(),
           media: cleanMedia,
         })
         toast.success('Exercise updated.')
@@ -452,6 +456,7 @@ export default function AdminPage() {
           points: exerciseForm.points,
           content: exerciseForm.content.trim(),
           answer: exerciseForm.answer.trim().toUpperCase(),
+          instructions: (exerciseForm.instructions ?? '').trim(),
           media: cleanMedia,
         })
         toast.success('Exercise created.')
@@ -1120,6 +1125,19 @@ export default function AdminPage() {
                   value={exerciseForm.content}
                   onChange={(e) => setExerciseForm({ ...exerciseForm, content: e.target.value })}
                   className={`${inputClass} mt-1 w-full`}
+                />
+              </div>
+
+              {/* How to perform the sign, shown next to the reference video */}
+              <div>
+                <label className="text-xs font-semibold text-muted">How to perform the sign</label>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="e.g. Flat hand, palm down; move it in an arc from left to right."
+                  value={exerciseForm.instructions ?? ''}
+                  onChange={(e) => setExerciseForm({ ...exerciseForm, instructions: e.target.value })}
+                  className={`${inputClass} mt-1 w-full resize-y`}
                 />
               </div>
 

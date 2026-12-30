@@ -810,7 +810,7 @@ const DATA = {
         {
           "phase": "Wybór lekcji",
           "title": "Otwarcie lekcji",
-          "text": "Dla lekcji z bazy aplikacja pobiera jej ćwiczenia, bez poprawnych odpowiedzi (GET /api/v1/lessons/{id}), i rejestruje rozpoczęcie próby (POST /api/v1/progress/lessons/{id}/start). Lekcje wbudowane nie kontaktują się z API.",
+          "text": "Dla lekcji z bazy aplikacja pobiera jej ćwiczenia z mediami wzorcowymi i opisem wykonania, bez poprawnych odpowiedzi (GET /api/v1/lessons/{id}), i rejestruje rozpoczęcie próby (POST /api/v1/progress/lessons/{id}/start). Lekcje wbudowane nie kontaktują się z API.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -818,19 +818,19 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:37-71,146-152; modules/learning/presentation/schemas.py:113-121"
+          "src": "pages/lessons/LessonPage.tsx:59-76,133-154,355-360; modules/learning/presentation/schemas.py:117-126"
         },
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Ćwiczenie zaczyna się od wzorca (film i opis wykonania). Po „My turn”, albo od razu, gdy wzorca nie ma, przeglądarka sama włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:170-288; pages/lessons/useFrameStream.ts:40-95; pages/lessons/PlaygroundPage.tsx:19-40"
+          "src": "pages/lessons/LessonPage.tsx:184-286,586-596; pages/lessons/useFrameStream.ts:53-130; pages/lessons/PlaygroundPage.tsx:19-40"
         },
         {
           "phase": "Rozpoznanie",
@@ -851,7 +851,7 @@ const DATA = {
         {
           "phase": "Ocena",
           "title": "Sprawdzenie odpowiedzi",
-          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznane etykiety do POST /api/v1/exercises/{id}/validate. Lekcje wbudowane porównuje sama. Błędne etykiety nie przerywają strumienia.",
+          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznane etykiety do POST /api/v1/exercises/{id}/validate; odpowiedź mówi tylko, czy etykieta jest poprawna, bez poprawnej glosy. Lekcje wbudowane porównuje sama. Błędne etykiety nie przerywają strumienia.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -859,18 +859,18 @@ const DATA = {
             "postgres>api"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:199-225; modules/learning/application/services/exercise.py:106-123"
+          "src": "pages/lessons/LessonPage.tsx:304-330; modules/learning/application/services/exercise.py:108-124"
         },
         {
           "phase": "Ocena",
           "title": "Informacja zwrotna",
-          "text": "Poprawny gest od razu zatrzymuje analizę, pokazuje znacznik sukcesu i po 2 s przechodzi do następnego ćwiczenia. Po 30 s bez poprawnego gestu analiza zatrzymuje się i na 2 s pojawia się czerwony krzyżyk. Podgląd kamery pozostaje włączony, a następną próbę uruchamia przycisk „Start recording”.",
+          "text": "Niezgodna glosa daje komunikat „That looks more like Y”, a 5 s bez dłoni w kadrze „I can't see your hands”; próba trwa dalej. Poprawny gest od razu zatrzymuje analizę, pokazuje znacznik sukcesu i po 2 s przechodzi do wzorca następnego ćwiczenia. Po 30 s bez poprawnego gestu analiza zatrzymuje się, a uczeń wybiera ponowną próbę albo powrót do wzorca; pominąć ćwiczenia nie można. Podgląd kamery pozostaje włączony.",
           "nodes": [
             "browser"
           ],
           "edges": [],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:185-260"
+          "src": "pages/lessons/LessonPage.tsx:184-224,326-347,600-676"
         },
         {
           "phase": "Zakończenie",
@@ -883,7 +883,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:253-265; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
+          "src": "pages/lessons/LessonPage.tsx:288-302; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
         },
         {
           "phase": "Zakończenie",
@@ -896,7 +896,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:266-271; modules/statistics/application/services/statistics.py:38-63"
+          "src": "pages/lessons/LessonPage.tsx:297-299; modules/statistics/application/services/statistics.py:38-63"
         }
       ]
     },

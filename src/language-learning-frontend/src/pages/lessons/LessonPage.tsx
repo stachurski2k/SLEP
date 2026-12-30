@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { fetchLessonDetails, fetchUnitDetails, validateExerciseAnswer } from '../../api/learning'
@@ -9,20 +9,24 @@ import { staticLessonLanguage } from '../../data/languages'
 import { lessons as staticLessons } from '../../data/lessons'
 import { routes } from '../../router/routes'
 import type { LessonEntity, MediaAsset, SignLanguage } from '../../types/learning'
-import type { Lesson as StaticLesson } from '../../types/lesson'
+import type { GesturePrediction, Lesson as StaticLesson } from '../../types/lesson'
 import type { LessonCompletionResult } from '../../types/progress'
 
 import { parseMediaUrl } from '../../utils/media'
 import { useFrameStream } from './useFrameStream'
 
 const attemptDurationMs = 30_000
+const handsMissingMs = 5_000
 const feedbackDurationMs = 2_000
 
-type LessonState = 'ready' | 'loading' | 'recording' | 'correct' | 'incorrect'
+const secondaryButtonClass =
+  'cursor-pointer rounded-xl border border-slate-400/25 bg-slate-400/10 px-5 py-3 text-sm font-semibold text-foreground transition hover:border-emerald-300/40 hover:bg-slate-400/15'
 
 type SessionExercise = {
   id?: string
   content: string
+  instructions: string
+  // Tylko lekcje wbudowane: odpowiedź porównywana lokalnie.
   expectedLabel?: string
   points: number
   media: MediaAsset[]
@@ -95,6 +99,24 @@ export default function LessonPage() {
   return <Navigate replace to={routes.lessons} />
 }
 
+
+// Ćwiczenie: najpierw wzorzec (film i opis), potem próba z kamerą. Próba kończy się poprawnym znakiem
+// albo po 30 s pytaniem, czy powtórzyć próbę, czy wrócić do wzorca.
+type Phase = 'example' | 'attempt' | 'correct' | 'stopped'
+type StopReason = 'timeout' | 'error'
+
+function hasExample(exercise: SessionExercise | undefined) {
+  return Boolean(exercise && (exercise.media.length > 0 || exercise.instructions))
+}
+
+function displayGloss(label: string) {
+  return label.trim().toLocaleUpperCase('pl')
+}
+
+function sameGloss(a: string, b: string) {
+  return a.trim().toLocaleLowerCase('pl') === b.trim().toLocaleLowerCase('pl')
+}
+
 function LessonSession({
   staticLesson,
   dynamicLesson,
@@ -110,10 +132,11 @@ function LessonSession({
 
   const exercises: SessionExercise[] = useMemo(() => {
     if (dynamicLesson) {
+      // Odpowiedzi ćwiczeń z bazy nie trafiają do przeglądarki; sprawdza je backend.
       return (dynamicLesson.exercises || []).map((ex) => ({
         id: ex.id,
         content: ex.content,
-        expectedLabel: ex.answer,
+        instructions: ex.instructions?.trim() ?? '',
         points: ex.points,
         media: ex.media || [],
       }))
@@ -121,6 +144,7 @@ function LessonSession({
     if (staticLesson) {
       return staticLesson.signs.map((sign) => ({
         content: `Show the sign: ${sign}`,
+        instructions: '',
         expectedLabel: sign,
         points: 10,
         media: [],
@@ -131,25 +155,22 @@ function LessonSession({
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const successRef = useRef(false)
-  const exerciseGenerationRef = useRef(0)
+  // Rośnie przy każdym końcu próby; odpowiedzi z wcześniejszej próby są pomijane.
+  const generationRef = useRef(0)
   const pendingPredictionsRef = useRef(new Set<string>())
   const feedbackTimeoutRef = useRef<number | null>(null)
-  const [lessonState, setLessonState] = useState<LessonState>('ready')
-  const { start, stop, status, prediction } = useFrameStream((streamStatus, detail) => {
-    if (streamStatus === 'streaming') {
-      setLessonState((state) => state === 'loading' ? 'recording' : state)
-    } else if (streamStatus === 'error') {
-      exerciseGenerationRef.current += 1
-      toast.error(detail ?? 'Connection to the gesture recognition service failed.')
-      setLessonState('ready')
-    }
-  })
-  const lastPredictionRef = useRef<typeof prediction>(null)
+  const tickerRef = useRef<number | null>(null)
+  const attemptStartedAtRef = useRef(0)
+  const lastHandAtRef = useRef(0)
   const isMountedRef = useRef(false)
 
-  const [isComplete, setIsComplete] = useState(false)
   const [exerciseIndex, setExerciseIndex] = useState(0)
+  const [phase, setPhase] = useState<Phase>(() => (hasExample(exercises[0]) ? 'example' : 'attempt'))
+  const [stopReason, setStopReason] = useState<StopReason>('timeout')
+  const [secondsLeft, setSecondsLeft] = useState(attemptDurationMs / 1000)
+  const [wrongGloss, setWrongGloss] = useState<string | null>(null)
+  const [handsMissing, setHandsMissing] = useState(false)
+  const [isComplete, setIsComplete] = useState(false)
   const [activeMediaIndex, setActiveMediaIndex] = useState(0)
   const [isMiniPlayerVisible, setIsMiniPlayerVisible] = useState(true)
   const [isExpandedModal, setIsExpandedModal] = useState(false)
@@ -160,23 +181,49 @@ function LessonSession({
   const currentExercise = exercises[exerciseIndex]
   const activeMedia = currentExercise?.media?.[activeMediaIndex]
 
-  useEffect(() => {
-    isMountedRef.current = true
-    if (dynamicLesson?.id && exercises.length > 0) {
-      void startLessonProgress(dynamicLesson.id).catch(() => {
-        // Ignore if offline
-      })
-    }
-    return () => {
-      isMountedRef.current = false
-      exerciseGenerationRef.current += 1
-      if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
-      stop()
-      stopStream(streamRef.current)
-    }
-  }, [dynamicLesson?.id, exercises.length, stop])
+  const { start, stop, status } = useFrameStream(
+    (streamStatus, detail) => {
+      if (streamStatus === 'streaming') {
+        const now = performance.now()
+        attemptStartedAtRef.current = now
+        lastHandAtRef.current = now
+        clearTicker()
+        tickerRef.current = window.setInterval(tick, 250)
+      } else if (streamStatus === 'error') {
+        toast.error(detail ?? 'Connection to the gesture recognition service failed.')
+        endAttempt('error')
+      }
+    },
+    (prediction) => void evaluate(prediction),
+    (handDetected) => {
+      if (!handDetected) return
+      lastHandAtRef.current = performance.now()
+      setHandsMissing(false)
+    },
+  )
 
-  const enableCamera = async () => {
+  function clearTicker() {
+    if (tickerRef.current !== null) window.clearInterval(tickerRef.current)
+    tickerRef.current = null
+  }
+
+  function tick() {
+    const now = performance.now()
+    const elapsed = now - attemptStartedAtRef.current
+    setSecondsLeft(Math.max(0, Math.ceil((attemptDurationMs - elapsed) / 1000)))
+    if (now - lastHandAtRef.current >= handsMissingMs) setHandsMissing(true)
+    if (elapsed >= attemptDurationMs) endAttempt('timeout')
+  }
+
+  function endAttempt(reason: StopReason) {
+    generationRef.current += 1
+    clearTicker()
+    stop()
+    setStopReason(reason)
+    setPhase('stopped')
+  }
+
+  async function enableCamera() {
     const stream =
       streamRef.current ??
       (await navigator.mediaDevices.getUserMedia({ video: true, audio: false }))
@@ -184,103 +231,23 @@ function LessonSession({
       stopStream(stream)
       return null
     }
+    // Dwa równoległe starty (np. podwójny efekt w trybie deweloperskim) nie zostawiają drugiej kamery.
+    if (streamRef.current && streamRef.current !== stream) {
+      stopStream(stream)
+      return streamRef.current
+    }
     streamRef.current = stream
     if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream
     await videoRef.current.play()
     return isMountedRef.current ? stream : null
   }
 
-  useEffect(() => {
-    if (status !== 'streaming' || isComplete) return
-    const timer = window.setTimeout(() => {
-      if (successRef.current) return
-      exerciseGenerationRef.current += 1
-      stop()
-      setLessonState('incorrect')
-      feedbackTimeoutRef.current = window.setTimeout(() => {
-        feedbackTimeoutRef.current = null
-        setLessonState('ready')
-      }, feedbackDurationMs)
-    }, attemptDurationMs)
-    return () => window.clearTimeout(timer)
-  }, [status, exerciseIndex, isComplete, stop])
-
-  useEffect(() => {
-    if (!prediction || prediction === lastPredictionRef.current) return
-    lastPredictionRef.current = prediction
-    if (status !== 'streaming' || successRef.current || !currentExercise) return
-    const generation = exerciseGenerationRef.current
-    const predictionKey = `${generation}:${prediction.label}`
-    if (pendingPredictionsRef.current.has(predictionKey)) return
-    pendingPredictionsRef.current.add(predictionKey)
-    const evaluate = async () => {
-      let isCorrect = false
-      try {
-        if (currentExercise.id) {
-          isCorrect = (await validateExerciseAnswer(currentExercise.id, prediction.label)).isCorrect
-        } else if (currentExercise.expectedLabel) {
-          isCorrect = prediction.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
-        }
-      } catch {
-        if (currentExercise.expectedLabel) {
-          isCorrect = prediction.label.trim().toUpperCase() === currentExercise.expectedLabel.trim().toUpperCase()
-        } else if (isMountedRef.current && generation === exerciseGenerationRef.current) {
-          exerciseGenerationRef.current += 1
-          stop()
-          setLessonState('ready')
-          toast.error('Could not validate the gesture. Please try again.')
-        }
-      } finally {
-        pendingPredictionsRef.current.delete(predictionKey)
-      }
-      if (!isCorrect || !isMountedRef.current || generation !== exerciseGenerationRef.current || successRef.current) return
-
-      successRef.current = true
-      exerciseGenerationRef.current += 1
-      stop()
-      if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
-      const nextTotalPoints = earnedPointsTotal + currentExercise.points
-      setEarnedPointsTotal(nextTotalPoints)
-      setLessonState('correct')
-      feedbackTimeoutRef.current = window.setTimeout(() => {
-        feedbackTimeoutRef.current = null
-        if (exerciseIndex === exercises.length - 1) {
-          stopStream(streamRef.current)
-          streamRef.current = null
-          const finalizeLesson = async () => {
-            if (dynamicLesson?.id) {
-              try {
-                const res = await completeLessonProgress(dynamicLesson.id, Math.max(nextTotalPoints, 10))
-                if (isMountedRef.current) setCompletionResult(res)
-              } catch {
-                // Ignore if offline
-              }
-            } else {
-              await recordDailyActivity({ xp: Math.max(nextTotalPoints, 10), lessonsCompleted: 1 }).catch(() => null)
-            }
-            if (isMountedRef.current) setIsComplete(true)
-          }
-          void finalizeLesson()
-          return
-        }
-        successRef.current = false
-        setExerciseIndex((index) => index + 1)
-        setActiveMediaIndex(0)
-        setMediaLoadError(false)
-        setIsMiniPlayerVisible(true)
-        setLessonState('ready')
-      }, feedbackDurationMs)
-    }
-    void evaluate()
-  }, [prediction, status, currentExercise, earnedPointsTotal, exerciseIndex, exercises.length, dynamicLesson?.id, stop])
-
-  const recordGesture = async () => {
-    if (lessonState !== 'ready') return
+  async function startStreaming() {
     if (!navigator.mediaDevices?.getUserMedia) {
       toast.error('Your browser does not support camera access.')
+      endAttempt('error')
       return
     }
-    setLessonState('loading')
     try {
       const stream = await enableCamera()
       if (stream) start(videoRef, language)
@@ -289,9 +256,120 @@ function LessonSession({
       toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
         ? 'Camera access is required to verify your sign.'
         : 'Could not start camera.')
-      setLessonState('ready')
+      endAttempt('error')
     }
   }
+
+  function beginAttempt() {
+    setWrongGloss(null)
+    setHandsMissing(false)
+    setSecondsLeft(attemptDurationMs / 1000)
+    setPhase('attempt')
+    void startStreaming()
+  }
+
+  function showExample() {
+    setIsExpandedModal(false)
+    setPhase('example')
+  }
+
+  function goToExercise(index: number) {
+    setExerciseIndex(index)
+    setActiveMediaIndex(0)
+    setMediaLoadError(false)
+    setIsMiniPlayerVisible(true)
+    if (hasExample(exercises[index])) {
+      setPhase('example')
+    } else {
+      beginAttempt()
+    }
+  }
+
+  async function finishLesson(totalPoints: number) {
+    stopStream(streamRef.current)
+    streamRef.current = null
+    if (dynamicLesson?.id) {
+      try {
+        const res = await completeLessonProgress(dynamicLesson.id, Math.max(totalPoints, 10))
+        if (isMountedRef.current) setCompletionResult(res)
+      } catch {
+        // Ignore if offline
+      }
+    } else {
+      await recordDailyActivity({ xp: Math.max(totalPoints, 10), lessonsCompleted: 1 }).catch(() => null)
+    }
+    if (isMountedRef.current) setIsComplete(true)
+  }
+
+  async function evaluate(prediction: GesturePrediction) {
+    const exercise = currentExercise
+    if (!exercise) return
+    const generation = generationRef.current
+    const predictionKey = `${generation}:${prediction.label}`
+    if (pendingPredictionsRef.current.has(predictionKey)) return
+    pendingPredictionsRef.current.add(predictionKey)
+    let isCorrect = false
+    try {
+      if (exercise.id) {
+        isCorrect = (await validateExerciseAnswer(exercise.id, prediction.label)).isCorrect
+      } else if (exercise.expectedLabel) {
+        isCorrect = sameGloss(prediction.label, exercise.expectedLabel)
+      }
+    } catch {
+      if (isMountedRef.current && generation === generationRef.current) {
+        toast.error('Could not validate the gesture. Please try again.')
+        endAttempt('error')
+      }
+      return
+    } finally {
+      pendingPredictionsRef.current.delete(predictionKey)
+    }
+    if (!isMountedRef.current || generation !== generationRef.current) return
+    if (!isCorrect) {
+      setWrongGloss(displayGloss(prediction.label))
+      return
+    }
+
+    generationRef.current += 1
+    clearTicker()
+    stop()
+    const nextTotalPoints = earnedPointsTotal + exercise.points
+    setEarnedPointsTotal(nextTotalPoints)
+    setPhase('correct')
+    feedbackTimeoutRef.current = window.setTimeout(() => {
+      feedbackTimeoutRef.current = null
+      if (exerciseIndex === exercises.length - 1) {
+        void finishLesson(nextTotalPoints)
+      } else {
+        goToExercise(exerciseIndex + 1)
+      }
+    }, feedbackDurationMs)
+  }
+
+  // Lekcja, której pierwsze ćwiczenie nie ma wzorca, od razu włącza kamerę.
+  const startFirstAttempt = useEffectEvent(() => {
+    if (phase === 'attempt') void startStreaming()
+  })
+
+  useEffect(() => {
+    isMountedRef.current = true
+    if (dynamicLesson?.id && exercises.length > 0) {
+      void startLessonProgress(dynamicLesson.id).catch(() => {
+        // Ignore if offline
+      })
+    }
+    startFirstAttempt()
+    return () => {
+      isMountedRef.current = false
+      generationRef.current += 1
+      if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
+      if (tickerRef.current !== null) window.clearInterval(tickerRef.current)
+      tickerRef.current = null
+      stop()
+      stopStream(streamRef.current)
+      streamRef.current = null
+    }
+  }, [dynamicLesson?.id, exercises.length, stop])
 
   if (exercises.length === 0) {
     return (
@@ -359,7 +437,7 @@ function LessonSession({
             </button>
             <button
               type="button"
-              className="cursor-pointer rounded-xl border border-slate-400/25 bg-slate-400/10 px-5 py-3 text-sm font-semibold text-foreground transition hover:border-emerald-300/40 hover:bg-slate-400/15"
+              className={secondaryButtonClass}
               onClick={() => navigate(routes.statistics)}
             >
               View Statistics
@@ -370,11 +448,11 @@ function LessonSession({
     )
   }
 
-  const isLoading = lessonState === 'loading'
-  const isFeedback = lessonState === 'correct' || lessonState === 'incorrect'
-  const isCorrect = lessonState === 'correct'
+  const isAttempt = phase === 'attempt'
+  const isStreaming = isAttempt && status === 'streaming'
+  const isFeedback = phase === 'correct'
+  const canWatchExample = hasExample(currentExercise)
 
-  // Helper to render media preview content
   const renderMediaContent = (mediaItem: MediaAsset, isMini: boolean) => {
     const parsed = parseMediaUrl(mediaItem.url)
 
@@ -401,7 +479,7 @@ function LessonSession({
           playsInline
           controls={!isMini}
           onError={() => setMediaLoadError(true)}
-          className="h-full w-full object-cover"
+          className={`h-full w-full ${isMini ? 'object-cover' : 'object-contain'}`}
         />
       )
     }
@@ -416,6 +494,40 @@ function LessonSession({
       />
     )
   }
+
+  const renderMediaError = (url: string) => (
+    <div className="p-2 text-center text-xs text-subtle">
+      <p className="m-0">Cannot stream media directly.</p>
+      <a href={url} target="_blank" rel="noreferrer" className="text-positive underline">
+        Open link ↗
+      </a>
+    </div>
+  )
+
+  const renderMediaSwitcher = (compact: boolean) =>
+    currentExercise.media.length > 1 && (
+      <div className={`flex items-center justify-center gap-1.5 ${compact ? 'bg-black/60 px-1 py-1' : 'mt-3'}`}>
+        {currentExercise.media.map((m, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => {
+              setActiveMediaIndex(idx)
+              setMediaLoadError(false)
+            }}
+            className={`cursor-pointer rounded-lg font-semibold transition ${
+              compact ? 'px-1.5 py-0.5 text-[0.65rem]' : 'px-2.5 py-1 text-xs'
+            } ${
+              activeMediaIndex === idx
+                ? 'bg-emerald-400 text-black'
+                : 'bg-foreground/10 text-muted hover:text-foreground'
+            }`}
+          >
+            {m.type === 'video' ? '🎥' : '🖼️'} #{idx + 1}
+          </button>
+        ))}
+      </div>
+    )
 
   return (
     <section className="mx-auto w-full max-w-4xl py-2">
@@ -447,84 +559,78 @@ function LessonSession({
         </span>
       </div>
 
-      {/* Main session content */}
       <div className="mt-6 text-center sm:mt-8">
-        <p className="mt-0 mb-2 text-sm font-medium text-accent">{lessonTitle}</p>
-        <h2 className="mt-1 mb-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+        <p className="mt-0 mb-2 text-sm font-medium text-accent">
+          {lessonTitle} · <span className="text-warning">+{currentExercise.points} pts</span>
+        </p>
+        {phase === 'example' ? (
+          <p className="mt-0 mb-1 text-sm font-semibold text-muted">Watch the example first</p>
+        ) : (
+          <p className="mt-0 mb-1 text-sm font-semibold text-positive">Now it's your turn</p>
+        )}
+        <h2 className="mt-1 mb-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           {currentExercise.content}
         </h2>
-        {currentExercise.expectedLabel && (
-          <p className="mt-0 mb-4 text-sm font-medium text-muted">
-            Expected sign: <strong className="text-foreground">{currentExercise.expectedLabel}</strong> ·{' '}
-            <span className="text-warning font-semibold">+{currentExercise.points} pts</span>
-          </p>
-        )}
 
-        {/* Central Camera preview with Miniaturized UI Reference Video */}
         <div data-theme="dark" className="relative mx-auto aspect-video w-full overflow-hidden rounded-[28px] border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] shadow-2xl">
+          {/* Podgląd jak w lustrze; do model-service idą klatki bez odbicia, jak w treningu. */}
           <video
             ref={videoRef}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
             aria-label="Camera preview"
             autoPlay
             muted
             playsInline
           />
 
-          {/* Camera actions */}
-          {lessonState === 'ready' && (
-            <div className="absolute inset-0 grid place-items-center bg-black/20 p-4">
-              <div className="flex flex-col items-center gap-3">
-                <button
-                  type="button"
-                  className={`${primaryButtonClass} gap-3 px-8 py-5 text-lg sm:px-10 sm:py-6 sm:text-xl`}
-                  onClick={() => void recordGesture()}
-                >
-                  <span className="size-3.5 rounded-full bg-foreground sm:size-4" aria-hidden="true" />
-                  Start recording
-                </button>
-              </div>
+          {/* Step 1: the example in full size instead of the camera */}
+          {phase === 'example' && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black">
+              {activeMedia ? (
+                mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, false)
+              ) : (
+                <p className="m-0 px-6 text-sm text-muted">No example video for this sign. Read the description below.</p>
+              )}
             </div>
           )}
 
-          {/* Status overlays */}
           <div role="status" aria-live="polite" aria-atomic="true">
-            {isLoading && (
+            {isAttempt && !isStreaming && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/50">
                 <span
                   className="size-12 animate-spin rounded-full border-4 border-foreground/20 border-t-emerald-300 sm:size-16"
                   aria-hidden="true"
                 />
-                <span className="text-sm font-medium text-foreground sm:text-base">
-                  {lessonState === 'loading' ? 'Starting camera…' : 'Checking your sign…'}
-                </span>
+                <span className="text-sm font-medium text-foreground sm:text-base">Starting camera…</span>
               </div>
             )}
 
-            {lessonState === 'recording' && (
+            {isStreaming && (
               <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground">
-                <span
-                  className="size-2.5 rounded-full bg-red-400 motion-safe:animate-pulse"
-                  aria-hidden="true"
-                />
-                Live analysis...
+                <span className="size-2.5 rounded-full bg-red-400 motion-safe:animate-pulse" aria-hidden="true" />
+                Live analysis · <span className="tabular-nums">{secondsLeft} s</span>
               </div>
             )}
 
-
-            {isFeedback && (
-              <div
-                className={`absolute inset-0 grid place-items-center ${
-                  isCorrect ? 'bg-emerald-950/40' : 'bg-red-950/40'
-                }`}
-              >
-                <div
-                  className={`grid size-28 place-items-center rounded-full border-2 backdrop-blur-sm sm:size-40 ${
-                    isCorrect
-                      ? 'border-emerald-300/70 bg-emerald-500/25 text-positive shadow-[0_0_100px_rgba(52,211,153,0.4)]'
-                      : 'border-red-300/70 bg-red-500/25 text-red-300 shadow-[0_0_100px_rgba(248,113,113,0.35)]'
+            {isStreaming && (handsMissing || wrongGloss) && (
+              <div className="absolute inset-x-4 bottom-4 flex justify-center">
+                <p
+                  className={`m-0 rounded-2xl px-5 py-3 text-base font-semibold backdrop-blur-sm sm:text-lg ${
+                    handsMissing ? 'bg-sky-950/80 text-info' : 'bg-amber-950/80 text-warning'
                   }`}
                 >
+                  {handsMissing ? (
+                    "I can't see your hands. Are you there?"
+                  ) : (
+                    <>That looks more like <strong className="text-foreground">{wrongGloss}</strong></>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {isFeedback && (
+              <div className="absolute inset-0 grid place-items-center bg-emerald-950/40">
+                <div className="grid size-28 place-items-center rounded-full border-2 border-emerald-300/70 bg-emerald-500/25 text-positive shadow-[0_0_100px_rgba(52,211,153,0.4)] backdrop-blur-sm sm:size-40">
                   <svg
                     className="size-16 sm:size-24"
                     viewBox="0 0 48 48"
@@ -535,31 +641,45 @@ function LessonSession({
                     strokeLinejoin="round"
                     aria-hidden="true"
                   >
-                    {isCorrect ? (
-                      <path d="m11 25 9 9 18-20" />
-                    ) : (
-                      <path d="m14 14 20 20m0-20L14 34" />
-                    )}
+                    <path d="m11 25 9 9 18-20" />
                   </svg>
                 </div>
-                <span className="sr-only">
-                  {isCorrect ? 'Correct sign!' : 'Incorrect sign. Try again.'}
-                </span>
+                <span className="sr-only">Correct sign!</span>
+              </div>
+            )}
+
+            {/* Step 3b: no correct sign in time, or the camera or service failed */}
+            {phase === 'stopped' && (
+              <div className="absolute inset-0 z-20 grid place-items-center bg-black/70 p-4">
+                <div className="flex max-w-sm flex-col items-center gap-3">
+                  <h3 className="m-0 text-2xl font-bold text-foreground">
+                    {stopReason === 'timeout' ? "Time's up" : 'Recognition stopped'}
+                  </h3>
+                  <p className="m-0 text-sm text-soft">
+                    {stopReason === 'timeout'
+                      ? 'The sign was not recognized within 30 seconds.'
+                      : 'Something went wrong. You can try again.'}
+                  </p>
+                  <div className="mt-2 flex flex-wrap justify-center gap-3">
+                    <button type="button" className={primaryButtonClass} onClick={beginAttempt}>
+                      Try again
+                    </button>
+                    {canWatchExample && (
+                      <button type="button" className={secondaryButtonClass} onClick={showExample}>
+                        Watch the example
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
-          {/* Miniaturized Picture-in-Picture Reference Media Element */}
-          {activeMedia && isMiniPlayerVisible && (
+          {/* Step 2: looping example in the corner to sign along */}
+          {isAttempt && activeMedia && isMiniPlayerVisible && (
             <div className="absolute top-3 right-3 z-30 flex w-44 flex-col overflow-hidden rounded-2xl border border-emerald-400/40 bg-surface/95 shadow-2xl backdrop-blur-md transition-all sm:w-56">
-              {/* Mini Header */}
               <div className="flex items-center justify-between border-b border-foreground/10 bg-foreground/5 px-2.5 py-1.5 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[0.7rem] font-semibold text-foreground">
-                    {activeMedia.type === 'video' ? 'Reference Video' : 'Reference Image'}
-                  </span>
-                </div>
+                <span className="text-[0.7rem] font-semibold text-foreground">Example</span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
@@ -573,136 +693,74 @@ function LessonSession({
                     type="button"
                     onClick={() => setIsMiniPlayerVisible(false)}
                     className="cursor-pointer rounded p-1 text-subtle hover:bg-foreground/10 hover:text-danger"
-                    title="Hide mini player"
+                    title="Hide example"
                   >
                     ✕
                   </button>
                 </div>
               </div>
-
-              {/* Mini Preview Box */}
-              <div className="relative aspect-video w-full overflow-hidden bg-black flex items-center justify-center">
-                {mediaLoadError ? (
-                  <div className="p-2 text-center text-[0.68rem] text-subtle">
-                    <p className="m-0">Cannot stream media directly.</p>
-                    <a
-                      href={activeMedia.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-positive underline"
-                    >
-                      Open link ↗
-                    </a>
-                  </div>
-                ) : (
-                  renderMediaContent(activeMedia, true)
-                )}
+              <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
+                {mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, true)}
               </div>
-
-              {/* Multi-media miniature switcher */}
-              {currentExercise.media.length > 1 && (
-                <div className="flex items-center justify-center gap-1 border-t border-foreground/5 bg-black/60 px-1 py-1">
-                  {currentExercise.media.map((m, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setActiveMediaIndex(idx)
-                        setMediaLoadError(false)
-                      }}
-                      className={`cursor-pointer rounded px-1.5 py-0.5 text-[0.65rem] font-semibold transition ${
-                        activeMediaIndex === idx
-                          ? 'bg-emerald-400 text-black'
-                          : 'bg-foreground/10 text-muted hover:text-foreground'
-                      }`}
-                    >
-                      {m.type === 'video' ? '🎥' : '🖼️'} #{idx + 1}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {renderMediaSwitcher(true)}
             </div>
+          )}
+
+          {isAttempt && activeMedia && !isMiniPlayerVisible && (
+            <button
+              type="button"
+              onClick={() => setIsMiniPlayerVisible(true)}
+              className="absolute top-3 right-3 z-30 cursor-pointer rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-black/80"
+            >
+              🎥 Show example
+            </button>
           )}
         </div>
 
-        {/* Toolbar below camera */}
-        {currentExercise.media && currentExercise.media.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsMiniPlayerVisible((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-400/20 bg-surface-raised/80 px-3.5 py-2 text-xs font-semibold text-soft transition hover:border-emerald-400/40 hover:text-foreground"
-            >
-              <span>{isMiniPlayerVisible ? '👁 Hide Mini Reference' : '🎥 Show Mini Reference'}</span>
-              <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-[0.65rem] text-positive">
-                {currentExercise.media.length}
-              </span>
-            </button>
+        {phase === 'example' && renderMediaSwitcher(false)}
 
-            <button
-              type="button"
-              onClick={() => setIsExpandedModal(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-400/20 bg-surface-raised/80 px-3.5 py-2 text-xs font-semibold text-muted transition hover:border-emerald-400/40 hover:text-foreground"
-            >
-              <span>⤢ Expand Preview</span>
-            </button>
+        {currentExercise.instructions && (
+          <div className={`${panelClass} mx-auto mt-4 max-w-2xl p-4 text-left`}>
+            <p className="m-0 text-xs font-semibold tracking-wide text-accent uppercase">How to perform the sign</p>
+            <p className="mt-1.5 mb-0 text-sm leading-relaxed whitespace-pre-line text-foreground">
+              {currentExercise.instructions}
+            </p>
           </div>
+        )}
+
+        {phase === 'example' && (
+          <button
+            type="button"
+            className={`${primaryButtonClass} mt-5 px-8 py-4 text-lg`}
+            onClick={beginAttempt}
+          >
+            My turn
+          </button>
         )}
       </div>
 
-      {/* MODAL: Expanded Reference Preview */}
+      {/* MODAL: Expanded example */}
       {isExpandedModal && activeMedia && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className={`${panelClass} flex w-full max-w-2xl flex-col overflow-hidden p-5`}>
             <div className="flex items-center justify-between border-b border-slate-400/15 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-emerald-400" />
-                <h3 className="m-0 text-base font-bold text-foreground">Reference Demonstration</h3>
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-positive">
-                  {activeMedia.type === 'video' ? 'Video clip' : 'Image'}
-                </span>
-              </div>
+              <h3 className="m-0 text-base font-bold text-foreground">Example</h3>
               <button
                 type="button"
                 onClick={() => setIsExpandedModal(false)}
                 className="cursor-pointer rounded-lg p-1 text-subtle hover:bg-foreground/10 hover:text-foreground"
-                title="Close modal"
+                title="Close"
               >
                 ✕
               </button>
             </div>
 
-            <div data-theme="dark" className="relative mt-4 aspect-video w-full overflow-hidden rounded-xl border border-slate-700/60 bg-black flex items-center justify-center">
+            <div data-theme="dark" className="relative mt-4 flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-slate-700/60 bg-black">
               {renderMediaContent(activeMedia, false)}
             </div>
 
             <div className="mt-4 flex items-center justify-between">
-              {currentExercise.media.length > 1 ? (
-                <div className="flex items-center gap-1.5">
-                  {currentExercise.media.map((m, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setActiveMediaIndex(idx)
-                        setMediaLoadError(false)
-                      }}
-                      className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                        activeMediaIndex === idx
-                          ? 'bg-emerald-400 text-black'
-                          : 'border border-slate-400/20 bg-surface-raised text-muted hover:text-foreground'
-                      }`}
-                    >
-                      {m.type === 'video' ? '🎥 Video' : '🖼️ Image'} #{idx + 1}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-xs text-muted">
-                  Format: {activeMedia.type === 'video' ? 'Video Demonstration' : 'Reference Photo'}
-                </span>
-              )}
-
+              {renderMediaSwitcher(false) || <span />}
               <a
                 href={activeMedia.url}
                 target="_blank"
