@@ -75,13 +75,26 @@ def lesson(client, admin_headers):
     client.delete(f"/api/v1/units/{unit['id']}", headers=admin_headers)
 
 
+def register_learner(client, lesson: dict, prefix: str) -> str:
+    email = f"{prefix}-{lesson['id'][:8]}@example.com"
+    client.post("/api/v1/auth/register",
+                json={"email": email, "password": "secret1", "passwordConfirmation": "secret1"}).raise_for_status()
+    return email
+
+
+def log_in(page, email: str) -> None:
+    page.goto(f"{APP_URL}/login")
+    page.get_by_label("Email").fill(email)
+    page.get_by_label("Password", exact=True).fill("secret1")
+    page.locator("form button[type=submit]").click()
+    page.wait_for_url(lambda url: "/login" not in url)
+
+
 @needs_recordings(ISOLATED)
 def test_learner_signs_to_camera(client, lesson, tmp_path):
     camera = tmp_path / "camera.y4m"
     write_y4m(DATA / lesson["row"]["file"], camera)
-    email = f"e2e-{lesson['id'][:8]}@example.com"
-    client.post("/api/v1/auth/register",
-                json={"email": email, "password": "secret1", "passwordConfirmation": "secret1"}).raise_for_status()
+    email = register_learner(client, lesson, "e2e")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=[
@@ -91,12 +104,7 @@ def test_learner_signs_to_camera(client, lesson, tmp_path):
         ])
         page = browser.new_page(ignore_https_errors=True, viewport={"width": 1280, "height": 800})
         try:
-            page.goto(f"{APP_URL}/login")
-            page.get_by_label("Email").fill(email)
-            page.get_by_label("Password", exact=True).fill("secret1")
-            page.locator("form button[type=submit]").click()
-            page.wait_for_url(lambda url: "/login" not in url)
-
+            log_in(page, email)
             page.goto(f"{APP_URL}/lessons/{lesson['id']}")
             # Ekran startowy: podsumowanie lekcji i podgląd kamery; film rusza dopiero po „Start lesson”.
             expect(page.get_by_role("heading", name="Powitania")).to_be_visible()
@@ -111,6 +119,41 @@ def test_learner_signs_to_camera(client, lesson, tmp_path):
                 timeout=60_000)
         except Exception:
             page.screenshot(path=str(Path(__file__).parent / "data" / "e2e-failure.png"))
+            raise
+        finally:
+            browser.close()
+
+
+@needs_recordings(ISOLATED)
+def test_lesson_waits_for_camera_permission(client, lesson):
+    """Odmowa dostępu do kamery: lekcji nie da się zacząć, a strona mówi, jak to naprawić. Zgoda nadana
+    później (jak ikoną w pasku adresu) włącza kamerę bez przeładowania strony."""
+    email = register_learner(client, lesson, "e2e-camera")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
+        context = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 800})
+        # Chromium bez okna nie umie odmówić jak po kliknięciu „Block”, więc do czasu zgody (stan
+        # uprawnienia „granted”) getUserMedia odrzuca prośbę tym samym błędem co przeglądarka.
+        context.add_init_script("""
+            const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            navigator.mediaDevices.getUserMedia = async (constraints) => {
+                const { state } = await navigator.permissions.query({ name: 'camera' });
+                if (state !== 'granted') throw new DOMException('Permission denied', 'NotAllowedError');
+                return original(constraints);
+            };
+        """)
+        page = context.new_page()
+        try:
+            log_in(page, email)
+            page.goto(f"{APP_URL}/lessons/{lesson['id']}")
+            expect(page.get_by_text("Camera access is blocked")).to_be_visible()
+            expect(page.get_by_role("button", name="Start lesson")).to_be_disabled()
+
+            context.grant_permissions(["camera"], origin=APP_URL)
+            expect(page.get_by_text("Keep your hands and upper body in view")).to_be_visible(timeout=10_000)
+            expect(page.get_by_role("button", name="Start lesson")).to_be_enabled()
+        except Exception:
+            page.screenshot(path=str(Path(__file__).parent / "data" / "e2e-camera-failure.png"))
             raise
         finally:
             browser.close()

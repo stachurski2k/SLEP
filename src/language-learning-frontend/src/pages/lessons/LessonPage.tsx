@@ -13,6 +13,8 @@ import type { GesturePrediction, Lesson as StaticLesson } from '../../types/less
 import type { LessonCompletionResult } from '../../types/progress'
 
 import { parseMediaUrl } from '../../utils/media'
+import { cameraProblem, cameraProblemMessage, cameraSupported, watchCameraPermission } from './camera'
+import type { CameraProblem } from './camera'
 import { useFrameStream } from './useFrameStream'
 
 const attemptDurationMs = 30_000
@@ -106,7 +108,7 @@ export default function LessonPage() {
 // próba nie czekała na zgodę przeglądarki). Ćwiczenie: najpierw wzorzec (film i opis), potem próba z kamerą. Próba kończy się poprawnym znakiem
 // albo po 30 s pytaniem, czy powtórzyć próbę, czy wrócić do wzorca.
 type Phase = 'intro' | 'example' | 'attempt' | 'correct' | 'stopped'
-type StopReason = 'timeout' | 'error'
+type StopReason = 'timeout' | 'camera' | 'error'
 
 function hasExample(exercise: SessionExercise | undefined) {
   return Boolean(exercise && (exercise.media.length > 0 || exercise.instructions))
@@ -171,9 +173,11 @@ function LessonSession({
 
   const [exerciseIndex, setExerciseIndex] = useState(0)
   const [phase, setPhase] = useState<Phase>('intro')
+  // Lekcję da się zacząć dopiero z działającą kamerą.
   const [cameraState, setCameraState] = useState<'starting' | 'ready' | 'failed'>(() =>
-    typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'starting' : 'failed',
+    cameraSupported() ? 'starting' : 'failed',
   )
+  const [cameraIssue, setCameraIssue] = useState<CameraProblem>(() => (cameraSupported() ? 'other' : 'unsupported'))
   const [stopReason, setStopReason] = useState<StopReason>('timeout')
   const [secondsLeft, setSecondsLeft] = useState(attemptDurationMs / 1000)
   const [wrongGloss, setWrongGloss] = useState<string | null>(null)
@@ -251,10 +255,27 @@ function LessonSession({
     return isMountedRef.current ? stream : null
   }
 
+  function cameraFailed(error: unknown) {
+    setCameraIssue(cameraSupported() ? cameraProblem(error) : 'unsupported')
+    setCameraState('failed')
+  }
+
+  function retryCamera() {
+    if (!cameraSupported()) return
+    setCameraState('starting')
+    enableCamera()
+      .then((stream) => {
+        if (stream) setCameraState('ready')
+      })
+      .catch((error: unknown) => {
+        if (isMountedRef.current) cameraFailed(error)
+      })
+  }
+
   async function startStreaming() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error('Your browser does not support camera access.')
-      endAttempt('error')
+    if (!cameraSupported()) {
+      cameraFailed(null)
+      endAttempt('camera')
       return
     }
     try {
@@ -262,10 +283,8 @@ function LessonSession({
       if (stream) start(videoRef, language)
     } catch (error) {
       if (!isMountedRef.current) return
-      toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
-        ? 'Camera access is required to verify your sign.'
-        : 'Could not start camera.')
-      endAttempt('error')
+      cameraFailed(error)
+      endAttempt('camera')
     }
   }
 
@@ -402,6 +421,10 @@ function LessonSession({
 
   // Ekran startowy od razu włącza kamerę (bez strumienia do model-service).
   const openCamera = useEffectEvent(() => enableCamera())
+  // Zgoda nadana później (ikona kamery w pasku adresu) włącza kamerę bez przeładowania strony.
+  const onCameraGranted = useEffectEvent(() => {
+    if (cameraState !== 'ready') retryCamera()
+  })
 
   useEffect(() => {
     isMountedRef.current = true
@@ -410,16 +433,18 @@ function LessonSession({
         // Ignore if offline
       })
     }
-    if (typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    if (cameraSupported()) {
       openCamera()
         .then((stream) => {
           if (stream) setCameraState('ready')
         })
-        .catch(() => {
-          if (isMountedRef.current) setCameraState('failed')
+        .catch((error: unknown) => {
+          if (isMountedRef.current) cameraFailed(error)
         })
     }
+    const stopWatchingPermission = watchCameraPermission(onCameraGranted)
     return () => {
+      stopWatchingPermission()
       isMountedRef.current = false
       generationRef.current += 1
       if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
@@ -668,9 +693,17 @@ function LessonSession({
                 </li>
               ))}
             </ol>
-            <button type="button" className={`${primaryButtonClass} w-full py-5 text-xl`} onClick={startLesson}>
+            <button
+              type="button"
+              className={`${primaryButtonClass} w-full py-5 text-xl disabled:cursor-not-allowed disabled:opacity-50`}
+              onClick={startLesson}
+              disabled={cameraState !== 'ready'}
+            >
               Start lesson
             </button>
+            {cameraState === 'failed' && (
+              <p className="m-0 text-sm font-medium text-warning">The lesson needs a camera to check your signs.</p>
+            )}
             <p className="mt-2 mb-0 text-xs font-semibold tracking-wide text-muted uppercase">Camera preview</p>
           </div>
         )}
@@ -706,9 +739,18 @@ function LessonSession({
                       <span className="text-xs font-medium text-foreground">Starting camera…</span>
                     </>
                   ) : (
-                    <span className="text-xs font-medium text-foreground">
-                      Camera is not available. Allow camera access in the browser to verify your signs.
-                    </span>
+                    <>
+                      <span className="text-xs font-medium text-foreground">{cameraProblemMessage[cameraIssue]}</span>
+                      {cameraIssue !== 'unsupported' && (
+                        <button
+                          type="button"
+                          className="cursor-pointer rounded-lg bg-foreground/15 px-3 py-1 text-xs font-semibold text-foreground transition hover:bg-foreground/25"
+                          onClick={retryCamera}
+                        >
+                          Try again
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -804,12 +846,18 @@ function LessonSession({
               <div className="absolute inset-0 z-20 grid place-items-center bg-black/70 p-4">
                 <div className="flex max-w-sm flex-col items-center gap-3">
                   <h3 className="m-0 text-2xl font-bold text-foreground">
-                    {stopReason === 'timeout' ? "Time's up" : 'Recognition stopped'}
+                    {stopReason === 'timeout'
+                      ? "Time's up"
+                      : stopReason === 'camera'
+                        ? 'Camera not available'
+                        : 'Recognition stopped'}
                   </h3>
                   <p className="m-0 text-sm text-soft">
                     {stopReason === 'timeout'
                       ? 'The sign was not recognized within 30 seconds.'
-                      : 'Something went wrong. You can try again.'}
+                      : stopReason === 'camera'
+                        ? cameraProblemMessage[cameraIssue]
+                        : 'Connection to the recognition service failed. You can try again.'}
                   </p>
                   <div className="mt-2 flex flex-wrap justify-center gap-3">
                     <button type="button" className={primaryButtonClass} onClick={beginAttempt}>
