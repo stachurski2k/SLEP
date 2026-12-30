@@ -86,6 +86,12 @@ services:
       # Lista modeli, podmiana i ustawienia fabryczne idą przez backend (token zna tylko on)
       - MODEL_SERVICE_URL=http://model-service:5001
       - MODEL_SERVICE_ADMIN_TOKEN=${MODEL_SERVICE_ADMIN_TOKEN:-}
+      # Filmy i obrazy wzorcowe ćwiczeń (s3 albo s3-dev; oba mają w sieci nazwę s3).
+      # Bucket ma publiczny odczyt, a przeglądarka pobiera pliki przez /media/ w nginx frontendu.
+      - S3_URL=http://s3:9000
+      - S3_USER=minioadmin
+      - S3_PASSWORD=minioadmin
+      - S3_MEDIA_BUCKET=language-learning-media
     networks:
       - slep-network
     # Backend tworzy tabele przy starcie, więc czeka na gotową bazę

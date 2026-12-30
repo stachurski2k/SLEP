@@ -143,7 +143,12 @@ Ograniczenia rozpoznawania ze strumienia kamery
         nie jest wykrywana;
   \item \texttt{model-service} chroni tokenem tylko zapis modeli; rozpoznawanie
         jest dostępne bez uwierzytelniania, a ochrona strumienia ogranicza się
-        do sprawdzania nagłówka \texttt{Origin}.
+        do sprawdzania nagłówka \texttt{Origin};
+  \item pliki wzorców wgrane do MinIO nie są usuwane razem z materiałem,
+        ćwiczeniem, lekcją ani działem, a kubełek z nimi ma publiczny odczyt;
+  \item informacja zwrotna w ćwiczeniu podaje tylko, czy znak jest poprawny,
+        i do jakiej glosy jest podobny, bez wskazania, który element znaku
+        (kształt dłoni, miejsce, ruch) wymaga poprawy.
 \end{itemize}
 
 \subsection{Kierunki dalszych prac}
@@ -192,8 +197,10 @@ następnie odczytywany przez syntezator mowy. Pozostałe kierunki to:
   \item uruchamianie treningu z poziomu platformy data-collection, tak aby
         cały cykl życia modelu, od eksportu do podmiany w \texttt{model-service},
         był dostępny bez narzędzi wiersza poleceń;
-  \item lekcje wprowadzające nowe znaki przed ćwiczeniem, z nagraniem
-        wzorcowym wykonania gestu;
+  \item bogatsza informacja zwrotna w ćwiczeniach: wskazanie elementu znaku
+        wymagającego poprawy i komunikaty nałożone na nagranie próby ucznia,
+        które w badaniach z osobami uczącymi się ASL wspierały
+        naukę~\cite{huenerfauth2017feedback,shao2020mixedreality};
   \item poszerzenie oceny rozpoznawania ciągłego o kolejne osoby migające,
         naturalne wypowiedzi i nagrania spoczynku (fałszywe decyzje na minutę);
         zebrane nagrania ciągłe z anotacją glos mogą też posłużyć jako punkt

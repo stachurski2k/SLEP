@@ -8,6 +8,7 @@ import type {
   LessonCreateInput,
   LessonEntity,
   LessonUpdateInput,
+  MediaAsset,
   SignLanguage,
   UnitCreateInput,
   UnitEntity,
@@ -219,4 +220,15 @@ export async function validateExerciseAnswer(
     throw new Error(await parseApiError(response, 'Failed to validate answer.'))
   }
   return response.json() as Promise<ValidationResultResponse>
+}
+
+/** Wgrywa film albo obraz wzorcowy do MinIO; zwraca typ i adres do wpisania w media ćwiczenia. */
+export async function uploadExerciseMedia(file: File): Promise<MediaAsset> {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await authenticatedFetch('/api/v1/exercises/media', { method: 'POST', body })
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, 'Failed to upload media.'))
+  }
+  return response.json() as Promise<MediaAsset>
 }

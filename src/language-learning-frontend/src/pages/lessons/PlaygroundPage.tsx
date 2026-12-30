@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { cameraProblem, cameraProblemMessage, cameraSupported, watchCameraPermission } from './camera'
+import type { CameraProblem } from './camera'
 import { useFrameStream } from './useFrameStream'
 import { useSpeech } from './useSpeech'
-import { inputClass } from '../../components/ui/classes'
+import { inputClass, primaryButtonClass } from '../../components/ui/classes'
 import { signLanguages, staticLessonLanguage } from '../../data/languages'
 import type { SignLanguage } from '../../types/learning'
 import type { GesturePrediction } from '../../types/lesson'
@@ -39,6 +40,9 @@ export default function PlaygroundPage() {
   // Język wybiera model w model-service; zmiana otwiera strumień na nowo.
   const [language, setLanguage] = useState<SignLanguage>(readStoredLanguage)
   const [streamError, setStreamError] = useState<string | null>(null)
+  const [cameraIssue, setCameraIssue] = useState<CameraProblem | null>(() => (cameraSupported() ? null : 'unsupported'))
+  // Zwiększany przez Try again i po nadaniu zgody na kamerę; ponownie uruchamia kamerę i strumień.
+  const [cameraAttempt, setCameraAttempt] = useState(0)
   const [gestureHistory, setGestureHistory] = useState<Array<GesturePrediction & { id: number }>>([])
   // Czytanie na głos każdej nowej glosy; ref, bo wywołanie zwrotne strumienia nie widzi nowego stanu.
   const [readAloud, setReadAloud] = useState(readStoredReadAloud)
@@ -52,7 +56,13 @@ export default function PlaygroundPage() {
     },
   )
 
+  useEffect(() => watchCameraPermission(() => {
+    setCameraIssue(null)
+    setCameraAttempt((attempt) => attempt + 1)
+  }), [])
+
   useEffect(() => {
+    if (!cameraSupported()) return
     let active = true
     void navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(async (camera) => {
       if (!active) {
@@ -66,9 +76,7 @@ export default function PlaygroundPage() {
         start(videoRef, language)
       }
     }).catch((error: unknown) => {
-      if (active) toast.error(error instanceof DOMException && error.name === 'NotAllowedError'
-        ? 'Camera access is required for Playground.'
-        : 'Could not start camera.')
+      if (active) setCameraIssue(cameraProblem(error))
     })
     return () => {
       active = false
@@ -76,7 +84,7 @@ export default function PlaygroundPage() {
       cameraRef.current?.getTracks().forEach((track) => track.stop())
       cameraRef.current = null
     }
-  }, [start, stop, language])
+  }, [start, stop, language, cameraAttempt])
 
   const toggleReadAloud = (next: boolean) => {
     setReadAloud(next)
@@ -134,9 +142,30 @@ export default function PlaygroundPage() {
       </div>
       <div className="relative aspect-video overflow-hidden rounded-[28px] border border-slate-400/30 bg-[#0a1018] shadow-2xl">
         <video ref={videoRef} className="absolute inset-0 size-full object-cover" aria-label="Camera preview" autoPlay muted playsInline />
-        <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite">
-          {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? streamError ?? 'Backend connection failed' : 'Starting camera…'}
-        </div>
+        {cameraIssue ? (
+          <div className="absolute inset-0 grid place-items-center bg-black/70 p-4" role="status" aria-live="polite">
+            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+              <h2 className="m-0 text-xl font-bold text-foreground">Camera not available</h2>
+              <p className="m-0 text-sm text-soft">{cameraProblemMessage[cameraIssue]}</p>
+              {cameraIssue !== 'unsupported' && (
+                <button
+                  type="button"
+                  className={primaryButtonClass}
+                  onClick={() => {
+                    setCameraIssue(null)
+                    setCameraAttempt((attempt) => attempt + 1)
+                  }}
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="absolute top-4 right-4 rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-foreground" role="status" aria-live="polite">
+            {status === 'streaming' ? 'Live analysis active' : status === 'connecting' ? 'Connecting to model…' : status === 'error' ? streamError ?? 'Backend connection failed' : 'Starting camera…'}
+          </div>
+        )}
       </div>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <div className="rounded-xl border border-slate-400/15 bg-surface/80 p-4 text-sm text-foreground" aria-live="polite">

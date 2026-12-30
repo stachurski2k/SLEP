@@ -23,12 +23,14 @@ function createFrameStreamUrl(language: SignLanguage) {
 export function useFrameStream(
   onStatusChange?: (status: StreamStatus, detail?: string) => void,
   onPrediction?: (prediction: GesturePrediction) => void,
+  onFrame?: (handDetected: boolean) => void,
 ) {
   const socketRef = useRef<WebSocket | null>(null)
   const timerRef = useRef<number | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const onStatusChangeRef = useRef(onStatusChange)
   const onPredictionRef = useRef(onPrediction)
+  const onFrameRef = useRef(onFrame)
   const [status, setStatus] = useState<StreamStatus>('idle')
   const [framesSent, setFramesSent] = useState(0)
   const [handDetected, setHandDetected] = useState(false)
@@ -37,7 +39,8 @@ export function useFrameStream(
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange
     onPredictionRef.current = onPrediction
-  }, [onStatusChange, onPrediction])
+    onFrameRef.current = onFrame
+  }, [onStatusChange, onPrediction, onFrame])
 
   const stop = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
@@ -103,6 +106,7 @@ export function useFrameStream(
       } else if (message.type === 'frame_received') {
         setFramesSent((count) => count + 1)
         setHandDetected(Boolean(message.hand_detected))
+        onFrameRef.current?.(Boolean(message.hand_detected))
         if (message.prediction) {
           setPrediction(message.prediction)
           onPredictionRef.current?.(message.prediction)

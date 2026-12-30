@@ -161,6 +161,14 @@ const DATA = {
       "h": 132
     },
     {
+      "id": "pliki",
+      "label": "Dane: wzorce ćwiczeń",
+      "x": 740,
+      "y": 186,
+      "w": 210,
+      "h": 132
+    },
+    {
       "id": "granica",
       "label": "Granica systemu",
       "x": 980,
@@ -232,8 +240,8 @@ const DATA = {
       "y": 220,
       "group": "brzeg",
       "conf": "kod",
-      "desc": "Serwuje aplikację na :3443 (HTTPS z własnym certyfikatem, bo kamera działa tylko w bezpiecznym kontekście; :3001 przekierowuje na HTTPS). Proxy /api/ → API (:8000) i /model-service/ → model-service (:5001), w tym WebSocket z nagłówkami Upgrade. Oba proxy idą przez porty hosta (host.docker.internal), nie przez sieć Dockera.",
-      "src": "language-learning-frontend/nginx.conf:1-40; language-learning-frontend/Dockerfile:33-38"
+      "desc": "Serwuje aplikację na :3443 (HTTPS z własnym certyfikatem, bo kamera działa tylko w bezpiecznym kontekście; :3001 przekierowuje na HTTPS). Proxy /api/ → API (:8000), /model-service/ → model-service (:5001), w tym WebSocket z nagłówkami Upgrade, i /media/ → bucket wzorców w MinIO (:9000, tylko odczyt). Wszystkie proxy idą przez porty hosta (host.docker.internal), nie przez sieć Dockera.",
+      "src": "language-learning-frontend/nginx.conf:1-62; language-learning-frontend/Dockerfile:33-38"
     },
     {
       "id": "api",
@@ -243,7 +251,7 @@ const DATA = {
       "y": 60,
       "group": "aplikacja",
       "conf": "kod",
-      "desc": "Jedna aplikacja FastAPI z sześcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy z językiem migowym, lekcje, ćwiczenia, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty), models (lista i podmiana modeli w model-service z tokenem administratora). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
+      "desc": "Jedna aplikacja FastAPI z sześcioma modułami: auth (konta, tokeny, Google), users (profil i ustawienia), learning (działy z językiem migowym, lekcje, ćwiczenia, wgrywanie wzorców do MinIO, sprawdzanie odpowiedzi), progress (ukończenia i XP), statistics (aktywność dzienna i raporty), models (lista i podmiana modeli w model-service z tokenem administratora). Przy starcie aplikuje migracje Alembic (nieudana migracja zatrzymuje start) i zakłada domyślne konto admina. Wszystkie trasy są dostępne pod /api/v1 oraz bez prefiksu.",
       "src": "main.py:20-35; shared/migrations.py; alembic/; shared/database.py:41-52"
     },
     {
@@ -256,6 +264,17 @@ const DATA = {
       "conf": "kod",
       "desc": "Tabele aplikacji: user_credentials, refresh_tokens, external_identities, users, user_profiles, user_preferences, units, lessons, exercises, exercise_media, user_progress, lesson_progress, daily_activities, alembic_version. Własna baza language_learning w tym samym kontenerze postgres co baza slep data-collection; schemat z migracji Alembic.",
       "src": "modules/*/infrastructure/models.py; alembic/versions/; docker-compose.yml:50-67,82"
+    },
+    {
+      "id": "s3",
+      "label": "MinIO (S3)",
+      "sub": "bucket language-learning-media",
+      "x": 760,
+      "y": 220,
+      "group": "pliki",
+      "conf": "kod",
+      "desc": "Filmy i obrazy wzorcowe ćwiczeń wgrane w panelu administratora. Ta sama usługa s3 (albo s3-dev) co pliki data-collection, ale osobny bucket z publicznym odczytem: API zakłada go przy pierwszym wgraniu i zapisuje pliki pod losowymi nazwami, a przeglądarka pobiera je przez nginx pod /media/. Pliki usuniętych mediów zostają w buckecie.",
+      "src": "modules/learning/infrastructure/media_storage.py:24-63; docker-compose.yml:89-94"
     },
     {
       "id": "dc",
@@ -384,6 +403,27 @@ const DATA = {
       "proto": "SQL asyncpg",
       "conf": "kod",
       "src": "shared/database.py:41-52"
+    },
+    {
+      "id": "api>s3",
+      "label": "zapis wgranych wzorców ćwiczeń",
+      "proto": "S3 API (boto3), sieć Dockera",
+      "conf": "kod",
+      "src": "modules/learning/infrastructure/media_storage.py:37-63; modules/learning/presentation/controllers/exercise.py:43-67"
+    },
+    {
+      "id": "nginx>s3",
+      "label": "pobranie wzorca spod /media/ (publiczny odczyt)",
+      "proto": "HTTP :9000",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:47-55"
+    },
+    {
+      "id": "s3>nginx",
+      "label": "plik wzorca, także fragmentami (Range)",
+      "proto": "HTTP :9000",
+      "conf": "kod",
+      "src": "language-learning-frontend/nginx.conf:47-55"
     },
     {
       "id": "api>model",
@@ -810,7 +850,7 @@ const DATA = {
         {
           "phase": "Wybór lekcji",
           "title": "Otwarcie lekcji",
-          "text": "Dla lekcji z bazy aplikacja pobiera jej ćwiczenia, bez poprawnych odpowiedzi (GET /api/v1/lessons/{id}), i rejestruje rozpoczęcie próby (POST /api/v1/progress/lessons/{id}/start). Lekcje wbudowane nie kontaktują się z API.",
+          "text": "Dla lekcji z bazy aplikacja pobiera jej ćwiczenia z mediami wzorcowymi i opisem wykonania, bez poprawnych odpowiedzi (GET /api/v1/lessons/{id}), i rejestruje rozpoczęcie próby (POST /api/v1/progress/lessons/{id}/start). Lekcje wbudowane nie kontaktują się z API.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -818,19 +858,33 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:37-71,146-152; modules/learning/presentation/schemas.py:113-121"
+          "src": "pages/lessons/LessonPage.tsx:63-80,138-159,430-446; modules/learning/presentation/schemas.py:117-126"
+        },
+        {
+          "phase": "Wybór lekcji",
+          "title": "Wzorzec",
+          "text": "Ćwiczenie zaczyna się od filmu lub obrazu wzorcowego i opisu wykonania. Pliki wgrane przez administratora przeglądarka pobiera spod /media/, a nginx przekazuje je z MinIO; zewnętrzne adresy (YouTube, Vimeo, inne serwery) idą bezpośrednio do ich serwerów.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>s3",
+            "s3>nginx",
+            "nginx>browser"
+          ],
+          "conf": "kod",
+          "src": "pages/lessons/LessonPage.tsx:767-790; language-learning-frontend/nginx.conf:47-55"
         },
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Po kliknięciu „Start recording” przeglądarka włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Lekcja zaczyna się od ekranu z podsumowaniem, na którym kamera włącza się od razu; bez kamery lekcji nie da się zacząć, a strona mówi, jak odblokować dostęp, i sama włącza kamerę po nadaniu zgody. Każde ćwiczenie zaczyna się od wzorca (film i opis wykonania). Po końcu filmu wzorcowego z pliku i 3 s odliczania, po „My turn” albo od razu, gdy wzorca nie ma, przeglądarka wysyła obraz z już włączonej kamery jako klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:170-288; pages/lessons/useFrameStream.ts:40-95; pages/lessons/PlaygroundPage.tsx:19-40"
+          "src": "pages/lessons/LessonPage.tsx:197-351,414-446,680-790; pages/lessons/camera.ts:1-55; pages/lessons/useFrameStream.ts:53-130; pages/lessons/PlaygroundPage.tsx:19-40"
         },
         {
           "phase": "Rozpoznanie",
@@ -851,7 +905,7 @@ const DATA = {
         {
           "phase": "Ocena",
           "title": "Sprawdzenie odpowiedzi",
-          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznane etykiety do POST /api/v1/exercises/{id}/validate. Lekcje wbudowane porównuje sama. Błędne etykiety nie przerywają strumienia.",
+          "text": "Dla lekcji z bazy przeglądarka wysyła rozpoznane etykiety do POST /api/v1/exercises/{id}/validate; odpowiedź mówi tylko, czy etykieta jest poprawna, bez poprawnej glosy. Lekcje wbudowane porównuje sama. Błędne etykiety nie przerywają strumienia.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -859,18 +913,18 @@ const DATA = {
             "postgres>api"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:199-225; modules/learning/application/services/exercise.py:106-123"
+          "src": "pages/lessons/LessonPage.tsx:369-395; modules/learning/application/services/exercise.py:108-124"
         },
         {
           "phase": "Ocena",
           "title": "Informacja zwrotna",
-          "text": "Poprawny gest od razu zatrzymuje analizę, pokazuje znacznik sukcesu i po 2 s przechodzi do następnego ćwiczenia. Po 30 s bez poprawnego gestu analiza zatrzymuje się i na 2 s pojawia się czerwony krzyżyk. Podgląd kamery pozostaje włączony, a następną próbę uruchamia przycisk „Start recording”.",
+          "text": "Niezgodna glosa daje komunikat „That looks more like Y”, a 5 s bez dłoni w kadrze „I can't see your hands”; próba trwa dalej. Poprawny gest od razu zatrzymuje analizę, pokazuje znacznik sukcesu i po 2 s przechodzi do wzorca następnego ćwiczenia. Po 30 s bez poprawnego gestu analiza zatrzymuje się, a uczeń wybiera ponowną próbę albo powrót do wzorca; pominąć ćwiczenia nie można. Podgląd kamery pozostaje włączony.",
           "nodes": [
             "browser"
           ],
           "edges": [],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:185-260"
+          "src": "pages/lessons/LessonPage.tsx:197-237,391-412,808-875"
         },
         {
           "phase": "Zakończenie",
@@ -883,7 +937,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:253-265; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
+          "src": "pages/lessons/LessonPage.tsx:353-367; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
         },
         {
           "phase": "Zakończenie",
@@ -896,7 +950,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:266-271; modules/statistics/application/services/statistics.py:38-63"
+          "src": "pages/lessons/LessonPage.tsx:362-364; modules/statistics/application/services/statistics.py:38-63"
         }
       ]
     },
@@ -959,8 +1013,21 @@ const DATA = {
         },
         {
           "phase": "Tworzenie",
+          "title": "Wgranie wzorca",
+          "text": "Przy materiale ćwiczenia administrator może zamiast adresu wgrać plik (MP4, WebM, PNG, JPEG, GIF, WebP, do 50 MB; POST /api/v1/exercises/media). API zapisuje go w MinIO pod losową nazwą i zwraca adres /media/…, który panel wpisuje w materiał.",
+          "nodes": [],
+          "edges": [
+            "browser>nginx",
+            "nginx>api",
+            "api>s3"
+          ],
+          "conf": "kod",
+          "src": "pages/admin/AdminPage.tsx:419-435; api/learning.ts:226-234; modules/learning/presentation/controllers/exercise.py:43-67"
+        },
+        {
+          "phase": "Tworzenie",
           "title": "Ćwiczenie",
-          "text": "Ćwiczenie to polecenie, oczekiwany znak, punkty, poziom trudności i lista materiałów: linków do YouTube, Vimeo, plików wideo lub obrazów (POST /api/v1/exercises/for-lesson/{id}). Materiały nie są nigdzie przesyłane, zapisywane są tylko adresy.",
+          "text": "Ćwiczenie to polecenie, oczekiwany znak, opis wykonania, punkty, poziom trudności i lista materiałów: linków do YouTube, Vimeo, plików wideo lub obrazów albo plików wgranych do MinIO (POST /api/v1/exercises/for-lesson/{id}). W ćwiczeniu zapisywane są tylko adresy.",
           "nodes": [],
           "edges": [
             "browser>nginx",
@@ -968,7 +1035,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/admin/AdminPage.tsx:209; modules/learning/application/services/exercise.py:30-60; utils/media.ts:5-54"
+          "src": "pages/admin/AdminPage.tsx:444-490; modules/learning/application/services/exercise.py:30-62; utils/media.ts:5-54"
         },
         {
           "phase": "Publikacja",
@@ -1055,7 +1122,7 @@ const DATA = {
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:46-60,283; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
+          "src": "pages/lessons/LessonPage.tsx:54-69,283; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
         }
       ]
     },
@@ -1220,7 +1287,7 @@ const DATA = {
       "sev": "średnia",
       "text": "Model zawsze zwraca najbliższy znak, bez progu pewności, a aplikacja ignoruje ocenę pewności. Dowolny ruch może więc zostać uznany za poprawny, jeśli akurat najbliższy wzorzec ma właściwą etykietę.",
       "conf": "kod",
-      "src": "app/inference.py:134-157; pages/lessons/LessonPage.tsx:211-235"
+      "src": "app/inference.py:134-157; pages/lessons/LessonPage.tsx:369-395"
     },
     {
       "sev": "średnia",
@@ -1262,7 +1329,13 @@ const DATA = {
       "sev": "niska",
       "text": "Lekcje wbudowane w frontend nie zapisują postępu, a ich znaki muszą ręcznie odpowiadać etykietom modelu.",
       "conf": "kod",
-      "src": "data/lessons.ts:3-35; pages/lessons/LessonPage.tsx:266-271"
+      "src": "data/lessons.ts:3-35; pages/lessons/LessonPage.tsx:149-157,362-364"
+    },
+    {
+      "sev": "niska",
+      "text": "Wzorce ćwiczeń w MinIO nie są usuwane: usunięcie materiału, ćwiczenia, lekcji albo działu zostawia plik w buckecie, podobnie wgranie pliku bez zapisania ćwiczenia. Bucket ma publiczny odczyt, a MinIO domyślne hasło minioadmin.",
+      "conf": "kod",
+      "src": "modules/learning/infrastructure/media_storage.py:37-63; docker-compose.yml:89-94"
     }
   ],
   "unknowns": [

@@ -112,7 +112,7 @@ docker compose up -d --build language-learning-api
             <tr><td><code>external_identities</code></td><td><code>user_id</code>, <code>provider</code>, <code>provider_user_id</code> (logowanie OAuth, np. Google)</td></tr>
             <tr><td rowspan="4">learning</td><td><code>units</code></td><td><code>title</code>, <code>order_no</code>, <code>language</code> (<code>pjm</code>/<code>asl</code>, domyślnie <code>asl</code>; wybiera model w model-service)</td></tr>
             <tr><td><code>lessons</code></td><td><code>unit_id</code>, <code>title</code>, <code>description</code>, <code>order_no</code>, <code>status</code> (domyślnie <code>draft</code>)</td></tr>
-            <tr><td><code>exercises</code></td><td><code>lesson_id</code>, <code>type</code> (<code>single</code> / <code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code></td></tr>
+            <tr><td><code>exercises</code></td><td><code>lesson_id</code>, <code>type</code> (<code>single</code> / <code>sentence</code>), <code>difficulty</code>, <code>points</code>, <code>content</code>, <code>answer</code>, <code>instructions</code> (opis wykonania znaku, domyślnie pusty)</td></tr>
             <tr><td><code>exercise_media</code></td><td><code>exercise_id</code>, <code>type</code> (<code>video</code> / <code>image</code>), <code>url</code></td></tr>
             <tr><td rowspan="2">progress</td><td><code>user_progress</code></td><td><code>user_id</code> (unikalny), <code>xp</code></td></tr>
             <tr><td><code>lesson_progress</code></td><td><code>user_id</code>, <code>lesson_id</code> (para unikalna), <code>completed</code>, <code>attempts</code>, <code>completed_at</code>, <code>last_attempt_at</code></td></tr>
@@ -162,7 +162,7 @@ uv run alembic revision --autogenerate -m "opis zmiany"</code></pre>
       </section>
       <section id="kopie">
         <h2>Kopie zapasowe<a class="anchor" href="#kopie" aria-label="Odnośnik do sekcji Kopie zapasowe">#</a></h2>
-        <p>Repozytorium nie ma automatycznych kopii bazy. Kopie robią tylko jednorazowe skrypty: <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>) i <code>scripts/migrate-ll-database.sh</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>), oba w katalogu repozytorium. Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie; ręczną kopię kubełka razem z bazą <code>slep</code> robi <code>scripts/backup-s3.sh</code> (<a href="data-collection.html#s3">opis</a>).</p>
+        <p>Repozytorium nie ma automatycznych kopii bazy. Kopie robią tylko jednorazowe skrypty: <code>scripts/migrate-postgres-volume.sh</code> (<code>pg_dumpall</code> do <code>postgres-backup-&lt;data&gt;.sql</code>) i <code>scripts/migrate-ll-database.sh</code> (<code>ll-backup-&lt;data&gt;-*.sql</code>), oba w katalogu repozytorium. Pliki nagrań, punktów i eksportów leżą w S3 (MinIO), nie w bazie; filmy i obrazy wzorcowe ćwiczeń language-learning leżą w osobnym kubełku <code>language-learning-media</code> (w tabeli <code>exercise_media</code> są tylko ich adresy <code>/media/…</code>). Ręczną kopię obu kubełków razem z bazą <code>slep</code> robi <code>scripts/backup-s3.sh</code> (<a href="data-collection.html#s3">opis</a>).</p>
         <h3>Ręczna kopia i odtworzenie</h3>
         <pre><code># kopia jednej bazy (format custom); dla language-learning: -d language_learning
 docker exec postgres pg_dump -U postgres -d slep -Fc &gt; slep-$(date +%Y%m%d).dump

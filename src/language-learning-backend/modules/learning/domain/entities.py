@@ -28,6 +28,7 @@ class Exercise:
     points: int
     content: str
     answer: str
+    instructions: str = ""
     media: list[Media] = field(default_factory=list)
 
     def validate_answer(self, submitted_answer: str) -> tuple[bool, int]:

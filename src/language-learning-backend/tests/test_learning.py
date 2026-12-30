@@ -38,6 +38,7 @@ from modules.learning.application.services import (
 from modules.learning.presentation.dependencies import (
     get_exercise_service,
     get_lesson_service,
+    get_media_storage,
     get_unit_service,
 )
 
@@ -383,7 +384,7 @@ def test_api_unit_and_exercise_endpoints(client):
     assert res.status_code == 200, res.text
     val_data = res.json()
     assert val_data["isCorrect"] is True
-    assert val_data["expectedAnswer"] == "cześć"
+    assert "expectedAnswer" not in val_data
     assert val_data["earnedPoints"] == 10
 
     # Wrong answer
@@ -395,6 +396,8 @@ def test_api_unit_and_exercise_endpoints(client):
     val_data = res.json()
     assert val_data["isCorrect"] is False
     assert val_data["earnedPoints"] == 0
+    # Zła odpowiedź nie zdradza poprawnej.
+    assert "cześć" not in res.text
 
     # 8. Update exercise with updated media list
     res = client.put(
@@ -534,3 +537,91 @@ def test_api_unit_language(client):
 
     res = client.post("/api/v1/units", json={"title": "BSL", "order": 3, "language": "bsl"})
     assert res.status_code == 422
+
+
+def test_api_exercise_instructions(client):
+    """Opis wykonania znaku trafia do ucznia (także w szczegółach lekcji), a odpowiedź nadal nie."""
+    unit_id = client.post("/api/v1/units", json={"title": "PJM", "order": 1, "language": "pjm"}).json()["id"]
+    lesson_id = client.post(
+        f"/api/v1/lessons/for-unit/{unit_id}", json={"title": "Powitania", "description": "", "order": 1}
+    ).json()["id"]
+
+    exercise = {"type": "single", "difficulty": "beginner", "points": 10, "content": "Pokaż znak: dzień",
+                "answer": "dzień", "media": []}
+    res = client.post(f"/api/v1/exercises/for-lesson/{lesson_id}", json=exercise)
+    assert res.status_code == 201, res.text
+    ex_id = res.json()["id"]
+    assert res.json()["instructions"] == ""
+
+    instructions = "Dłoń płaska, przesuń ją łukiem od lewej do prawej."
+    res = client.put(f"/api/v1/exercises/{ex_id}", json={**exercise, "instructions": f"  {instructions}  "})
+    assert res.status_code == 200, res.text
+    assert res.json()["instructions"] == instructions
+
+    public = client.get(f"/api/v1/exercises/{ex_id}").json()
+    assert public["instructions"] == instructions
+    assert "answer" not in public
+
+    details = client.get(f"/api/v1/lessons/{lesson_id}").json()
+    assert details["exercises"][0]["instructions"] == instructions
+    assert "answer" not in details["exercises"][0]
+
+    res = client.put(f"/api/v1/exercises/{ex_id}", json={**exercise, "instructions": "x" * 1001})
+    assert res.status_code == 422
+
+
+class FakeMediaStorage:
+    """Magazyn w pamięci zamiast MinIO: zapamiętuje zapisane pliki."""
+
+    def __init__(self):
+        self.saved = []
+
+    def save(self, data: bytes, content_type: str, extension: str) -> str:
+        self.saved.append((data, content_type, extension))
+        return f"/media/exercise-media/{len(self.saved)}.{extension}"
+
+
+@pytest.fixture
+def media_storage():
+    storage = FakeMediaStorage()
+    app.dependency_overrides[get_media_storage] = lambda: storage
+    yield storage
+    app.dependency_overrides.pop(get_media_storage, None)
+
+
+def test_api_upload_exercise_media(client, media_storage):
+    res = client.post("/api/v1/exercises/media", files={"file": ("dzien.mp4", b"\x00\x00\x00\x18ftypmp42", "video/mp4")})
+    assert res.status_code == 201, res.text
+    assert res.json() == {"type": "video", "url": "/media/exercise-media/1.mp4"}
+    assert media_storage.saved == [(b"\x00\x00\x00\x18ftypmp42", "video/mp4", "mp4")]
+
+    res = client.post("/api/v1/exercises/media", files={"file": ("wzor.jpg", b"\xff\xd8\xff", "image/jpeg")})
+    assert res.json() == {"type": "image", "url": "/media/exercise-media/2.jpg"}
+
+    res = client.post("/api/v1/exercises/media", files={"file": ("notatki.pdf", b"%PDF", "application/pdf")})
+    assert res.status_code == 415
+    res = client.post("/api/v1/exercises/media", files={"file": ("pusty.mp4", b"", "video/mp4")})
+    assert res.status_code == 422
+    assert len(media_storage.saved) == 2
+
+
+def test_api_upload_exercise_media_too_large(client, media_storage, monkeypatch):
+    from modules.learning.presentation.controllers import exercise as exercise_controller
+
+    monkeypatch.setattr(exercise_controller, "MAX_MEDIA_BYTES", 4)
+    res = client.post("/api/v1/exercises/media", files={"file": ("duzy.mp4", b"12345", "video/mp4")})
+    assert res.status_code == 413
+    assert media_storage.saved == []
+
+
+def test_api_upload_exercise_media_admin_only(auth_client, media_storage):
+    user_token = JwtTokenService().create_access_token(
+        user_id=uuid4(), email="student@slep.local", role=UserRole.USER.value
+    )
+    files = {"file": ("dzien.mp4", b"data", "video/mp4")}
+    assert auth_client.post("/api/v1/exercises/media", files=files).status_code in (401, 403)
+    res = auth_client.post(
+        "/api/v1/exercises/media", files=files, headers={"Authorization": f"Bearer {user_token}"}
+    )
+    assert res.status_code == 403
+    assert media_storage.saved == []

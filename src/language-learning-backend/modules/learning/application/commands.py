@@ -49,6 +49,7 @@ class CreateExerciseCommand:
     points: int
     content: str
     answer: str
+    instructions: str = ""
     mediaList: list[CreateMediaCommand] = field(default_factory=list)
 
 
@@ -60,6 +61,7 @@ class UpdateExerciseCommand:
     points: int
     content: str
     answer: str
+    instructions: str = ""
     mediaList: list[CreateMediaCommand] = field(default_factory=list)
 
 

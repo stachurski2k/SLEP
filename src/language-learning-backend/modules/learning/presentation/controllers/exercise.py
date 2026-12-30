@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from modules.auth.presentation.dependencies import get_current_user_id, require_admin
 
@@ -12,17 +13,58 @@ from ...application.commands import (
 )
 from ...application.interfaces import ExerciseApplicationService
 from ...domain.exceptions import ExerciseNotFoundError, LessonNotFoundError
-from ..dependencies import get_exercise_service
+from ...domain.value_objects import MediaType
+from ...infrastructure.media_storage import S3MediaStorage
+from ..dependencies import get_exercise_service, get_media_storage
 from ..schemas import (
     ExerciseCreateRequest,
     ExercisePublicResponse,
     ExerciseResponse,
     ExerciseUpdateRequest,
+    MediaUploadResponse,
     ValidateAnswerRequest,
     ValidationResultResponse,
 )
 
 exercise_router = APIRouter(prefix="/exercises", tags=["Exercises"])
+
+MAX_MEDIA_BYTES = 50 * 1024 * 1024
+# Typ pliku -> (rozszerzenie, rodzaj medium ćwiczenia)
+MEDIA_FORMATS = {
+    "video/mp4": ("mp4", MediaType.VIDEO),
+    "video/webm": ("webm", MediaType.VIDEO),
+    "image/png": ("png", MediaType.IMAGE),
+    "image/jpeg": ("jpg", MediaType.IMAGE),
+    "image/gif": ("gif", MediaType.IMAGE),
+    "image/webp": ("webp", MediaType.IMAGE),
+}
+
+
+@exercise_router.post(
+    "/media",
+    response_model=MediaUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
+async def upload_exercise_media(
+    file: UploadFile,
+    storage: S3MediaStorage = Depends(get_media_storage),
+) -> MediaUploadResponse:
+    """Wgrywa film albo obraz wzorcowy do MinIO; zwrócony adres wpisuje się w media ćwiczenia."""
+    media_format = MEDIA_FORMATS.get(file.content_type or "")
+    if media_format is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Supported files: MP4, WebM, PNG, JPEG, GIF, WebP.",
+        )
+    data = await file.read(MAX_MEDIA_BYTES + 1)
+    if len(data) > MAX_MEDIA_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 50 MB.")
+    if not data:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="File is empty.")
+    extension, media_type = media_format
+    url = await run_in_threadpool(storage.save, data, file.content_type, extension)
+    return MediaUploadResponse(type=media_type, url=url)
 
 
 @exercise_router.post(
@@ -43,6 +85,7 @@ async def create_exercise(
         points=schema.points,
         content=schema.content,
         answer=schema.answer,
+        instructions=schema.instructions,
         mediaList=[
             CreateMediaCommand(type=m.type.value, url=m.url) for m in schema.media
         ],
@@ -133,6 +176,7 @@ async def update_exercise(
         points=schema.points,
         content=schema.content,
         answer=schema.answer,
+        instructions=schema.instructions,
         mediaList=[
             CreateMediaCommand(type=m.type.value, url=m.url) for m in schema.media
         ],

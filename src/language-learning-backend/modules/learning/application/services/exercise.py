@@ -54,6 +54,7 @@ class ExerciseApplicationServiceImpl(ExerciseApplicationService):
             points=command.points,
             content=command.content.strip(),
             answer=command.answer.strip(),
+            instructions=command.instructions.strip(),
             media=media_entities,
         )
         await self._exercise_repo.save(exercise)
@@ -69,6 +70,7 @@ class ExerciseApplicationServiceImpl(ExerciseApplicationService):
         exercise.points = command.points
         exercise.content = command.content.strip()
         exercise.answer = command.answer.strip()
+        exercise.instructions = command.instructions.strip()
         if command.mediaList is not None:
             exercise.media = [
                 Media(
@@ -112,13 +114,12 @@ class ExerciseApplicationServiceImpl(ExerciseApplicationService):
         feedback = (
             "Well done! Sign matched accurately."
             if is_correct
-            else f"Sign did not match. Expected: '{exercise.answer}'"
+            else "Sign did not match. Try again."
         )
 
         return ValidationResultDTO(
             isCorrect=is_correct,
             earnedPoints=earned_points,
-            expectedAnswer=exercise.answer,
             feedback=feedback,
         )
 
@@ -131,5 +132,6 @@ class ExerciseApplicationServiceImpl(ExerciseApplicationService):
             difficulty=exercise.difficulty.value,
             points=exercise.points,
             content=exercise.content,
+            instructions=exercise.instructions,
             media=exercise.media,
         )

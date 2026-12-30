@@ -14,6 +14,7 @@ class ExercisePublicDTO:
     difficulty: str
     points: int
     content: str
+    instructions: str = ""
     media: list[Media] = field(default_factory=list)
 
 
@@ -23,5 +24,4 @@ class ValidationResultDTO:
 
     isCorrect: bool
     earnedPoints: int
-    expectedAnswer: str
     feedback: str

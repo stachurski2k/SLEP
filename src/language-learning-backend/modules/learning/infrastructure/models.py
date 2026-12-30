@@ -75,6 +75,8 @@ class ExerciseModel(Base):
     points: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False)
+    # Opis wykonania znaku pokazywany uczniowi obok filmu wzorcowego.
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, server_default="", default="")
 
     lesson: Mapped["LessonModel"] = relationship("LessonModel", back_populates="exercises")
     media: Mapped[list["MediaModel"]] = relationship(
