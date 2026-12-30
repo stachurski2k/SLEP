@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { fetchUnits } from '../../api/learning'
 import { fetchProgressSummary } from '../../api/progress'
 import { panelClass, primaryButtonClass } from '../../components/ui/classes'
+import { signLanguageLabel, staticLessonLanguage } from '../../data/languages'
 import { lessons as staticLessons } from '../../data/lessons'
 import { getLessonPath } from '../../router/routes'
 import type { UnitEntity } from '../../types/learning'
@@ -109,7 +110,7 @@ export default function LessonsPage() {
               <div key={unit.id} className="flex flex-col gap-3">
                 {/* Unit header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-400/15 pb-2">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
                       className={`rounded-lg px-2.5 py-0.5 text-xs font-bold ${isUnitDone
                           ? 'bg-emerald-400 text-black'
@@ -121,6 +122,10 @@ export default function LessonsPage() {
                     <h3 className="m-0 text-xl font-bold tracking-tight text-foreground">
                       {unit.title}
                     </h3>
+                    {/* Język działu wybiera model rozpoznawania dla wszystkich jego lekcji. */}
+                    <span className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-info">
+                      {signLanguageLabel(unit.language)}
+                    </span>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs font-medium text-muted">
@@ -199,7 +204,8 @@ export default function LessonsPage() {
         /* Fallback to demo lessons when database has no units */
         <div className="mt-6 sm:mt-8">
           <div className="mb-4 rounded-xl border border-sky-400/20 bg-sky-500/10 px-4 py-3 text-xs text-info">
-            ℹ️ No custom units found in database. Displaying standard demo lessons.
+            ℹ️ No custom units found in database. Displaying standard demo lessons in{' '}
+            {signLanguageLabel(staticLessonLanguage)}.
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {staticLessons.map((lesson) => (
