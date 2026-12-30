@@ -17,6 +17,15 @@
       <p class="lead">Aplikacja do nauki języka migowego: lekcje i Playground z rozpoznawaniem gestów z kamery, postępy, statystyki i panel administratora do tworzenia kursu.</p>
     </header>
     <div class="panel">
+      <section id="film">
+        <h2>Film demonstracyjny<a class="anchor" href="#film" aria-label="Odnośnik do sekcji Film demonstracyjny">#</a></h2>
+        <p>Film przedstawia aplikację language-learning. Nagranie znajduje się w wydaniu GitHub <code>demo-video</code> i wymaga dostępu do internetu.</p>
+        <div class="video">
+          <video controls preload="metadata"
+            src="https://github.com/stachurski2k/SLEP/releases/download/demo-video/language_learning_demo.mp4"
+            onerror="this.closest('section').hidden = true"></video>
+        </div>
+      </section>
       <section id="funkcje">
         <h2>Co robi aplikacja<a class="anchor" href="#funkcje" aria-label="Odnośnik do sekcji Co robi aplikacja">#</a></h2>
         <p>Użytkownik loguje się w <a data-app="language-learning" href="https://localhost:3443/">Sign language learning</a> i pokazuje znaki do kamery, a model z <a href="model-service.html">model-service</a> rozpoznaje je na żywo. Interfejs jest po angielsku.</p>

@@ -280,6 +280,7 @@ docker compose up -d --build language-learning-api
 
         <h3 id="problem-tmp">Pliki tymczasowe i uprawnienia</h3>
         <ul>
+          <li>Katalog <code>src/language-learning-backend/.pytest_cache</code> jest wykluczony z kontekstu budowania obrazu, więc Docker nie musi odczytywać lokalnego cache testów.</li>
           <li>Kontenery data-collection działają jako użytkownik <code>nonroot</code> (uid 999). Worker pisze tylko do <code>/tmp-dir</code> w kontenerze; resztki po nieudanych zadaniach znikają po odtworzeniu kontenera.</li>
           <li>Katalog <code>src/data-collection-backend/tmp</code> to dawny katalog roboczy workera na hoście; nie jest już używany i można go usunąć.</li>
           <li><code>s3</code> zapisuje do <code>/mnt/data</code> na hoście, <code>s3-dev</code> do <code>./tmp/s3-data</code>. Gdy MinIO nie startuje, sprawdź, czy katalog istnieje i czy kontener może do niego pisać.</li>
