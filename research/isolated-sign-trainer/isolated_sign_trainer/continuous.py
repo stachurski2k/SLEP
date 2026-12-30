@@ -47,11 +47,10 @@ GRIDS = {
                  still_s=[0.16, 0.32], min_gesture_s=[0.3, 0.6], max_gesture_s=[6.0]),
     "okno": dict(window_s=[0.4, 0.8, 1.2, 1.6], step_s=[0.08, 0.16, 0.32], votes=["2/3", "3/4"],
                  min_score=[0.6, 0.75, 0.85], activity_end_s=[0.24], cooldown_s=[0.24]),
-    # Okno z ustawieniem wybranym dla model-service, oceniane tylko w fazie migania (siatka dotyczy fazy;
-    # rest_level 99 = bez linii spoczynku).
+    # Okno z ustawieniem wybranym dla model-service, oceniane tylko w fazie migania (siatka dotyczy fazy).
     "faza": dict(window_s=[1.2], step_s=[0.16], votes=["3/4"], min_score=[0.85], activity_end_s=[0.24],
                  cooldown_s=[0.24], open_speed=[0.2, 0.3, 0.5], still_speed=[0.1, 0.2],
-                 close_s=[0.4, 0.8, 1.2], rest_level=[0.6, 0.8, 1.0, 99.0]),
+                 close_s=[0.4, 0.8, 1.2]),
 }
 
 
@@ -86,7 +85,7 @@ def recognizer_kwargs(method: str, params: dict, fps: float) -> dict:
     if method == "faza":
         kwargs = recognizer_kwargs("okno", params, fps)
         kwargs["phase"] = SigningPhase(fps=fps, open_speed=params["open_speed"], still_speed=params["still_speed"],
-                                       close_frames=frames(params["close_s"], fps), rest_level=params["rest_level"],
+                                       close_frames=frames(params["close_s"], fps),
                                        open_frames=frames(0.16, fps))
         return kwargs
     required, window = (int(v) for v in params["votes"].split("/"))
