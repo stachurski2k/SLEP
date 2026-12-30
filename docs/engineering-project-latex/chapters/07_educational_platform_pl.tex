@@ -62,8 +62,8 @@ platformy edukacyjnej obejmowały:
 \label{sec:edu-platform-architecture}
 
 Platforma edukacyjna została zaprojektowana w wielousługowej architekturze
-typu klient--serwer, w której odpowiedzialności podzielono pomiędzy cztery
-współpracujące komponenty uruchamiane w obrębie wspólnego środowiska
+typu klient--serwer, w której odpowiedzialności podzielono pomiędzy pięć
+współpracujących komponentów uruchamiane w obrębie wspólnego środowiska
 serwerowego (rysunek~\ref{fig:edu-system-architecture}):
 
 \begin{itemize}
@@ -87,7 +87,13 @@ serwerowego (rysunek~\ref{fig:edu-system-architecture}):
   \item \textbf{Relacyjną bazę danych (\texttt{PostgreSQL~17},
         port \texttt{5432})} -- przechowującą dane uwierzytelniające, profile,
         strukturę modułów i lekcji, postępy użytkowników oraz historię
-        aktywności.
+        aktywności;
+  \item \textbf{Magazyn obiektowy MinIO (port \texttt{9000})} -- ta sama
+        usługa co w platformie do anotacji (podrozdział~\ref{sec:annotation-system-architecture}),
+        ale osobny kubełek \texttt{language-learning-media} z filmami i obrazami
+        wzorcowymi ćwiczeń wgranymi przez administratora. Kubełek ma publiczny
+        odczyt, a przeglądarka pobiera pliki przez serwer nginx aplikacji pod
+        ścieżką \texttt{/media/}.
 \end{itemize}
 
 \begin{figure}[htbp]
@@ -151,6 +157,8 @@ edukacyjnej przedstawiono w tabeli~\ref{tab:edu-backend-tech-stack}.
       Wyszukiwanie wektorowe & FAISS (\texttt{faiss-cpu}) & Wyszukiwanie najbliższych sąsiadów (\texttt{IndexFlatIP}) \\
       \hline
       Testy i jakość kodu & \texttt{pytest}, \texttt{pytest-asyncio}, ESLint & Testy jednostkowe i integracyjne backendu oraz statyczna analiza frontendu \\
+      \hline
+      Magazyn plików & MinIO (S3), \texttt{boto3} & Filmy i obrazy wzorcowe ćwiczeń wgrywane w panelu administratora \\
       \hline
       Infrastruktura & Docker, Docker Compose & Konteneryzacja usług API oraz bazy danych PostgreSQL \\
       \hline
@@ -482,8 +490,13 @@ Zarządza trójpoziomową hierarchią treści edukacyjnych:
         trudności (\texttt{Difficulty}: \texttt{beginner},
         \texttt{intermediate}, \texttt{advanced}), liczbę punktów
         (\texttt{points}), treść polecenia dla ucznia (\texttt{content}),
-        oczekiwaną odpowiedź (\texttt{answer}) oraz listę załączonych materiałów
+        oczekiwaną odpowiedź (\texttt{answer}), opis wykonania znaku
+        (\texttt{instructions}) oraz listę załączonych materiałów
         referencyjnych (\texttt{Media} typu \texttt{video} lub \texttt{image}).
+        Materiałem jest adres zewnętrzny (np. YouTube) albo plik wgrany przez
+        administratora punktem końcowym \texttt{POST /api/v1/exercises/media}:
+        moduł zapisuje go w kubełku MinIO pod losową nazwą i zwraca adres
+        \texttt{/media/\ldots}, który trafia do listy materiałów zadania.
 \end{enumerate}
 
 Istotnym rozwiązaniem architektonicznym w module \texttt{learning} jest
@@ -493,7 +506,8 @@ separacja widoków danych zadania pomiędzy uczniem a administratorem:
         \texttt{GET /api/v1/exercises/by-lesson/\{id\}}) zwracają obiekty 
         \texttt{ExercisePublic\allowbreak Response}, z których usunięto pole \texttt{answer},
         aby zapobiec podejrzeniu prawidłowej odpowiedzi w narzędziach
-        deweloperskich przeglądarki;
+        deweloperskich przeglądarki; opis wykonania (\texttt{instructions})
+        pozostaje w tych odpowiedziach, bo uczeń ma go zobaczyć;
   \item punkty końcowe panelu administracyjnego
         (\texttt{GET /api/v1/exercises/\allowbreak by-lesson/\{id\}/full},
         \texttt{POST}, \texttt{PUT}) zwracają pełny model
@@ -504,7 +518,8 @@ separacja widoków danych zadania pomiędzy uczniem a administratorem:
         porównuje ją bez uwzględniania wielkości liter i białych znaków
         z wartością \texttt{exercise.answer} i zwraca obiekt
         \texttt{ValidationResultResponse} (\texttt{isCorrect},
-        \texttt{earnedPoints}, \texttt{expectedAnswer}, \texttt{feedback}).
+        \texttt{earnedPoints}, \texttt{feedback}). Odpowiedź nie zawiera
+        poprawnej etykiety, więc błędna próba jej nie ujawnia.
 \end{itemize}
 
 \subsubsection{Moduł śledzenia postępów (\texttt{progress})}
@@ -648,6 +663,7 @@ Zestawienie głównych grup punktów końcowych REST udostępnianych przez
       \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Bearer JWT & \raggedright Zadania lekcji (widok ucznia, bez odpowiedzi) \tabularnewline
       \texttt{learning} & \raggedright\texttt{GET /api/v1/\allowbreak exercises/\allowbreak by-lesson/\allowbreak \{id\}/\allowbreak full}\newline\texttt{GET /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak full} & Admin & \raggedright Pełne dane zadań wraz z odpowiedziami \tabularnewline
       \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak for-lesson/\allowbreak \{id\}}\newline\texttt{PUT, DELETE /api/v1/\allowbreak exercises/\allowbreak \{id\}} & Admin & \raggedright Tworzenie, edycja i usuwanie zadań (CRUD) \tabularnewline
+      \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak media} & Admin & \raggedright Wgranie wzorca do MinIO \tabularnewline
       \texttt{learning} & \raggedright\texttt{POST /api/v1/\allowbreak exercises/\allowbreak \{id\}/\allowbreak validate} & Bearer JWT & \raggedright Walidacja rozpoznanego gestu ucznia \tabularnewline
       \hline
       \texttt{progress} & \raggedright\texttt{GET /api/v1/\allowbreak progress}\newline\texttt{GET /api/v1/\allowbreak progress/\allowbreak summary} & Bearer JWT & \raggedright Globalny stan XP i podsumowanie lekcji \tabularnewline
@@ -890,6 +906,10 @@ a wykaz relacji pomiędzy encjami w tabeli~\ref{tab:edu-database-relations}.
         pobiera dane konta. Serwer wywołuje wtedy \texttt{getOrProvisionAccount}
         i w razie potrzeby tworzy rekord w \texttt{users} wraz z profilem
         i preferencjami.
+  \item Tabela \texttt{exercise\_media} przechowuje tylko adresy materiałów.
+        Pliki wgrane w panelu administratora leżą poza bazą, w kubełku MinIO,
+        a w bazie mają adres względny \texttt{/media/\ldots}; dzięki temu
+        zewnętrzne linki i wgrane pliki są obsługiwane jednakowo.
   \item W tabeli \texttt{user\_credentials} kolumna \texttt{password\_hash}
         dopuszcza wartość \texttt{NULL}, co pozwala obsługiwać konta założone
         wyłącznie przez Google OAuth~2.0 bez przechowywania hasła.
@@ -976,7 +996,8 @@ wprowadzonych do formularza.
 
 Widok \texttt{LessonsPage} grupuje lekcje w działy
 (rysunek~\ref{fig:edu-ui-lessons}). Nagłówek każdego działu przedstawia jego
-numer porządkowy, tytuł oraz liczbę ukończonych lekcji. Karty lekcji zawierają
+numer porządkowy, tytuł, język migowy (PJM albo ASL), od którego zależy model
+rozpoznawania, oraz liczbę ukończonych lekcji. Karty lekcji zawierają
 numer, tytuł, opcjonalny opis, status publikacji i przycisk rozpoczęcia sesji.
 Ukończone lekcje otrzymują osobne oznaczenie oraz przycisk
 \emph{Practice again}, umożliwiający powrót do poznanego materiału.
@@ -985,94 +1006,137 @@ Nad działami znajduje się pasek postępu całego kursu z liczbą i procentowym
 udziałem ukończonych lekcji. Wartości te są wyznaczane na podstawie listy
 lekcji oraz identyfikatorów ukończeń zwróconych przez API postępów.
 Jeżeli brak działów zawierających lekcje, widok prezentuje zestaw
-predefiniowanych lekcji demonstracyjnych z komunikatem wskazującym ich
-charakter. Łączna liczba punktów XP jest prezentowana w podsumowaniu
-ukończenia lekcji oraz w widoku statystyk.
+predefiniowanych lekcji demonstracyjnych w języku ASL z komunikatem
+wskazującym ich charakter. Łączna liczba punktów XP jest prezentowana
+w podsumowaniu ukończenia lekcji oraz w widoku statystyk.
 
 \begin{figure}[htbp]
   \centering
-  % Przycięcie pustych marginesów pozwala czytelniej pokazać zawartość kursu.
-  \includegraphics[width=\textwidth,trim={596.25bp 560.25bp 415.5bp 71.25bp},clip]{figures/educational-platform/ui-lessons.jpg}
-  \caption{Lista lekcji pogrupowanych w działy z postępem kursu i statusem publikacji lekcji.}
+  \includegraphics[width=0.8\textwidth]{figures/educational-platform/ui-lessons.jpg}
+  \caption{Lista lekcji pogrupowanych w działy z językiem migowym działu, postępem kursu i statusem publikacji lekcji.}
   \label{fig:edu-ui-lessons}
 \end{figure}
 
 \subsubsection{Ćwiczenia z kamerą i informacja zwrotna}
 
 Komponent \texttt{LessonPage} wczytuje wybraną lekcję oraz jej dział, którego
-język migowy wskazuje model rozpoznawania, i prezentuje kolejne ćwiczenia.
-Lekcje demonstracyjne korzystają z modelu ASL. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz numer
-bieżącego zadania. Poniżej wyświetlane są tytuł lekcji, polecenie i liczba
-punktów możliwych do zdobycia. Lekcje demonstracyjne pokazują też oczekiwaną
-etykietę. Centralnym elementem widoku
-jest lustrzany podgląd obrazu z kamery
-(rysunek~\ref{fig:edu-ui-session}).
+język migowy wskazuje model rozpoznawania. Lekcje demonstracyjne korzystają
+z modelu ASL. Nagłówek sesji zawiera przycisk powrotu, pasek postępu oraz
+numer bieżącego zadania. Sesja przebiega w czterech krokach.
 
-Zdjęcia i filmy wzorcowe przypisane do ćwiczenia są wyświetlane w niewielkim
-panelu nałożonym na prawy górny róg podglądu, w układzie
-\emph{Picture-in-Picture} wewnątrz strony. Panel można ukryć, przywrócić lub
-powiększyć w oknie modalnym, a przy wielu materiałach wybrać jeden z nich.
-Obsługiwane źródła obejmują bezpośrednie adresy obrazów i filmów oraz
-osadzone nagrania z YouTube i Vimeo. Filmy udostępnione jako pliki są
-odtwarzane bez dźwięku i w pętli, co pozwala wielokrotnie obserwować
-wykonanie znaku przed podjęciem próby.
+\paragraph{Ekran startowy.} Po wejściu w lekcję aplikacja pokazuje jej tytuł,
+opis, liczbę ćwiczeń, sumę punktów do zdobycia i listę poleceń, z oznaczeniem
+ćwiczeń mających film wzorcowy, oraz przycisk \emph{Start lesson}
+(rysunek~\ref{fig:edu-ui-lesson-start}). Pod nimi znajduje się mały podgląd
+kamery, która włącza się od razu (\texttt{getUserMedia} bez dźwięku). Na tym
+ekranie przeglądarka pyta więc o zgodę na dostęp do kamery, a uczeń może
+ustawić się tak, by dłonie i górna część ciała były w kadrze. Pierwsza próba
+nie czeka już na uruchomienie kamery. Bez działającej kamery lekcji nie da
+się rozpocząć: podgląd podaje przyczynę i sposób jej usunięcia, np. przy
+odmowie dostępu wskazuje ikonę kamery w pasku adresu, przy braku kamery
+prosi o jej podłączenie, a przy kamerze zajętej przez inny program o jego
+zamknięcie. Przeglądarka po odmowie nie pyta o zgodę ponownie, dlatego
+aplikacja nasłuchuje zmiany uprawnienia (Permissions API) i po zgodzie
+nadanej w pasku adresu sama włącza kamerę, bez przeładowania strony.
+Tak samo zachowuje się widok \texttt{Playground}.
 
-Przebieg interakcji obejmuje następujące kroki:
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-lesson-start.jpg}
+    \caption{Lista ćwiczeń i podgląd kamery.}
+    \label{fig:edu-ui-lesson-start-ready}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-camera-blocked.jpg}
+    \caption{Odmowa dostępu do kamery.}
+    \label{fig:edu-ui-camera-blocked}
+  \end{subfigure}
+  \caption{Ekran startowy lekcji PJM; bez kamery przycisk \emph{Start lesson} jest nieaktywny.}
+  \label{fig:edu-ui-lesson-start}
+\end{figure}
+
+\paragraph{Wzorzec.} Każde ćwiczenie zaczyna się od materiału wzorcowego
+wyświetlanego w miejscu podglądu kamery, z opisem wykonania znaku pod spodem
+(rysunek~\ref{fig:edu-ui-lesson-example}). Obsługiwane źródła obejmują pliki wideo
+i obrazy wgrane przez administratora, bezpośrednie adresy plików oraz
+osadzone nagrania z YouTube i Vimeo. Film z pliku jest odtwarzany raz,
+a po jego zakończeniu aplikacja odlicza trzy sekundy i sama rozpoczyna próbę;
+przycisk \emph{Watch again} odtwarza film ponownie. Przy filmach z YouTube
+i Vimeo, obrazach i samym opisie próbę rozpoczyna przycisk \emph{My turn},
+ponieważ osadzony odtwarzacz nie informuje strony o końcu filmu. Ćwiczenie
+bez wzorca od razu przechodzi do próby.
+
+\paragraph{Próba.} Nagłówek zmienia się na \emph{Now it's your turn}, a centralnym
+elementem widoku staje się lustrzany podgląd kamery
+(rysunek~\ref{fig:edu-ui-recording}). Odbicie dotyczy tylko wyświetlania;
+do serwisu modelu trafiają klatki nieodbite, takie jak w danych treningowych.
+Wzorzec pozostaje w pętli w niewielkim panelu w prawym górnym rogu podglądu,
+dzięki czemu uczeń może migać równocześnie z nim; panel można ukryć lub
+powiększyć. Wskaźnik \emph{Live analysis} pokazuje pozostały czas próby.
+Przebieg komunikacji z serwisem modelu obejmuje następujące kroki:
 \begin{enumerate}
-  \item Po wybraniu \emph{Start recording} aplikacja pobiera obraz z kamery
-        bez dźwięku przez \texttt{getUserMedia}. Przeglądarka może poprosić
-        użytkownika o zgodę na dostęp do kamery.
   \item Komponent \texttt{useFrameStream} otwiera połączenie WebSocket
         z serwisem modelu. Po potwierdzeniu gotowości obraz z podglądu jest
         zapisywany na płótnie i przesyłany jako klatki JPEG o szerokości
         640 pikseli i proporcjach obrazu z kamery.
   \item Po odpowiedzi serwisu przeglądarka planuje wysłanie kolejnej klatki.
-        Serwis może dołączyć stabilną predykcję do potwierdzenia odbioru.
-        Dla ćwiczenia pobranego z API etykieta jest przesyłana do punktu
-        walidacji odpowiedzi. Ćwiczenia demonstracyjne porównują etykiety
-        lokalnie.
-  \item Poprawna odpowiedź kończy próbę i wyświetla zielony symbol przez
-        dwie sekundy. Następnie aplikacja przechodzi do kolejnego ćwiczenia
-        lub kończy lekcję. Niezgodna etykieta pozostawia próbę w toku.
-        Po 30 sekundach bez poprawnego wyniku aplikacja pokazuje czerwony
-        symbol przez dwie sekundy i umożliwia ponowienie próby.
+        Potwierdzenie odbioru informuje, czy w klatce wykryto dłoń, i może
+        zawierać stabilną predykcję.
+  \item Dla ćwiczenia pobranego z API etykieta jest przesyłana do punktu
+        walidacji odpowiedzi; przeglądarka nie zna poprawnej odpowiedzi.
+        Ćwiczenia demonstracyjne porównują etykiety lokalnie.
 \end{enumerate}
 
-Podczas analizy na podglądzie widoczny jest wskaźnik \emph{Live analysis}.
-Zrzuty sesji i informacji zwrotnej przedstawiają wcześniejszy wariant
-interfejsu ze wskaźnikiem \emph{Recording}.
-Rysunek~\ref{fig:edu-ui-answer-feedback} zestawia komunikaty poprawnej
-i nieudanej próby. Po nieudanej próbie użytkownik pozostaje przy tym samym
-ćwiczeniu. Błędy dostępu do kamery i połączenia są sygnalizowane
-w powiadomieniach. Strumień kamery jest zatrzymywany po zakończeniu lekcji
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-lesson-example.jpg}
+    \caption{Wzorzec z opisem wykonania.}
+    \label{fig:edu-ui-lesson-example}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-recording.jpg}
+    \caption{Próba z wzorcem w pętli.}
+    \label{fig:edu-ui-recording}
+  \end{subfigure}
+  \caption{Ćwiczenie dotyczące glosy \emph{DZIEŃ}: wzorzec, a po jego zakończeniu próba z kamerą.}
+  \label{fig:edu-ui-session}
+\end{figure}
+
+\paragraph{Informacja zwrotna.} Poprawna odpowiedź kończy próbę i wyświetla
+zielony symbol przez dwie sekundy, po czym aplikacja przechodzi do wzorca
+kolejnego ćwiczenia lub kończy lekcję. Niezgodna etykieta nie przerywa
+próby: na podglądzie pojawia się komunikat \emph{That looks more like}
+z rozpoznaną glosą (rysunek~\ref{fig:edu-ui-answer-feedback}). Gdy przez
+pięć sekund w żadnej klatce nie wykryto dłoni, aplikacja pyta, czy uczeń
+jest przed kamerą. Po 30 sekundach bez poprawnego wyniku próba zostaje
+zatrzymana, a uczeń wybiera ponowną próbę (\emph{Try again}) albo powrót do
+wzorca (\emph{Watch the example}); ćwiczenia nie można pominąć. Utrata
+dostępu do kamery w trakcie lekcji prowadzi do tego samego wyboru
+z komunikatem o przyczynie, a błędy połączenia z serwisem modelu są dodatkowo
+sygnalizowane w powiadomieniach. Kamera jest wyłączana po zakończeniu lekcji
 oraz przy opuszczeniu sesji.
 
 \begin{figure}[htbp]
   \centering
-  % Kadry obejmują polecenie, pasek postępu oraz podgląd kamery.
-  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio,trim={671.25bp 300bp 498.75bp 67.5bp},clip]{figures/educational-platform/ui-recording.jpg}
-  \caption{Podgląd kamery podczas ćwiczenia dotyczącego glosy \emph{MORNING}.}
-  \label{fig:edu-ui-session}
-  \label{fig:edu-ui-recording}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  % Porównanie wyników w tej samej skali, z zachowaniem polecenia i paska postępu.
-  \begin{subfigure}{\textwidth}
+  \begin{subfigure}{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 500.25bp 67.5bp},clip]{figures/educational-platform/ui-feedback.jpg}
-    \caption{Poprawna odpowiedź w ćwiczeniu dotyczącym glosy \emph{MORNING}.}
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-feedback.jpg}
+    \caption{Poprawna odpowiedź (\emph{DZIEŃ}).}
     \label{fig:edu-ui-feedback}
-  \end{subfigure}
-  \par\medskip
-  \begin{subfigure}{\textwidth}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio,trim={671.25bp 296.25bp 497.25bp 67.5bp},clip]{figures/educational-platform/ui-incorrect.jpg}
-    \caption{Przykład wyglądu komunikatu nieudanej próby dla glosy \emph{NIGHT}.}
+    \includegraphics[width=\linewidth]{figures/educational-platform/ui-incorrect.jpg}
+    \caption{Inna glosa niż oczekiwana (\emph{DOBRY}).}
     \label{fig:edu-ui-incorrect}
   \end{subfigure}
-  \caption{Informacja zwrotna po rozpoznaniu: akceptacja poprawnego znaku i odrzucenie błędnej odpowiedzi.}
+  \caption{Informacja zwrotna w trakcie próby: akceptacja poprawnego znaku i podpowiedź, do jakiej glosy podobny jest wykonany ruch.}
   \label{fig:edu-ui-answer-feedback}
 \end{figure}
 
@@ -1159,7 +1223,8 @@ który wskazuje model rozpoznawania. Wybór jest zapamiętywany w pamięci
 przeglądarki, a jego zmiana otwiera kamerę i połączenie z serwisem od nowa.
 Po otwarciu widoku aplikacja prosi przeglądarkę o dostęp do kamery
 (\texttt{getUserMedia} z wyłączoną ścieżką audio); w razie odmowy uprawnień
-lub błędu uruchomienia urządzenia wyświetla powiadomienie błędu. Gdy podgląd
+lub błędu uruchomienia urządzenia podgląd pokazuje przyczynę z instrukcją
+i przycisk ponowienia, jak na ekranie startowym lekcji. Gdy podgląd
 wideo jest gotowy, współdzielony hook \texttt{useFrameStream} nawiązuje
 połączenie WebSocket z punktem końcowym \texttt{/api/v1/\allowbreak frames/\allowbreak stream}
 serwisu \texttt{model-service}, podając wybrany język. Po odebraniu komunikatu gotowości
@@ -1220,8 +1285,12 @@ publikacji. Karta działu pokazuje jego język.
 Usuwanie wymaga potwierdzenia, w tym ostrzeżenia o powiązanych lekcjach
 lub ćwiczeniach.
 
-Formularz ćwiczenia obejmuje polecenie, oczekiwaną etykietę, typ zadania,
-trudność, liczbę punktów oraz adresy materiałów wzorcowych z podglądem.
+Formularz ćwiczenia (rysunek~\ref{fig:edu-ui-admin-exercise}) obejmuje
+polecenie, oczekiwaną etykietę, opis wykonania znaku, typ zadania, trudność,
+liczbę punktów oraz materiały wzorcowe z podglądem. Materiał to adres
+zewnętrzny albo plik wgrany przyciskiem \emph{Upload}: frontend wysyła go do
+\texttt{POST /api/v1/exercises/media}, a zwrócony adres \texttt{/media/\ldots}
+wpisuje w pole materiału. Na czas wgrywania zapis ćwiczenia jest zablokowany.
 Wybór typu dopuszcza pojedynczy gest lub zdanie, przy czym opisana sesja
 z kamerą ocenia etykietę rozpoznanego gestu. Okno dostępnych gestów
 udostępnia przeszukiwalną listę etykiet modelu języka wybranego działu,
@@ -1239,6 +1308,13 @@ zaimportowanie tych lekcji do backendu jako początkowej zawartości kursu.
   \includegraphics[width=\textwidth]{figures/educational-platform/ui-admin.jpg}
   \caption{Zakładka \emph{Course} panelu administracyjnego: trzy kolumny zarządzania treścią kursu i działy z przypisanym językiem migowym.}
   \label{fig:edu-ui-admin}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.42\textwidth]{figures/educational-platform/ui-admin-exercise.jpg}
+  \caption{Formularz ćwiczenia z opisem wykonania znaku i filmem wzorcowym wgranym do MinIO.}
+  \label{fig:edu-ui-admin-exercise}
 \end{figure}
 
 \subsubsection{Zarządzanie modelami rozpoznawania}
@@ -1287,26 +1363,29 @@ sprawdzają dopiero testy integracyjne, w których wszystkie elementy są prawdz
       \hline
       \textbf{Poziom} & \textbf{Katalog} & \textbf{Przypadki} & \textbf{Co sprawdzają} \tabularnewline
       \hline
-      \raggedright Jednostkowe backendu & \raggedright\texttt{src/\allowbreak language-learning-\allowbreak backend/\allowbreak tests} & 50 & \raggedright Uwierzytelnianie, kurs i ocena odpowiedzi, postęp, statystyki, ustawienia konta, pośrednik do \texttt{model-service} (atrapa) \tabularnewline
+      \raggedright Jednostkowe backendu & \raggedright\texttt{src/\allowbreak language-learning-\allowbreak backend/\allowbreak tests} & 54 & \raggedright Uwierzytelnianie, kurs, wgrywanie wzorców i ocena odpowiedzi, postęp, statystyki, ustawienia konta, pośrednik do \texttt{model-service} (atrapa) \tabularnewline
       \hline
       \raggedright Jednostkowe usługi rozpoznawania & \raggedright\texttt{src/\allowbreak model-service/\allowbreak tests} & 18 & \raggedright Endpointy i token administratora, podmiana i przywracanie modeli, okno przesuwne i faza migania na sztucznych punktach \tabularnewline
       \hline
-      \raggedright Integracyjne interfejsu z usługą rozpoznawania & \raggedright\texttt{tests/\allowbreak integration} & 45 & \raggedright Adresy wywoływane przez stronę lekcji, rozpoznawanie nagrań PJM (przesłanie nagrania i strumień), panel administratora, scenariusz w przeglądarce \tabularnewline
+      \raggedright Integracyjne interfejsu z usługą rozpoznawania & \raggedright\texttt{tests/\allowbreak integration} & 51 & \raggedright Adresy wywoływane przez stronę lekcji, rozpoznawanie nagrań PJM (przesłanie nagrania i strumień), panel administratora, wzorce w MinIO, scenariusze w przeglądarce \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
 
 Testy integracyjne uruchamia jedno polecenie (\texttt{make test-integration}),
-które stawia jednorazowy zestaw kontenerów z bieżącego kodu: bazę,
+które stawia jednorazowy zestaw kontenerów z bieżącego kodu: bazę, MinIO,
 \texttt{model-service} z modelami z wydania repozytorium oraz backend i frontend
 platformy. Testy wywołują te same adresy co przeglądarka i używają nagrań PJM
 z platformy do anotacji, które ze względu na wizerunek osób migających nie są
 przechowywane w repozytorium. Sprawdzają rozpoznawanie przesłanego nagrania
 i strumienia klatek wysyłanego tak jak przez stronę lekcji, zarządzanie modelami
 w panelu administratora oraz pełny scenariusz w przeglądarce sterowanej przez
-Playwright: uczeń otwiera lekcję i miga do kamery, którą jest nagranie
-z platformy do anotacji, a strona wyświetla informację o poprawnym znaku.
+Playwright: administrator wgrywa film wzorcowy do MinIO, uczeń otwiera lekcję,
+ogląda wzorzec, a po jego zakończeniu miga do kamery, którą jest nagranie
+z platformy do anotacji, i strona wyświetla informację o poprawnym znaku.
+Drugi scenariusz odmawia dostępu do kamery i sprawdza, że lekcji nie da się
+rozpocząć, a po nadaniu zgody kamera włącza się bez przeładowania strony.
 
 Na wersji opisanej w pracy wszystkie testy kończą się powodzeniem. Aplikację
 kliencką sprawdzają dodatkowo analiza statyczna ESLint i kompilacja TypeScript

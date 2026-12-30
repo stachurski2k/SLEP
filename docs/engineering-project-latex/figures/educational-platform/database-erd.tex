@@ -89,7 +89,8 @@
     \dbcol{difficulty}{varchar(20)} \\
     \dbcol{points}{integer} \\
     \dbcol{content}{text} \\
-    \dbcol{answer}{text} }};
+    \dbcol{answer}{text} \\
+    \dbcol{instructions}{text} }};
   \node[dbtable, below=of exercises.south west, anchor=north west] (media) {\dbtitle{exercise\_media}\nodepart{two}\dbrows{
     \dbpk{id}{uuid} \\
     \dbfk{exercise\_id}{uuid} \\

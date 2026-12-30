@@ -14,6 +14,8 @@
     {\boxtitle{model-service}{MediaPipe, enkoder, \\ FAISS, port 5001}};
   \node[box=filldata] (storage) at (13.6,-4.3)
     {\boxtitle{Wolumen \texttt{storage}}{modele języków, \\ MediaPipe}};
+  \node[box=filldata] (minio) at (9.2,2.5)
+    {\boxtitle{MinIO}{kubełek \texttt{language-} \\ \texttt{learning-media}}};
 
   % --- połączenia ---
   \draw[call] (browser) -- node[lbl, above, pos=0.3] {HTTPS} (nginx);
@@ -23,10 +25,13 @@
   \draw[call] (api) -- node[lbl, above] {SQL} (db);
   \draw[call] (api) -- node[lbl, right, align=left] {lista i podmiana \\ modeli (token)} (ms);
   \draw[call] (ms) -- node[lbl, above] {pliki} (storage);
+  \draw[call] ([xshift=-6mm]nginx.north) |- node[lbl, pos=0.25, left] {\texttt{/media/}}
+    node[lbl, pos=0.75, above] {filmy i obrazy wzorcowe} (minio.west);
+  \draw[call] (api) -- node[lbl, right] {zapis wgranych wzorców} (minio);
 
   % --- granica Docker Compose ---
   \begin{scope}[on background layer]
-    \node[group, inner xsep=6mm, inner ysep=9mm, fit=(nginx) (api) (db) (ms) (storage)] (compose) {};
+    \node[group, inner xsep=6mm, inner ysep=9mm, fit=(nginx) (api) (db) (ms) (storage) (minio)] (compose) {};
   \end{scope}
   \node[lbl, anchor=south west, font=\sffamily\scriptsize\bfseries] at (compose.north west) {Docker Compose};
 \end{tikzpicture}
