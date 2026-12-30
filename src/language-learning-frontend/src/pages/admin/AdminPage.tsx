@@ -15,6 +15,7 @@ import {
   updateExercise,
   updateLesson,
   updateUnit,
+  uploadExerciseMedia,
 } from '../../api/learning'
 import { inputClass, panelClass, primaryButtonClass } from '../../components/ui/classes'
 import { signLanguageLabel, signLanguages, staticLessonLanguage } from '../../data/languages'
@@ -64,6 +65,7 @@ export default function AdminPage() {
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null)
 
   const [showExerciseModal, setShowExerciseModal] = useState(false)
+  const [uploadingMediaIndex, setUploadingMediaIndex] = useState<number | null>(null)
   const [editingExerciseId, setEditingExerciseId] = useState<string | null>(null)
   const [exerciseForm, setExerciseForm] = useState<ExerciseCreateInput>({
     type: 'single',
@@ -412,6 +414,24 @@ export default function AdminPage() {
       nextMedia[index] = { ...nextMedia[index], [field]: value }
       return { ...prev, media: nextMedia }
     })
+  }
+
+  const handleUploadMedia = async (index: number, file: File | undefined) => {
+    if (!file) return
+    setUploadingMediaIndex(index)
+    try {
+      const uploaded = await uploadExerciseMedia(file)
+      setExerciseForm((prev) => {
+        const nextMedia = [...(prev.media || [])]
+        nextMedia[index] = { type: uploaded.type, url: uploaded.url }
+        return { ...prev, media: nextMedia }
+      })
+      toast.success('File uploaded.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to upload media.')
+    } finally {
+      setUploadingMediaIndex(null)
+    }
   }
 
   const handleRemoveMedia = (index: number) => {
@@ -1247,13 +1267,32 @@ export default function AdminPage() {
                               <option value="image">Image</option>
                               <option value="video">Video</option>
                             </select>
+                            {/* Adres wgranego pliku jest względny (/media/...), więc pole nie może być type="url". */}
                             <input
-                              type="url"
-                              placeholder="Paste image or video URL (https://... or YouTube)"
+                              type="text"
+                              placeholder="Paste a URL (https://... or YouTube) or upload a file"
                               value={m.url}
                               onChange={(e) => handleUpdateMedia(idx, 'url', e.target.value)}
-                              className="flex-1 rounded-lg border border-slate-400/20 bg-surface-raised px-2.5 py-1.5 text-xs text-foreground placeholder-slate-500"
+                              className="min-w-0 flex-1 rounded-lg border border-slate-400/20 bg-surface-raised px-2.5 py-1.5 text-xs text-foreground placeholder-slate-500"
                             />
+                            <label
+                              className={`shrink-0 cursor-pointer rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-positive transition hover:bg-emerald-500/20 ${
+                                uploadingMediaIndex !== null ? 'pointer-events-none opacity-50' : ''
+                              }`}
+                              title="Upload MP4, WebM, PNG, JPEG, GIF or WebP (max 50 MB)"
+                            >
+                              {uploadingMediaIndex === idx ? 'Uploading…' : 'Upload'}
+                              <input
+                                type="file"
+                                accept="video/mp4,video/webm,image/png,image/jpeg,image/gif,image/webp"
+                                className="sr-only"
+                                disabled={uploadingMediaIndex !== null}
+                                onChange={(e) => {
+                                  void handleUploadMedia(idx, e.target.files?.[0])
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
                             <button
                               type="button"
                               onClick={() => handleRemoveMedia(idx)}
@@ -1308,7 +1347,11 @@ export default function AdminPage() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className={`${primaryButtonClass} !min-h-10 text-sm`}>
+                <button
+                  type="submit"
+                  disabled={uploadingMediaIndex !== null}
+                  className={`${primaryButtonClass} !min-h-10 text-sm disabled:opacity-50`}
+                >
                   {editingExerciseId ? 'Update Exercise' : 'Save Exercise'}
                 </button>
               </div>

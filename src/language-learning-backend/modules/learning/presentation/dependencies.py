@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,7 @@ from ..application.services import (
     LessonApplicationServiceImpl,
     UnitApplicationServiceImpl,
 )
+from ..infrastructure.media_storage import S3MediaStorage
 from ..infrastructure.repositories import (
     PostgresExerciseRepository,
     PostgresLessonRepository,
@@ -51,3 +54,8 @@ def get_exercise_service(
         exercise_repository=exercise_repo,
         lesson_repository=lesson_repo,
     )
+
+
+@lru_cache
+def get_media_storage() -> S3MediaStorage:
+    return S3MediaStorage()

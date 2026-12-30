@@ -48,6 +48,11 @@ class ExerciseUpdateRequest(BaseModel):
     media: list[MediaCreateRequest] = Field(default_factory=list, description="Attached media assets")
 
 
+class MediaUploadResponse(BaseModel):
+    type: MediaType
+    url: str
+
+
 class ExercisePublicResponse(BaseModel):
     """Public response for learners with answer hidden."""
     model_config = ConfigDict(from_attributes=True)

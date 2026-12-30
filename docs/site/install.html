@@ -163,7 +163,7 @@ make down      # zatrzymanie wszystkiego</code></pre>
         </table>
 
         <h3 id="env-language-learning">language-learning-api</h3>
-        <p>Zmienne czytane przez <code>os.getenv</code>. Plik <code>src/language-learning-backend/.env</code> (wzór: <code>.env.example</code>) jest wczytywany przy starcie (także w kontenerze, bo <code>.dockerignore</code> go nie wyklucza) i nie nadpisuje zmiennych już ustawionych. Compose ustawia <code>DATABASE_URL</code>, <code>ENVIRONMENT</code>, <code>MODEL_SERVICE_URL</code> i <code>MODEL_SERVICE_ADMIN_TOKEN</code>.</p>
+        <p>Zmienne czytane przez <code>os.getenv</code>. Plik <code>src/language-learning-backend/.env</code> (wzór: <code>.env.example</code>) jest wczytywany przy starcie (także w kontenerze, bo <code>.dockerignore</code> go nie wyklucza) i nie nadpisuje zmiennych już ustawionych. Compose ustawia <code>DATABASE_URL</code>, <code>ENVIRONMENT</code>, <code>MODEL_SERVICE_URL</code>, <code>MODEL_SERVICE_ADMIN_TOKEN</code> i zmienne <code>S3_*</code>.</p>
         <table>
           <thead><tr><th>Zmienna</th><th>Domyślnie</th><th>Znaczenie</th></tr></thead>
           <tbody>
@@ -176,6 +176,9 @@ make down      # zatrzymanie wszystkiego</code></pre>
             <tr><td><code>DEFAULT_ADMIN_EMAIL</code>, <code>DEFAULT_ADMIN_PASSWORD</code></td><td><code>admin@admin.pl</code>, <code>admin</code></td><td>konto admina zakładane przy starcie</td></tr>
             <tr><td><code>MODEL_SERVICE_URL</code></td><td><code>http://localhost:5001</code></td><td>model-service dla listy i podmiany modeli; w Compose <code>http://model-service:5001</code></td></tr>
             <tr><td><code>MODEL_SERVICE_ADMIN_TOKEN</code></td><td>pusty</td><td>ten sam token co w model-service; bez niego podmiana modeli z panelu kończy się błędem 502</td></tr>
+            <tr><td><code>S3_URL</code></td><td><code>http://localhost:9000</code></td><td>MinIO na wzorce ćwiczeń; w Compose <code>http://s3:9000</code> (działa z <code>s3</code> i <code>s3-dev</code>)</td></tr>
+            <tr><td><code>S3_USER</code>, <code>S3_PASSWORD</code></td><td><code>minioadmin</code>, <code>minioadmin</code></td><td>dane dostępu do MinIO, te same co w data-collection</td></tr>
+            <tr><td><code>S3_MEDIA_BUCKET</code></td><td><code>language-learning-media</code></td><td>bucket wzorców z publicznym odczytem; nazwa jest też w <code>nginx.conf</code> frontendu (<code>/media/</code>)</td></tr>
           </tbody>
         </table>
         <p class="muted"><code>ENVIRONMENT</code>, <code>APP_HOST</code>, <code>APP_PORT</code> i <code>POSTGRES_*</code> z <code>.env.example</code> nie są czytane przez kod.</p>

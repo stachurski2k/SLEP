@@ -25,7 +25,7 @@
           <li><strong>Playground</strong>: ciągła analiza obrazu z kamery bez zadania, w wybranym języku migowym, z opcjonalnym czytaniem rozpoznanych glos na głos; pokazuje rozpoznany znak, ocenę pewności i historię rozpoznanych gestów.</li>
           <li><strong>Statistics</strong>: suma XP, ukończone lekcje i działy, trafność, liczba aktywnych dni oraz aktywność w wybranym tygodniu.</li>
           <li><strong>Settings</strong>: nazwa wyświetlana, kod kraju, motyw jasny/ciemny, dzienny cel i powiadomienia.</li>
-          <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń (z mediami wzorcowymi i opisem wykonania znaku), publikacja lekcji oraz podmiana modeli rozpoznawania i przywracanie modeli domyślnych.</li>
+          <li><strong>Admin Panel</strong> (tylko rola <code>admin</code>): tworzenie działów, lekcji i ćwiczeń (z filmami i obrazami wzorcowymi, wgranymi do MinIO albo podanymi adresem, oraz opisem wykonania znaku), publikacja lekcji oraz podmiana modeli rozpoznawania i przywracanie modeli domyślnych.</li>
         </ul>
         <p>Konto zakłada się e-mailem i hasłem albo przez Google. Konta są niezależne od kont w Data collector.</p>
       </section>
@@ -35,9 +35,10 @@
         <table>
           <thead><tr><th>Komponent</th><th>Kod</th><th>Port</th><th>Rola</th></tr></thead>
           <tbody>
-            <tr><td>Frontend (nginx)</td><td><code>src/language-learning-frontend</code></td><td>3443 (HTTPS), 3001 (HTTP → przekierowanie na 3443)</td><td>Serwuje zbudowaną aplikację React i przekazuje <code>/api/</code> do backendu oraz <code>/model-service/</code> do model-service.</td></tr>
+            <tr><td>Frontend (nginx)</td><td><code>src/language-learning-frontend</code></td><td>3443 (HTTPS), 3001 (HTTP → przekierowanie na 3443)</td><td>Serwuje zbudowaną aplikację React i przekazuje <code>/api/</code> do backendu, <code>/model-service/</code> do model-service, a <code>/media/</code> do bucketu wzorców w MinIO.</td></tr>
             <tr><td>Backend <code>language-learning-api</code></td><td><code>src/language-learning-backend</code></td><td>8000</td><td>FastAPI: konta, kurs, postęp, statystyki oraz pośrednictwo w odczycie i podmianie modeli w model-service.</td></tr>
             <tr><td>PostgreSQL</td><td>usługa <code>postgres</code></td><td>5435 na hoście</td><td>Własna baza <code>language_learning</code> (w tym samym kontenerze co baza data-collection). Tabele opisuje <a href="database.html">Baza danych</a>.</td></tr>
+            <tr><td>MinIO</td><td>usługa <code>s3</code> albo <code>s3-dev</code></td><td>9000</td><td>Filmy i obrazy wzorcowe ćwiczeń wgrane w panelu administratora: bucket <code>language-learning-media</code> z publicznym odczytem, zakładany przy pierwszym wgraniu. Ta sama usługa co pliki data-collection, ale osobny bucket.</td></tr>
             <tr><td>model-service</td><td><code>src/model-service</code></td><td>5001</td><td>Rozpoznawanie gestów, jeden model na język. Rozpoznawanie i listę znaków frontend woła bezpośrednio (przez proxy); listę modeli, podmianę i ustawienia fabryczne woła backend po sieci Dockera (<code>MODEL_SERVICE_URL</code>) z tokenem administratora.</td></tr>
           </tbody>
         </table>
@@ -46,10 +47,11 @@
           <li><code>/api/</code> → <code>http://host.docker.internal:8000</code>;</li>
           <li><code>/model-service/api/v1/frames/stream</code> → WebSocket do <code>:5001/api/v1/frames/stream</code> (nagłówki <code>Upgrade</code>, <code>Connection</code> i <code>Host</code> z portem, bo model-service porównuje go z nagłówkiem <code>Origin</code>);</li>
           <li><code>/model-service/api/v1/models/</code> → <code>:5001/api/v1/models/</code>, tylko <code>GET</code> (podmiana modeli z przeglądarki jest zablokowana);</li>
+          <li><code>/media/</code> → <code>http://host.docker.internal:9000/language-learning-media/</code>, tylko <code>GET</code>; reguła <code>^~</code> wygrywa z regułą plików statycznych (<code>.png</code>, <code>.svg</code>…), a zapytania o zakres (<code>Range</code>) idą do MinIO, więc wideo da się przewijać;</li>
           <li><code>/model-service/</code> → <code>http://host.docker.internal:5001/</code> (prefiks jest obcinany);</li>
           <li>pozostałe ścieżki → pliki aplikacji z fallbackiem na <code>index.html</code>.</li>
         </ul>
-        <p class="muted">HTTPS jest potrzebny, bo przeglądarka udostępnia kamerę tylko w bezpiecznym kontekście. Certyfikat self-signed jest generowany w <code>Dockerfile</code> frontendu. Nginx łączy się z API i model-service przez porty hosta, więc oba muszą być wystawione na hoście.</p>
+        <p class="muted">HTTPS jest potrzebny, bo przeglądarka udostępnia kamerę tylko w bezpiecznym kontekście. Certyfikat self-signed jest generowany w <code>Dockerfile</code> frontendu. Nginx łączy się z API, model-service i MinIO przez porty hosta, więc wszystkie muszą być wystawione na hoście.</p>
         <p>Diagram komponentów i przebiegów: <a href="architecture/language-learning.html">architektura language-learning</a>.</p>
       </section>
 
@@ -175,6 +177,7 @@ npm.cmd run dev</code></pre>
             <tr><td>GET</td><td><code>/exercises/{exercise_id}</code></td><td>zalogowany</td><td>Ćwiczenie bez odpowiedzi (z <code>instructions</code>).</td></tr>
             <tr><td>GET</td><td><code>/exercises/{exercise_id}/full</code></td><td>admin</td><td>Ćwiczenie z odpowiedzią.</td></tr>
             <tr><td>PUT, DELETE</td><td><code>/exercises/{exercise_id}</code></td><td>admin</td><td>Edycja, usunięcie ćwiczenia.</td></tr>
+            <tr><td>POST</td><td><code>/exercises/media</code></td><td>admin</td><td>Wgranie wzorca (multipart, pole <code>file</code>): MP4, WebM, PNG, JPEG, GIF albo WebP, do 50&nbsp;MB. Plik trafia do MinIO pod losową nazwą; odpowiedź <code>{type, url}</code> z adresem <code>/media/exercise-media/&lt;nazwa&gt;</code> do wpisania w media ćwiczenia. Zły typ: 415, za duży: 413, pusty: 422.</td></tr>
             <tr><td>POST</td><td><code>/exercises/{exercise_id}/validate</code></td><td>zalogowany</td><td>Porównuje <code>submittedAnswer</code> z odpowiedzią (bez wielkości liter i nadmiarowych spacji); zwraca <code>isCorrect</code>, <code>earnedPoints</code> i <code>feedback</code>, bez poprawnej odpowiedzi.</td></tr>
           </tbody>
         </table>
@@ -218,7 +221,7 @@ npm.cmd run dev</code></pre>
         <ul>
           <li><strong>Dział (unit)</strong>: tytuł, kolejność i język migowy (<code>pjm</code> albo <code>asl</code>); zawiera lekcje. Język wybiera model w model-service dla wszystkich lekcji działu. Działy sprzed wprowadzenia języka mają <code>asl</code>.</li>
           <li><strong>Lekcja</strong>: tytuł, opis, kolejność i status <code>draft</code> / <code>published</code> (enum ma też <code>archived</code>, ale żaden endpoint go nie ustawia). Status jest tylko etykietą: lista dla uczącego się pokazuje też szkice.</li>
-          <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>, niewidoczna dla ucznia), opis wykonania znaku (<code>instructions</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo).</li>
+          <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>, niewidoczna dla ucznia), opis wykonania znaku (<code>instructions</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo albo pliki wgrane w panelu).</li>
           <li><strong>Postęp</strong>: jeden rekord XP na użytkownika, rekord na parę użytkownik–lekcja (ukończona, próby) i aktywność dzienna (XP, ukończone lekcje).</li>
         </ul>
         <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu języka działu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia. Używają znaków ASL i modelu ASL.</p>
@@ -310,14 +313,15 @@ uv run pytest</code></pre>
         <p class="muted">Frontend nie ma testów jednostkowych; sprawdza go <code>npm.cmd run lint</code> i <code>npm.cmd run build</code>, a jego współpracę z backendem i model-service testy integracyjne poniżej.</p>
 
         <h3 id="testy-integracyjne">Testy integracyjne z model-service</h3>
-        <p><code>tests/integration</code> sprawdza language-learning razem z model-service na prawdziwych modelach: buduje obrazy z bieżącego kodu, stawia jednorazowy stos (projekt Docker Compose <code>slep-it</code>: baza, <code>model-service</code>, <code>language-learning-api</code>, <code>language-learning-frontend</code>, bez portów na hoście, więc działa obok uruchomionej aplikacji), uruchamia pytest w kontenerze <code>tester</code> i usuwa stos z danymi. model-service startuje z pustym magazynem i pobiera modele z wydania GitHub <code>models</code>, więc potrzebny jest internet.</p>
+        <p><code>tests/integration</code> sprawdza language-learning razem z model-service na prawdziwych modelach: buduje obrazy z bieżącego kodu, stawia jednorazowy stos (projekt Docker Compose <code>slep-it</code>: baza, MinIO na wzorce ćwiczeń, <code>model-service</code>, <code>language-learning-api</code>, <code>language-learning-frontend</code>, bez portów na hoście, więc działa obok uruchomionej aplikacji), uruchamia pytest w kontenerze <code>tester</code> i usuwa stos z danymi. model-service startuje z pustym magazynem i pobiera modele z wydania GitHub <code>models</code>, więc potrzebny jest internet.</p>
         <pre><code>python3 tests/integration/fetch_videos.py   # raz: nagrania z data-collection (pyta o login)
 make test-integration                        # albo ./tests/integration/run.sh [argumenty pytest]</code></pre>
-        <p>Testy wołają te same adresy co strona, przez nginx frontendu (<code>/model-service/…</code>, <code>/api/v1/…</code>). Strumień wysyła klatki jak <code>useFrameStream.ts</code>: JPEG o szerokości 640 px, kolejna po odpowiedzi i nie częściej niż co 66 ms, w czasie rzeczywistym nagrania.</p>
+        <p>Testy wołają te same adresy co strona, przez nginx frontendu (<code>/model-service/…</code>, <code>/api/v1/…</code>, <code>/media/…</code>). Strumień wysyła klatki jak <code>useFrameStream.ts</code>: JPEG o szerokości 640 px, kolejna po odpowiedzi i nie częściej niż co 66 ms, w czasie rzeczywistym nagrania.</p>
         <table>
           <thead><tr><th>Plik</th><th>Co sprawdza</th></tr></thead>
           <tbody>
             <tr><td><code>test_1_recognition.py</code></td><td>Modele z wydania wczytane; lista glos języka lekcji; nginx frontendu blokuje zapis modeli; <code>POST /predict</code> na nagraniach pojedynczych znaków (glosa z anotacji); strumień WebSocket na tych nagraniach (żadnej błędnej decyzji; krótkie, ciasno przycięte klipy mogą skończyć się bez decyzji, bo okno potrzebuje ok. 1,7 s migania); sekwencje kilku glos (WER ≤ 0,34); brak decyzji bez dłoni; odrzucenie nieznanego języka i obcego <code>Origin</code>.</td></tr>
+            <tr><td><code>test_2_exercise_media.py</code></td><td>Wgranie wzorca przez backend do MinIO i pobranie go przez <code>/media/</code> w nginx (całość i fragment, 206), <code>/media/</code> tylko do odczytu, wgrywanie tylko dla admina, odrzucenie złego typu pliku.</td></tr>
             <tr><td><code>test_2_lesson_e2e.py</code></td><td>Przeglądarka (Playwright, Chromium): administrator zakłada przez API lekcję PJM, uczeń loguje się, otwiera lekcję, ogląda wzorzec i miga do kamery, którą jest nagranie (<code>--use-file-for-fake-video-capture</code>); test sprawdza opis wykonania we wzorcu, klika <em>My turn</em> i oczekuje komunikatu <em>Correct sign!</em>.</td></tr>
             <tr><td><code>test_3_admin_models.py</code></td><td>Panel administratora przez backend z tokenem: odczyt modeli dla zalogowanych, zapis tylko dla admina, podmiana słownika PJM (pakiet z wydania bez jednej glosy) widoczna od razu na stronie lekcji, zły pakiet odrzucony z zachowaniem poprzedniego modelu, przywrócenie modeli z wydania.</td></tr>
           </tbody>
