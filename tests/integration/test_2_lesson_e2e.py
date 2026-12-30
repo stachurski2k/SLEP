@@ -1,11 +1,13 @@
-"""Scenariusz end-to-end w przeglądarce: administrator zakłada lekcję PJM przez API, uczeń loguje się
-w interfejsie, otwiera lekcję, ogląda wzorzec z opisem i miga do kamery. Kamerą jest nagranie z data-collection podane
+"""Scenariusz end-to-end w przeglądarce: administrator wgrywa film wzorcowy i zakłada lekcję PJM przez
+API, uczeń loguje się w interfejsie, otwiera lekcję, ogląda wzorzec z opisem, a po końcu filmu próba
+startuje sama i uczeń miga do kamery. Kamerą jest nagranie z data-collection podane
 Chromium jako sztuczne urządzenie (--use-file-for-fake-video-capture), więc przechodzi tę samą drogę
 co obraz z prawdziwej kamery: strona → WebSocket → model-service → ocena odpowiedzi w backendzie."""
 from fractions import Fraction
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
@@ -37,12 +39,27 @@ def write_y4m(video: Path, target: Path) -> None:
     capture.release()
 
 
+def example_video() -> bytes:
+    """Sekunda kolorowych klatek jako WebM (VP8), który Chromium odtwarza."""
+    path = DATA / "example.webm"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"VP80"), 10, (160, 120))
+    for i in range(10):
+        writer.write(np.full((120, 160, 3), (25 * i, 80, 200 - 15 * i), np.uint8))
+    writer.release()
+    data = path.read_bytes()
+    path.unlink()
+    return data
+
+
 @pytest.fixture
 def lesson(client, admin_headers):
     """Dział PJM z jedną opublikowaną lekcją i jednym ćwiczeniem: zamigaj glosę z nagrania.
-    Wzorcem jest obraz serwowany przez frontend, żeby test nie zależał od internetu."""
+    Wzorcem jest krótki syntetyczny film (bez osób) wgrany do MinIO przez panel administratora."""
     row = ISOLATED[0]
     gloss = row["glosses"][0]
+    media = client.post("/api/v1/exercises/media", headers=admin_headers,
+                        files={"file": ("wzorzec.webm", example_video(), "video/webm")})
+    assert media.status_code == 201, media.text
     unit = client.post("/api/v1/units", headers=admin_headers,
                        json={"title": "Test integracyjny", "order": 99, "language": "pjm"}).json()
     lesson = client.post(f"/api/v1/lessons/for-unit/{unit['id']}", headers=admin_headers,
@@ -51,7 +68,7 @@ def lesson(client, admin_headers):
                            json={"type": "single", "difficulty": "beginner", "points": 10,
                                  "content": f"Zamigaj {gloss}", "answer": gloss,
                                  "instructions": INSTRUCTIONS,
-                                 "media": [{"type": "image", "url": "/favicon.svg"}]})
+                                 "media": [media.json()]})
     assert exercise.status_code == 201, exercise.text
     assert client.post(f"/api/v1/lessons/{lesson['id']}/publish", headers=admin_headers).status_code == 200
     yield {"id": lesson["id"], "row": row}
@@ -81,10 +98,11 @@ def test_learner_signs_to_camera(client, lesson, tmp_path):
             page.wait_for_url(lambda url: "/login" not in url)
 
             page.goto(f"{APP_URL}/lessons/{lesson['id']}")
-            # Krok 1: wzorzec z opisem; kamera startuje dopiero po „My turn”, bez osobnego nagrywania.
+            # Krok 1: film wzorcowy z opisem gra raz; po jego końcu odliczanie i próba startuje sama,
+            # bez klikania „My turn” ani nagrywania.
             expect(page.get_by_text(INSTRUCTIONS)).to_be_visible()
-            page.get_by_role("button", name="My turn").click()
-            expect(page.get_by_text("Now it's your turn")).to_be_visible()
+            expect(page.get_by_text("Your turn in")).to_be_visible(timeout=15_000)
+            expect(page.get_by_text("Now it's your turn")).to_be_visible(timeout=15_000)
             expect(page.get_by_text("Correct sign!").or_(page.get_by_text("Congratulations!"))).to_be_visible(
                 timeout=60_000)
         except Exception:

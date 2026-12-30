@@ -17,6 +17,8 @@ import { useFrameStream } from './useFrameStream'
 
 const attemptDurationMs = 30_000
 const handsMissingMs = 5_000
+// Po końcu filmu wzorcowego próba startuje sama po tym czasie.
+const autoStartMs = 3_000
 const feedbackDurationMs = 2_000
 
 const secondaryButtonClass =
@@ -163,6 +165,8 @@ function LessonSession({
   const attemptStartedAtRef = useRef(0)
   const lastHandAtRef = useRef(0)
   const isMountedRef = useRef(false)
+  const exampleVideoRef = useRef<HTMLVideoElement>(null)
+  const countdownTimerRef = useRef<number | null>(null)
 
   const [exerciseIndex, setExerciseIndex] = useState(0)
   const [phase, setPhase] = useState<Phase>(() => (hasExample(exercises[0]) ? 'example' : 'attempt'))
@@ -177,6 +181,7 @@ function LessonSession({
   const [earnedPointsTotal, setEarnedPointsTotal] = useState(0)
   const [completionResult, setCompletionResult] = useState<LessonCompletionResult | null>(null)
   const [mediaLoadError, setMediaLoadError] = useState(false)
+  const [countdown, setCountdown] = useState<number | null>(null)
 
   const currentExercise = exercises[exerciseIndex]
   const activeMedia = currentExercise?.media?.[activeMediaIndex]
@@ -260,7 +265,44 @@ function LessonSession({
     }
   }
 
+  function cancelCountdown() {
+    if (countdownTimerRef.current !== null) window.clearInterval(countdownTimerRef.current)
+    countdownTimerRef.current = null
+    setCountdown(null)
+  }
+
+  // Koniec filmu wzorcowego (tylko pliki wideo; YouTube i Vimeo nie mówią stronie, kiedy się skończyły).
+  function startCountdown() {
+    cancelCountdown()
+    const deadline = performance.now() + autoStartMs
+    setCountdown(autoStartMs / 1000)
+    countdownTimerRef.current = window.setInterval(() => {
+      const left = Math.ceil((deadline - performance.now()) / 1000)
+      if (left > 0) {
+        setCountdown(left)
+        return
+      }
+      cancelCountdown()
+      beginAttempt()
+    }, 200)
+  }
+
+  function watchAgain() {
+    cancelCountdown()
+    const video = exampleVideoRef.current
+    if (!video) return
+    video.currentTime = 0
+    void video.play()
+  }
+
+  function selectMedia(index: number) {
+    cancelCountdown()
+    setActiveMediaIndex(index)
+    setMediaLoadError(false)
+  }
+
   function beginAttempt() {
+    cancelCountdown()
     setWrongGloss(null)
     setHandsMissing(false)
     setSecondsLeft(attemptDurationMs / 1000)
@@ -363,6 +405,7 @@ function LessonSession({
       isMountedRef.current = false
       generationRef.current += 1
       if (feedbackTimeoutRef.current !== null) window.clearTimeout(feedbackTimeoutRef.current)
+      if (countdownTimerRef.current !== null) window.clearInterval(countdownTimerRef.current)
       if (tickerRef.current !== null) window.clearInterval(tickerRef.current)
       tickerRef.current = null
       stop()
@@ -453,8 +496,11 @@ function LessonSession({
   const isFeedback = phase === 'correct'
   const canWatchExample = hasExample(currentExercise)
 
-  const renderMediaContent = (mediaItem: MediaAsset, isMini: boolean) => {
+  // mini: miniatura w pętli podczas próby; example: duży wzorzec odtwarzany raz; full: okno powiększenia.
+  const renderMediaContent = (mediaItem: MediaAsset, mode: 'mini' | 'example' | 'full') => {
     const parsed = parseMediaUrl(mediaItem.url)
+    const isMini = mode === 'mini'
+    const playOnce = mode === 'example'
 
     if (parsed.isYouTube || parsed.isVimeo) {
       return (
@@ -472,12 +518,15 @@ function LessonSession({
       return (
         <video
           key={mediaItem.url}
+          ref={playOnce ? exampleVideoRef : undefined}
           src={mediaItem.url}
           autoPlay
-          loop
+          loop={!playOnce}
           muted
           playsInline
           controls={!isMini}
+          onPlay={playOnce ? cancelCountdown : undefined}
+          onEnded={playOnce ? startCountdown : undefined}
           onError={() => setMediaLoadError(true)}
           className={`h-full w-full ${isMini ? 'object-cover' : 'object-contain'}`}
         />
@@ -511,10 +560,7 @@ function LessonSession({
           <button
             key={idx}
             type="button"
-            onClick={() => {
-              setActiveMediaIndex(idx)
-              setMediaLoadError(false)
-            }}
+            onClick={() => selectMedia(idx)}
             className={`cursor-pointer rounded-lg font-semibold transition ${
               compact ? 'px-1.5 py-0.5 text-[0.65rem]' : 'px-2.5 py-1 text-xs'
             } ${
@@ -587,9 +633,21 @@ function LessonSession({
           {phase === 'example' && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black">
               {activeMedia ? (
-                mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, false)
+                mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, 'example')
               ) : (
                 <p className="m-0 px-6 text-sm text-muted">No example video for this sign. Read the description below.</p>
+              )}
+              {countdown !== null && (
+                <div className="absolute inset-0 z-10 grid place-items-center bg-black/60 p-4">
+                  <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
+                    <p className="m-0 text-2xl font-bold text-foreground sm:text-3xl">
+                      Your turn in <span className="tabular-nums">{countdown}</span>…
+                    </p>
+                    <button type="button" className={secondaryButtonClass} onClick={watchAgain}>
+                      Watch again
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -700,7 +758,7 @@ function LessonSession({
                 </div>
               </div>
               <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
-                {mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, true)}
+                {mediaLoadError ? renderMediaError(activeMedia.url) : renderMediaContent(activeMedia, 'mini')}
               </div>
               {renderMediaSwitcher(true)}
             </div>
@@ -756,7 +814,7 @@ function LessonSession({
             </div>
 
             <div data-theme="dark" className="relative mt-4 flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-slate-700/60 bg-black">
-              {renderMediaContent(activeMedia, false)}
+              {renderMediaContent(activeMedia, 'full')}
             </div>
 
             <div className="mt-4 flex items-center justify-between">
