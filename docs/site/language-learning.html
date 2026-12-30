@@ -224,7 +224,7 @@ npm.cmd run dev</code></pre>
           <li><strong>Ćwiczenie</strong>: polecenie (<code>content</code>), oczekiwana etykieta znaku (<code>answer</code>, niewidoczna dla ucznia), opis wykonania znaku (<code>instructions</code>), punkty, poziom trudności i media pomocnicze (obrazy, wideo, linki YouTube/Vimeo albo pliki wgrane w panelu).</li>
           <li><strong>Postęp</strong>: jeden rekord XP na użytkownika, rekord na parę użytkownik–lekcja (ukończona, próby) i aktywność dzienna (XP, ukończone lekcje).</li>
         </ul>
-        <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu języka działu. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia. Używają znaków ASL i modelu ASL.</p>
+        <p>Etykiety w <code>answer</code> muszą odpowiadać etykietom modelu języka działu. Panel zapisuje odpowiedź tak, jak jest w modelu (PJM małymi literami, np. <code>dzień</code>, ASL wielkimi). Starsze ćwiczenia zapisane wielkimi literami (<code>DZIEŃ</code>) działają dalej, bo odpowiedzi są porównywane bez wielkości liter, a formularz edycji zaznacza na liście odpowiadającą etykietę modelu i przy zapisie poprawia jej zapis. Gdy w bazie nie ma żadnych lekcji, strona Lessons pokazuje 6 lekcji wbudowanych w <code>src/data/lessons.ts</code> (id <code>1</code>–<code>6</code>, lista znaków na lekcję). Ich postęp nie trafia do <code>lesson_progress</code>, zapisuje się tylko aktywność dnia. Używają znaków ASL i modelu ASL.</p>
 
         <h3>Lekcja krok po kroku</h3>
         <ol>

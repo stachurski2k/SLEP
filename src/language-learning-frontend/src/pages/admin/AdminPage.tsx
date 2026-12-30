@@ -374,6 +374,12 @@ export default function AdminPage() {
     setShowExerciseModal(true)
   }
 
+  // Etykieta modelu odpowiadająca odpowiedzi bez względu na wielkość liter; backend porównuje odpowiedzi tak samo.
+  const matchingPose = (answer: string) => {
+    const wanted = answer.trim().toLocaleLowerCase('pl')
+    return posesInfo.poses.find((pose) => pose.toLocaleLowerCase('pl') === wanted)
+  }
+
   const handleOpenEditExercise = (exercise: ExerciseEntity) => {
     setEditingExerciseId(exercise.id)
     setExerciseForm({
@@ -381,7 +387,8 @@ export default function AdminPage() {
       difficulty: exercise.difficulty,
       points: exercise.points,
       content: exercise.content,
-      answer: exercise.answer,
+      // Dawniej panel zapisywał odpowiedzi wielkimi literami (DZIEŃ); formularz pokazuje etykietę modelu.
+      answer: matchingPose(exercise.answer) ?? exercise.answer,
       instructions: exercise.instructions ?? '',
       media: exercise.media ? exercise.media.map((m) => ({ type: m.type, url: m.url })) : [],
     })
@@ -464,7 +471,7 @@ export default function AdminPage() {
           difficulty: exerciseForm.difficulty,
           points: exerciseForm.points,
           content: exerciseForm.content.trim(),
-          answer: exerciseForm.answer.trim().toUpperCase(),
+          answer: exerciseForm.answer.trim(),
           instructions: (exerciseForm.instructions ?? '').trim(),
           media: cleanMedia,
         })
@@ -475,7 +482,7 @@ export default function AdminPage() {
           difficulty: exerciseForm.difficulty,
           points: exerciseForm.points,
           content: exerciseForm.content.trim(),
-          answer: exerciseForm.answer.trim().toUpperCase(),
+          answer: exerciseForm.answer.trim(),
           instructions: (exerciseForm.instructions ?? '').trim(),
           media: cleanMedia,
         })
@@ -1109,10 +1116,15 @@ export default function AdminPage() {
 
                 {/* Dropdown of available poses */}
                 <select
-                  value={exerciseForm.answer}
+                  value={matchingPose(exerciseForm.answer) ?? ''}
                   onChange={(e) => handlePoseSelect(e.target.value)}
                   className={`${inputClass} mt-1 w-full bg-surface-raised text-foreground`}
                 >
+                  {matchingPose(exerciseForm.answer) === undefined && (
+                    <option value="" disabled>
+                      Custom sign (not in the model)
+                    </option>
+                  )}
                   {posesInfo.poses.map((p) => (
                     <option key={p} value={p}>
                       {p}
@@ -1126,9 +1138,9 @@ export default function AdminPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. YES, SMILE, MAN"
+                  placeholder="e.g. dzień, YES"
                   value={exerciseForm.answer}
-                  onChange={(e) => handlePoseSelect(e.target.value.toUpperCase())}
+                  onChange={(e) => handlePoseSelect(e.target.value)}
                   className={`${inputClass} mt-1 w-full`}
                 />
               </div>
