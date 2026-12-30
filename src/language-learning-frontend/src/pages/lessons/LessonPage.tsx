@@ -102,9 +102,10 @@ export default function LessonPage() {
 }
 
 
-// Ćwiczenie: najpierw wzorzec (film i opis), potem próba z kamerą. Próba kończy się poprawnym znakiem
+// Lekcja zaczyna się od ekranu z podsumowaniem i podglądem kamery (kamera rusza od razu, żeby pierwsza
+// próba nie czekała na zgodę przeglądarki). Ćwiczenie: najpierw wzorzec (film i opis), potem próba z kamerą. Próba kończy się poprawnym znakiem
 // albo po 30 s pytaniem, czy powtórzyć próbę, czy wrócić do wzorca.
-type Phase = 'example' | 'attempt' | 'correct' | 'stopped'
+type Phase = 'intro' | 'example' | 'attempt' | 'correct' | 'stopped'
 type StopReason = 'timeout' | 'error'
 
 function hasExample(exercise: SessionExercise | undefined) {
@@ -169,7 +170,10 @@ function LessonSession({
   const countdownTimerRef = useRef<number | null>(null)
 
   const [exerciseIndex, setExerciseIndex] = useState(0)
-  const [phase, setPhase] = useState<Phase>(() => (hasExample(exercises[0]) ? 'example' : 'attempt'))
+  const [phase, setPhase] = useState<Phase>('intro')
+  const [cameraState, setCameraState] = useState<'starting' | 'ready' | 'failed'>(() =>
+    typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'starting' : 'failed',
+  )
   const [stopReason, setStopReason] = useState<StopReason>('timeout')
   const [secondsLeft, setSecondsLeft] = useState(attemptDurationMs / 1000)
   const [wrongGloss, setWrongGloss] = useState<string | null>(null)
@@ -388,10 +392,16 @@ function LessonSession({
     }, feedbackDurationMs)
   }
 
-  // Lekcja, której pierwsze ćwiczenie nie ma wzorca, od razu włącza kamerę.
-  const startFirstAttempt = useEffectEvent(() => {
-    if (phase === 'attempt') void startStreaming()
-  })
+  function startLesson() {
+    if (hasExample(exercises[0])) {
+      setPhase('example')
+    } else {
+      beginAttempt()
+    }
+  }
+
+  // Ekran startowy od razu włącza kamerę (bez strumienia do model-service).
+  const openCamera = useEffectEvent(() => enableCamera())
 
   useEffect(() => {
     isMountedRef.current = true
@@ -400,7 +410,15 @@ function LessonSession({
         // Ignore if offline
       })
     }
-    startFirstAttempt()
+    if (typeof navigator.mediaDevices?.getUserMedia === 'function') {
+      openCamera()
+        .then((stream) => {
+          if (stream) setCameraState('ready')
+        })
+        .catch(() => {
+          if (isMountedRef.current) setCameraState('failed')
+        })
+    }
     return () => {
       isMountedRef.current = false
       generationRef.current += 1
@@ -491,7 +509,10 @@ function LessonSession({
     )
   }
 
+  const isIntro = phase === 'intro'
   const isAttempt = phase === 'attempt'
+  const totalPoints = exercises.reduce((sum, exercise) => sum + exercise.points, 0)
+  const lessonDescription = dynamicLesson?.description.trim() || staticLesson?.signs.join(' · ') || ''
   const isStreaming = isAttempt && status === 'streaming'
   const isFeedback = phase === 'correct'
   const canWatchExample = hasExample(currentExercise)
@@ -606,19 +627,61 @@ function LessonSession({
       </div>
 
       <div className="mt-6 text-center sm:mt-8">
-        <p className="mt-0 mb-2 text-sm font-medium text-accent">
-          {lessonTitle} · <span className="text-warning">+{currentExercise.points} pts</span>
-        </p>
-        {phase === 'example' ? (
-          <p className="mt-0 mb-1 text-sm font-semibold text-muted">Watch the example first</p>
+        {isIntro ? (
+          <>
+            <p className="mt-0 mb-2 text-sm font-medium text-accent">
+              {exercises.length} {exercises.length === 1 ? 'exercise' : 'exercises'} · up to{' '}
+              <span className="text-warning">{totalPoints} pts</span>
+            </p>
+            <h2 className="mt-1 mb-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{lessonTitle}</h2>
+            {lessonDescription && <p className="mx-auto mt-0 mb-4 max-w-2xl text-sm text-muted">{lessonDescription}</p>}
+          </>
         ) : (
-          <p className="mt-0 mb-1 text-sm font-semibold text-positive">Now it's your turn</p>
+          <>
+            <p className="mt-0 mb-2 text-sm font-medium text-accent">
+              {lessonTitle} · <span className="text-warning">+{currentExercise.points} pts</span>
+            </p>
+            {phase === 'example' ? (
+              <p className="mt-0 mb-1 text-sm font-semibold text-muted">Watch the example first</p>
+            ) : (
+              <p className="mt-0 mb-1 text-sm font-semibold text-positive">Now it's your turn</p>
+            )}
+            <h2 className="mt-1 mb-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              {currentExercise.content}
+            </h2>
+          </>
         )}
-        <h2 className="mt-1 mb-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-          {currentExercise.content}
-        </h2>
 
-        <div data-theme="dark" className="relative mx-auto aspect-video w-full overflow-hidden rounded-[28px] border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] shadow-2xl">
+        {/* Lesson start: the exercise list and the start button come first; the camera is a small preview */}
+        {isIntro && (
+          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            <ol className={`${panelClass} m-0 flex list-none flex-col gap-2.5 p-5 text-left`}>
+              {exercises.map((exercise, index) => (
+                <li key={exercise.id ?? index} className="flex items-center gap-3 text-base text-foreground">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-xs font-bold text-positive">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">{exercise.content}</span>
+                  {exercise.media.length > 0 && (
+                    <span className="text-xs text-muted" title="Has an example">🎥</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <button type="button" className={`${primaryButtonClass} w-full py-5 text-xl`} onClick={startLesson}>
+              Start lesson
+            </button>
+            <p className="mt-2 mb-0 text-xs font-semibold tracking-wide text-muted uppercase">Camera preview</p>
+          </div>
+        )}
+
+        {/* Ten sam element przez całą lekcję (kamera zostaje podpięta); na ekranie startowym jest mały. */}
+        <div
+          data-theme="dark"
+          className={`relative mx-auto aspect-video overflow-hidden border border-slate-400/30 bg-[radial-gradient(circle_at_center,rgba(74,119,255,0.16),transparent_45%),#0a1018] ${
+            isIntro ? 'mt-2 w-full max-w-xs rounded-2xl shadow-lg' : 'w-full rounded-[28px] shadow-2xl'
+          }`}
+        >
           {/* Podgląd jak w lustrze; do model-service idą klatki bez odbicia, jak w treningu. */}
           <video
             ref={videoRef}
@@ -628,6 +691,36 @@ function LessonSession({
             muted
             playsInline
           />
+
+          {/* Lesson start: camera check before the first example */}
+          {isIntro && (
+            <>
+              {cameraState !== 'ready' && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50 p-3">
+                  {cameraState === 'starting' ? (
+                    <>
+                      <span
+                        className="size-8 animate-spin rounded-full border-4 border-foreground/20 border-t-emerald-300"
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-medium text-foreground">Starting camera…</span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-medium text-foreground">
+                      Camera is not available. Allow camera access in the browser to verify your signs.
+                    </span>
+                  )}
+                </div>
+              )}
+              {cameraState === 'ready' && (
+                <div className="absolute inset-x-2 bottom-2 flex justify-center">
+                  <p className="m-0 rounded-xl bg-black/60 px-3 py-1.5 text-[0.7rem] font-semibold text-foreground backdrop-blur-sm">
+                    Keep your hands and upper body in view
+                  </p>
+                </div>
+              )}
+            </>
+          )}
 
           {/* Step 1: the example in full size instead of the camera */}
           {phase === 'example' && (
@@ -777,7 +870,8 @@ function LessonSession({
 
         {phase === 'example' && renderMediaSwitcher(false)}
 
-        {currentExercise.instructions && (
+
+        {!isIntro && currentExercise.instructions && (
           <div className={`${panelClass} mx-auto mt-4 max-w-2xl p-4 text-left`}>
             <p className="m-0 text-xs font-semibold tracking-wide text-accent uppercase">How to perform the sign</p>
             <p className="mt-1.5 mb-0 text-sm leading-relaxed whitespace-pre-line text-foreground">

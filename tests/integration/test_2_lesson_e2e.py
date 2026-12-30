@@ -1,5 +1,5 @@
 """Scenariusz end-to-end w przeglądarce: administrator wgrywa film wzorcowy i zakłada lekcję PJM przez
-API, uczeń loguje się w interfejsie, otwiera lekcję, ogląda wzorzec z opisem, a po końcu filmu próba
+API, uczeń loguje się w interfejsie, otwiera lekcję (ekran startowy z podglądem kamery), ogląda wzorzec z opisem, a po końcu filmu próba
 startuje sama i uczeń miga do kamery. Kamerą jest nagranie z data-collection podane
 Chromium jako sztuczne urządzenie (--use-file-for-fake-video-capture), więc przechodzi tę samą drogę
 co obraz z prawdziwej kamery: strona → WebSocket → model-service → ocena odpowiedzi w backendzie."""
@@ -98,6 +98,10 @@ def test_learner_signs_to_camera(client, lesson, tmp_path):
             page.wait_for_url(lambda url: "/login" not in url)
 
             page.goto(f"{APP_URL}/lessons/{lesson['id']}")
+            # Ekran startowy: podsumowanie lekcji i podgląd kamery; film rusza dopiero po „Start lesson”.
+            expect(page.get_by_role("heading", name="Powitania")).to_be_visible()
+            expect(page.get_by_text("Keep your hands and upper body in view")).to_be_visible()
+            page.get_by_role("button", name="Start lesson").click()
             # Krok 1: film wzorcowy z opisem gra raz; po jego końcu odliczanie i próba startuje sama,
             # bez klikania „My turn” ani nagrywania.
             expect(page.get_by_text(INSTRUCTIONS)).to_be_visible()

@@ -858,7 +858,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:61-78,135-156,397-402; modules/learning/presentation/schemas.py:117-126"
+          "src": "pages/lessons/LessonPage.tsx:61-78,136-157,407-422; modules/learning/presentation/schemas.py:117-126"
         },
         {
           "phase": "Wybór lekcji",
@@ -872,19 +872,19 @@ const DATA = {
             "nginx>browser"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:632-655; language-learning-frontend/nginx.conf:47-55"
+          "src": "pages/lessons/LessonPage.tsx:725-748; language-learning-frontend/nginx.conf:47-55"
         },
         {
           "phase": "Pokazanie znaku",
           "title": "Kamera i strumień",
-          "text": "Ćwiczenie zaczyna się od wzorca (film i opis wykonania). Po końcu filmu wzorcowego z pliku i 3 s odliczania, po „My turn” albo od razu, gdy wzorca nie ma, przeglądarka sama włącza kamerę i wysyła klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
+          "text": "Lekcja zaczyna się od ekranu z podsumowaniem, na którym kamera włącza się od razu. Każde ćwiczenie zaczyna się od wzorca (film i opis wykonania). Po końcu filmu wzorcowego z pliku i 3 s odliczania, po „My turn” albo od razu, gdy wzorca nie ma, przeglądarka wysyła obraz z już włączonej kamery jako klatki JPEG przez WebSocket z językiem działu lekcji aż do rozpoznania poprawnego gestu lub upływu 30 s. Podobnie działa Playground, gdzie kamera uruchamia się automatycznie.",
           "nodes": [],
           "edges": [
             "browser>nginx",
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:189-328,632-655; pages/lessons/useFrameStream.ts:53-130; pages/lessons/PlaygroundPage.tsx:19-40"
+          "src": "pages/lessons/LessonPage.tsx:193-332,395-422,655-748; pages/lessons/useFrameStream.ts:53-130; pages/lessons/PlaygroundPage.tsx:19-40"
         },
         {
           "phase": "Rozpoznanie",
@@ -913,7 +913,7 @@ const DATA = {
             "postgres>api"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:346-372; modules/learning/application/services/exercise.py:108-124"
+          "src": "pages/lessons/LessonPage.tsx:350-376; modules/learning/application/services/exercise.py:108-124"
         },
         {
           "phase": "Ocena",
@@ -924,7 +924,7 @@ const DATA = {
           ],
           "edges": [],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:189-229,368-389,673-734"
+          "src": "pages/lessons/LessonPage.tsx:193-233,372-393,766-827"
         },
         {
           "phase": "Zakończenie",
@@ -937,7 +937,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:330-344; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
+          "src": "pages/lessons/LessonPage.tsx:334-348; modules/progress/presentation/controllers/progress.py:68-83; modules/progress/application/services/progress.py:90-136"
         },
         {
           "phase": "Zakończenie",
@@ -950,7 +950,7 @@ const DATA = {
             "api>postgres"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:339-341; modules/statistics/application/services/statistics.py:38-63"
+          "src": "pages/lessons/LessonPage.tsx:343-345; modules/statistics/application/services/statistics.py:38-63"
         }
       ]
     },
@@ -1122,7 +1122,7 @@ const DATA = {
             "nginx>model"
           ],
           "conf": "kod",
-          "src": "pages/lessons/LessonPage.tsx:52-67,258; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
+          "src": "pages/lessons/LessonPage.tsx:52-67,262; pages/lessons/useFrameStream.ts:8-14; app/main.py:197-212"
         }
       ]
     },
@@ -1287,7 +1287,7 @@ const DATA = {
       "sev": "średnia",
       "text": "Model zawsze zwraca najbliższy znak, bez progu pewności, a aplikacja ignoruje ocenę pewności. Dowolny ruch może więc zostać uznany za poprawny, jeśli akurat najbliższy wzorzec ma właściwą etykietę.",
       "conf": "kod",
-      "src": "app/inference.py:134-157; pages/lessons/LessonPage.tsx:346-372"
+      "src": "app/inference.py:134-157; pages/lessons/LessonPage.tsx:350-376"
     },
     {
       "sev": "średnia",
@@ -1329,7 +1329,7 @@ const DATA = {
       "sev": "niska",
       "text": "Lekcje wbudowane w frontend nie zapisują postępu, a ich znaki muszą ręcznie odpowiadać etykietom modelu.",
       "conf": "kod",
-      "src": "data/lessons.ts:3-35; pages/lessons/LessonPage.tsx:146-154,339-341"
+      "src": "data/lessons.ts:3-35; pages/lessons/LessonPage.tsx:147-155,343-345"
     },
     {
       "sev": "niska",
