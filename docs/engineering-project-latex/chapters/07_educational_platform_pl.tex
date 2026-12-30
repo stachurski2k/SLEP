@@ -215,7 +215,7 @@ strukturę katalogów:
                 spójność dozwolonych wartości w całej domenie;
           \item \textbf{Wyjątki domenowe (\texttt{exceptions.py})} --
                 specjalne wyjątki dotyczące zagadnień biznesowych (np.\
-                \texttt{LessonNotFound\allowbreak Error}, \texttt{InvalidCredentials\allowbreak Error},
+                \texttt{Lesson\allowbreak NotFound\allowbreak Error}, \texttt{Invalid\allowbreak Credentials\allowbreak Error},
                 \texttt{InvalidOrder\allowbreak Error}), wolne od kodów statusu HTTP.
         \end{itemize}
 
@@ -560,10 +560,10 @@ granic architektury heksagonalnej -- poprzez wstrzykiwanie zależności w plikac
         W momencie gdy użytkownik po raz pierwszy kończy lekcję i zdobywa punkty
         XP, serwis progresu w ramach tej samej transakcji bazodanowej aktualizuje
         lub tworzy rekord \texttt{DailyActivity} dla bieżącej daty UTC;
-  \item Serwis \texttt{Statistics\allowbreak ApplicationServiceImpl} wstrzykuje porty
+  \item Do serwisu \texttt{Statistics\allowbreak Application\allowbreak ServiceImpl} wstrzykiwane są porty
         \texttt{DailyActivity\allowbreak Repository}, \texttt{UserProgress\allowbreak Repository},
         \texttt{LessonProgress\allowbreak Repository} oraz \texttt{Unit\allowbreak Repository}. Na ich
-        podstawie wyznacza kompleksowe wskaźniki (\texttt{GET /api/v1/statistics}):
+        podstawie serwis wyznacza kompleksowe wskaźniki (\texttt{GET /api/v1/statistics}):
         łączne XP, liczbę ukończonych lekcji, liczbę w pełni opanowanych
         modułów (\texttt{completedUnits} -- modułów, w których zbiór lekcji jest
         podzbiorem zbioru lekcji ukończonych przez użytkownika), liczbę
@@ -909,7 +909,7 @@ znaku języka migowego. Nazywa znak, ale nie opisuje sposobu jego wykonania.
 \subsubsection{Struktura aplikacji klienckiej i nawigacja}
 
 Aplikacja kliencka, znajdująca się w katalogu
-\texttt{src/\allowbreak language-learning-frontend}, jest aplikacją
+\texttt{src/\allowbreak language-\allowbreak learning-\allowbreak frontend}, jest aplikacją
 jednostronicową zbudowaną z wykorzystaniem React~19 i TypeScript.
 Środowisko programistyczne oraz budowanie aplikacji zapewnia Vite.
 Komponenty stron pogrupowano według obszarów funkcjonalnych:

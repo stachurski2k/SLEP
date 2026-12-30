@@ -285,6 +285,9 @@ ma dostęp do każdej innej już w pierwszym bloku. Uwaga jest obliczana
 równolegle dla $H$ niezależnych głów, z których każda ma własne projekcje
 i może uczyć się innego rodzaju zależności (np.\ między kształtem dłoni
 a ruchem ręki); ich wyjścia są łączone i rzutowane liniowo.
+W zastosowanym enkoderze $N=2$ i $H=8$, a reprezentacja klatki ma wymiar
+$d=256$, więc każda głowa operuje na wymiarze $d_k = d/H = 32$. Sieć Feed
+Forward ma 1024 neurony w warstwie ukrytej, a współczynnik dropout wynosi 0,3.
 
 \begin{figure}[htbp]
   \centering
@@ -471,7 +474,7 @@ losowości (jeden przebieg na enkoder).
     \captionof{table}{Porównanie enkoderów czasowych na zbiorze walidacyjnym (32 glosy, 225 nagrań);
     wartości dla najlepszej epoki, odległości liczone w partiach po 64 nagrania.}
     \label{tab:encoder-comparison}
-    \begin{tabular}{p{2.0cm}p{1.7cm}p{2.2cm}p{2.1cm}p{2.1cm}p{1.6cm}p{1.8cm}}
+    \begin{tabular}{p{1.9cm}p{1.8cm}p{1.8cm}p{1.9cm}p{1.9cm}p{1.7cm}p{1.8cm}}
       \hline
       \raggedright\textbf{Enkoder} & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Strata walidacyjna}
       & \raggedright\textbf{Odl. par tej samej glosy} & \raggedright\textbf{Odl. par różnych glos}

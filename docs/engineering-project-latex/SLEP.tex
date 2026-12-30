@@ -51,6 +51,9 @@
 \usepackage[hidelinks,bookmarksnumbered]{hyperref}
 % Zakładki PDF bez kropki, którą klasa wstawia przed tytułem sekcji.
 \pdfstringdefDisableCommands{\def\kernsekcyjny{}\def\kernsubsekcyjny{}\def\kernsubsubsekcyjny{}}
+% Dodatkowe rozciąganie odstępów tylko tam, gdzie wiersz inaczej wystawałby poza margines
+% (długie nazwy z kodu w \texttt, których TeX nie dzieli).
+\setlength{\emergencystretch}{1.5em}
 %\drukJednostronny
 
 %% tytuł promotor iautor (\title to komenda standardowa)
@@ -67,11 +70,11 @@
 
 
 %% każdy autor musi mieć 2 argumenty: imię nazwisko, nr albumu
-\autor{Mateusz CHŁOPECKI}{310440}{Implementacja frontendu platformy do anotacji i większości frontendu platformy edukacyjnej, współtworzenie backendu platformy do anotacji, integracja modelu z frontendem oraz przegląd zbiorów danych i podobnych projektów dotyczących ASL.}
-\autor{Stanisław DEJA}{310453}{Opis wkładu}
-\autor{Mateusz JANECZEK}{310765}{Projekt architektury systemu rozpoznawania gestów, przygotowanie i normalizacja zbioru danych wideo, implementacja potoku trenowania i testowania modeli, porównanie architektur oraz ewaluacja rozpoznawania w czasie rzeczywistym z segmentacją gestów i oknem przesuwnym, przegląd metod i literatury dotyczących modeli i treningu.}
-\autor{Kamil MASZTAKOWSKI}{310868}{Opis wkładu}
-\autor{Filip STANISZEWSKI}{306853}{Współtworzenie architektury oraz projekt i implementacja backendu platformy do anotacji danych (architektura warstwowa) i platformy edukacyjnej (architektura heksagonalna z elementami DDD) wraz z bazami danych i wdrożeniem, wstępna implementacja ładowania danych (DataLoader) w PyTorch, anotacja nagrań wideo oraz testy manualne aplikacji.}
+\autor{Mateusz CHŁOPECKI}{310440}{Implementacja frontendu platformy do anotacji i platformy edukacyjnej, w tym integracja rozpoznawania gestów z ćwiczeniami z kamerą, pomoc przy backendzie platformy edukacyjnej oraz przegląd podobnych rozwiązań i zbiorów danych.}
+\autor{Stanisław DEJA}{310453}{Kierowanie projektem, wymagania funkcjonalne systemu, standard anotacji i specyfikacja modułów zbierania danych, backend platformy do anotacji, metody segmentacji i rozpoznawania ciągłego w czasie rzeczywistym wraz z ich oceną, testy wydajnościowe i integracyjne.}
+\autor{Mateusz JANECZEK}{310765}{Wybór architektur sieci i technologii, przygotowanie i normalizacja zbioru danych wideo, badania nad rozpoznawaniem gestów z porównaniem enkoderów i walidacją modeli, prototyp segmentacji gestów i okna przesuwnego wraz z pierwszymi testami z kamerą oraz przegląd metod i literatury dotyczących modeli.}
+\autor{Kamil MASZTAKOWSKI}{310868}{Infrastruktura uruchomieniowa systemu (Docker Compose, magazyn plików MinIO, automatyczne migracje), integracja platformy edukacyjnej z platformą do anotacji, szablon pracy i rysunki do rozdziałów o platformach oraz przegląd podobnych rozwiązań i zbiorów danych.}
+\autor{Filip STANISZEWSKI}{306853}{Projekt i implementacja backendu platformy edukacyjnej (architektura heksagonalna z elementami DDD) wraz z bazą danych i wdrożeniem, pomoc przy standardzie anotacji, specyfikacji zbierania danych i backendzie platformy do anotacji, anotacja nagrań, wstępny DataLoader w PyTorch oraz testy manualne aplikacji.}
 
 %%%%%%%% zestaw komend, które można włączyć, tam gdzie jest
 %\NumeryNaPoczatku
