@@ -196,7 +196,7 @@ między znakami. Każdą sekwencję nagrano w dwóch protokołach:
         przerwy 0,3--1,2~s, dłonie widoczne w 99\% klatek przerw).
 \end{itemize}
 Daje to 28 nagrań i 56 wystąpień glos na protokół. Wszystkie nagrania
-wykonała jedna osoba. Nagrania zebrano i opisano w platformie data-collection
+wykonała osoba B ze zbioru PJM (podrozdział~\ref{sec:gloss-recognition-pjm}). Nagrania zebrano i opisano w platformie data-collection
 (rozdział~\ref{chap:annotation-platform}): każda glosa ma klip z granicami
 znaku, a eksport zawiera całe nagrania razem z przejściami i granicami
 klipów (tabela~\ref{tab:export-formats}). W płynnym miganiu znaki są
@@ -245,9 +245,9 @@ parametrów, powtórzono dla trzech modeli z tego samego podziału, trenowanych
 z ziarnami 42, 43 i 44. Wyniki podajemy jako średnią i odchylenie standardowe,
 a rysunki dla modelu z ziarnem 42, używanego w rozpoznawaniu z kamery.
 
-\textbf{Osoba spoza zespołu.} Nagrania P1 i P2 wykonała jedna osoba i nie wiadomo,
-czy nagrywała ona także zbiór treningowy PJM; parametry są ponadto dobierane na innych
-sekwencjach tej samej osoby. Dlatego metody oceniono też na nagraniach osoby spoza
+\textbf{Osoba spoza zespołu.} Osoba, która nagrała P1 i P2, nagrywała także zbiór
+treningowy PJM, a parametry są dobierane na innych sekwencjach tej samej osoby. Wyniki
+P1 i P2 dotyczą więc osoby znanej modelowi. Dlatego metody oceniono też na nagraniach osoby spoza
 zespołu, tej samej co w podrozdziale~\ref{sec:gloss-recognition-new-signers}:
 6 nagrań po ok. 16~s, po 4 glosy w każdym (24 wystąpienia glos), z opuszczaniem rąk
 między znakami (przerwy 1,7--3,1~s). Na tych nagraniach niczego nie dobierano:
@@ -611,7 +611,8 @@ okna przesuwnego, ale decyduje w trakcie znaku, w P1 zgłasza mniej wstawień
 (średnio 3,7 wobec 4,7), a w nagraniach bez migania najmniej fałszywych decyzji
 (2,0 na minutę, żadnej przy rękach w spoczynku;
 podrozdział~\ref{sec:realtime-errors}). Po tej metodzie można się spodziewać WER
-ok. $0{,}14$ dla osoby, której nagrania posłużyły do doboru parametrów, i ok.
+ok. $0{,}14$ dla osoby obecnej w treningu, której nagrania posłużyły do doboru
+parametrów, i ok.
 $0{,}17$--$0{,}21$ dla nowej osoby, przy decyzji ok. 1,0--1,4~s od początku znaku
 oraz ok. 30~ms obliczeń serwera na klatkę. Tę samą logikę realizuje usługa
 rozpoznawania (\texttt{model-service}), z której korzysta platforma do nauki
