@@ -5,6 +5,16 @@
 \section{Rozpoznawanie izolowanych glos}
 \label{chap:isolated-gloss-recognition}
 
+Rozpoznawanie izolowanych glos powstawało równolegle z platformą data-collection
+(rozdział~\ref{chap:annotation-platform}). Zanim zebrano w niej własny zbiór PJM,
+badania wstępne prowadziliśmy na publicznym zbiorze amerykańskiego języka migowego
+ASL Citizen~\cite{desai2023aslcitizen}: na nim wybrano architekturę modelu
+i sprawdzono, które elementy treningu są potrzebne. Gdy zbiór PJM był gotowy, model
+wytrenowano na nim i sprawdzono, jak rozpoznaje osoby nieobecne w treningu. Wynikiem
+rozdziału jest model rozpoznawania izolowanych glos PJM o zmierzonej skuteczności,
+z którego korzysta rozpoznawanie ze strumienia kamery
+(rozdział~\ref{chap:realtime-recognition}).
+
 W celu realizacji zadania przekształcania obrazu wideo na glosę, wprowadzonego w
 Rozdziale~\ref{chap:related-work} (Rysunek~\ref{fig:slt-problem-overview}), przyjmujemy podejście oparte na wyszukiwaniu:
 zamiast uczyć model stałego zbioru granic klas, uczymy przestrzeń osadzeń, w której
@@ -24,32 +34,24 @@ najbliższych sąsiadów; (ii) wielokryterialny schemat treningowy łączący fu
 straty Multi-Similarity dla uczenia metrycznego z pomocniczym celem rekonstrukcji
 punktów charakterystycznych; (iii) kontrolowany benchmark pięciu enkoderów
 czasowych -- Transformer, LSTM, BiLSTM, GRU i BiGRU -- przy identycznym
-przetwarzaniu wstępnym, próbkowaniu, funkcji straty i konfiguracji treningowej;
-oraz (iv) analizę zmienności wewnątrzklasowej, czyli różnic w wykonaniu tej samej
+przetwarzaniu wstępnym, próbkowaniu, funkcji straty i konfiguracji treningowej,
+uzupełniony badaniami ablacyjnymi i metodami bazowymi bez uczenia;
+(iv) analizę zmienności wewnątrzklasowej, czyli różnic w wykonaniu tej samej
 glosy, w geometrii przestrzeni osadzeń: przez macierz pomyłek, czułość dla poszczególnych
 klas, wizualizację t-SNE~\cite{vandermaaten2008tsne} oraz śledzenie odległości par
-pozytywnych i negatywnych.
+pozytywnych i negatywnych; oraz (v) ocenę modelu PJM na osobach nieobecnych
+w treningu i pomiar kosztu rozszerzania słownika bez ponownego treningu.
 
-\subsection{Zbiór danych i przetwarzanie wstępne}
-\label{sec:gloss-recognition-dataset}
+Podrozdziały~\ref{sec:gloss-recognition-preprocessing}--\ref{sec:gloss-recognition-protocol}
+opisują reprezentację danych, model, trening i sposób oceny, wspólne dla obu języków.
+Podrozdział~\ref{sec:gloss-recognition-experiments} przedstawia badania wstępne na ASL,
+podrozdział~\ref{sec:gloss-recognition-pjm} trening i ocenę na PJM, a
+podrozdział~\ref{sec:gloss-recognition-final} model przekazywany do
+rozdziału~\ref{chap:realtime-recognition}.
 
-Eksperymenty przedstawione w tym rozdziale przeprowadzono na podzbiorze zbioru
-danych ASL Citizen~\cite{desai2023aslcitizen}, wielkoskalowego korpusu amerykańskiego
-języka migowego, zebranego z naciskiem na różnorodność osób migających oraz
-wiarygodność warunków rzeczywistych. Pełny zbiór obejmuje 83\,399 nagrań
-2731 znaków wykonanych przez 52 osoby~\cite{desai2023aslcitizen}.
-Na potrzeby benchmarku wybrano podzbiór 32 glos (1068 nagrań), reprezentujących różnorodne
-kategorie semantyczne -- przedmioty codziennego użytku, czynności, określenia
-czasowe, kolory oraz role społeczne:
-
-\begin{quote}
-\small
-BASKETBALL, BEE, BREAKFAST, CALL, CAR, CAT, CHRISTMAS, DEAF, DOG, EAT, FIREMAN,
-FISH, FOOTBALL, GREEN, HEAD, HOSPITAL, KID, LUNCH, MAN, MECHANIC, MORNING,
-NIGHT, NO, NOON, RED, SMILE, STUDENT, TRIP, UNIVERSITY, VALUE, WOMAN, YES.
-\end{quote}
-
+\subsection{Reprezentacja danych i przetwarzanie wstępne}
 \label{sec:gloss-recognition-preprocessing}
+
 Model nie operuje na surowym obrazie wideo, lecz na sekwencjach punktów
 charakterystycznych (ang.\ \emph{landmarks}) wyznaczanych w każdej klatce
 osobno, tą samą procedurą co w platformie adnotacyjnej
@@ -376,8 +378,8 @@ rekonstrukcyjnego:
   \label{eq:composite-loss}
 \end{equation}
 
-\subsection{Eksperymenty i wyniki}
-\label{sec:gloss-recognition-experiments}
+\subsection{Trening i protokół oceny}
+\label{sec:gloss-recognition-protocol}
 
 \subsubsection{Procedura treningowa}
 
@@ -440,9 +442,67 @@ treningowego. Zachowywany jest checkpoint osiągający najwyższą dokładność
 w przypadku remisu; trening podlega również wczesnemu zatrzymaniu
 z cierpliwością wynoszącą 50 epok.
 
+\subsubsection{Protokół oceny}
 
+Główną miarą jest accuracy 1-NN: każde nagranie walidacyjne otrzymuje etykietę
+najbliższego osadzenia spośród nagrań treningowych, tak jak przy wyszukiwaniu
+w indeksie FAISS w działającym systemie. Każdy trening powtórzono trzykrotnie,
+z ziarnami losowości 42, 43 i 44, przy niezmienionym podziale danych; ziarno
+zmienia inicjalizację wag, skład partii i losowanie augmentacji. Wyniki podajemy
+jako średnią i odchylenie standardowe ze wszystkich przebiegów.
 
-\subsubsection{Metryki ogólne}
+Stosujemy trzy podziały danych, coraz trudniejsze dla modelu:
+\begin{enumerate}
+  \item \textbf{podział losowy w obrębie glosy} -- 80/20 dla ASL i 5-krotna
+        walidacja krzyżowa dla mniejszego zbioru PJM; te same osoby migające,
+        a czasem klipy z tego samego nagrania, występują w części treningowej
+        i walidacyjnej;
+  \item \textbf{pominięcie jednej osoby} (ang.\ \emph{leave-one-signer-out}, LOSO)
+        -- dla PJM, którego autorzy nagrań są znani: w każdym z pięciu fałdów
+        wszystkie nagrania jednej osoby trafiają wyłącznie do części walidacyjnej;
+  \item \textbf{osoba spoza zespołu} -- nagrania osoby, która nie nagrywała zbioru
+        treningowego i nie należy do zespołu projektu; nie służą do żadnego wyboru,
+        ani epoki, ani parametrów.
+\end{enumerate}
+W podziałach 1 i 2 część walidacyjna służy zarówno do wyboru najlepszej epoki, jak
+i do raportowania wyniku, co może go zawyżać; dlatego dla PJM podajemy też accuracy
+w ostatniej epoce. Wynik podziału losowego jest górnym oszacowaniem skuteczności dla
+nowych osób, a kolejne podziały pokazują, ile z niej zostaje, gdy osoby migającej
+nie ma w treningu.
+
+\subsection{Badania wstępne na zbiorze ASL}
+\label{sec:gloss-recognition-experiments}
+
+W czasie, gdy powstawała platforma data-collection i zbierano nagrania PJM, nie było
+jeszcze danych w docelowym języku. Badania wstępne przeprowadzono więc na zbiorze
+ASL Citizen: na nim wybrano enkoder czasowy, sprawdzono wkład poszczególnych
+elementów treningu i zmierzono, jak działa rozszerzanie słownika bez treningu.
+Ustaloną tu konfigurację przeniesiono bez zmian na PJM
+(podrozdział~\ref{sec:gloss-recognition-pjm}).
+
+\subsubsection{Zbiór ASL Citizen}
+\label{sec:gloss-recognition-dataset}
+
+Badania wstępne przeprowadzono na podzbiorze zbioru
+danych ASL Citizen~\cite{desai2023aslcitizen}, wielkoskalowego korpusu amerykańskiego
+języka migowego, zebranego z naciskiem na różnorodność osób migających oraz
+wiarygodność warunków rzeczywistych. Pełny zbiór obejmuje 83\,399 nagrań
+2731 znaków wykonanych przez 52 osoby~\cite{desai2023aslcitizen}.
+Na potrzeby benchmarku wybrano podzbiór 32 glos (1068 nagrań), reprezentujących różnorodne
+kategorie semantyczne -- przedmioty codziennego użytku, czynności, określenia
+czasowe, kolory oraz role społeczne:
+
+\begin{quote}
+\small
+BASKETBALL, BEE, BREAKFAST, CALL, CAR, CAT, CHRISTMAS, DEAF, DOG, EAT, FIREMAN,
+FISH, FOOTBALL, GREEN, HEAD, HOSPITAL, KID, LUNCH, MAN, MECHANIC, MORNING,
+NIGHT, NO, NOON, RED, SMILE, STUDENT, TRIP, UNIVERSITY, VALUE, WOMAN, YES.
+\end{quote}
+
+Nagrania podzielono losowo w obrębie każdej glosy na część treningową (843 nagrania)
+i walidacyjną (225 nagrań), w proporcji 80/20.
+
+\subsubsection{Porównanie enkoderów czasowych}
 
 Pięć wariantów enkoderów czasowych -- Transformer, LSTM, BiLSTM, GRU i BiGRU --
 jest ocenianych przy identycznej konfiguracji eksperymentalnej (ten sam potok
@@ -462,29 +522,31 @@ Tabela~\ref{tab:encoder-comparison} zestawia wyniki najlepszej epoki każdego en
 rysunek~\ref{fig:encoders-accuracy} przebieg dokładności w kolejnych epokach,
 rysunek~\ref{fig:encoders-loss} przebieg złożonej funkcji straty, a
 rysunek~\ref{fig:encoders-distances} odległości par w przestrzeni osadzeń.
-Wszystkie enkodery wytrenowano na tym samym podziale danych i z tym samym ziarnem
-losowości (jeden przebieg na enkoder).
+Zgodnie z protokołem z podrozdziału~\ref{sec:gloss-recognition-protocol} każdy enkoder
+wytrenowano trzykrotnie na tym samym podziale danych. Tabela podaje średnią i odchylenie
+standardowe z trzech przebiegów, a rysunki pokazują przebiegi z ziarnem 42.
 
 \begin{center}
   \begin{minipage}{\textwidth}
     \centering
     \footnotesize
-    \setlength{\tabcolsep}{4pt}
+    \setlength{\tabcolsep}{3pt}
     \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Porównanie enkoderów czasowych na zbiorze walidacyjnym (32 glosy, 225 nagrań);
-    wartości dla najlepszej epoki, odległości liczone w partiach po 64 nagrania.}
+    średnia $\pm$ odchylenie standardowe z trzech przebiegów (ziarna 42--44), wartości dla
+    najlepszej epoki, odległości liczone w partiach po 64 nagrania.}
     \label{tab:encoder-comparison}
-    \begin{tabular}{p{1.9cm}p{1.8cm}p{1.8cm}p{1.9cm}p{1.9cm}p{1.7cm}p{1.8cm}}
+    \begin{tabular}{p{1.9cm}p{1.7cm}p{1.9cm}p{1.9cm}p{2.3cm}p{1.85cm}p{1.75cm}}
       \hline
       \raggedright\textbf{Enkoder} & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Strata walidacyjna}
       & \raggedright\textbf{Odl. par tej samej glosy} & \raggedright\textbf{Odl. par różnych glos}
       & \raggedright\textbf{Margines} & \raggedright\textbf{Najlepsza epoka} \tabularnewline
       \hline
-      Transformer & \textbf{91{,}11} & \textbf{0{,}556} & \textbf{0{,}528} & \textbf{1{,}429} & \textbf{0{,}901} & 240 \tabularnewline
-      BiGRU       & 86{,}67 & 0{,}712 & 0{,}699 & 1{,}413 & 0{,}714 & 164 \tabularnewline
-      GRU         & 86{,}22 & 0{,}685 & 0{,}732 & 1{,}412 & 0{,}680 & 240 \tabularnewline
-      BiLSTM      & 82{,}67 & 0{,}782 & 0{,}727 & 1{,}408 & 0{,}681 & 110 \tabularnewline
-      LSTM        & 82{,}67 & 0{,}716 & 0{,}742 & 1{,}401 & 0{,}659 & 135 \tabularnewline
+      Transformer & \textbf{90{,}7\,$\pm$\,0{,}4} & \textbf{0{,}59\,$\pm$\,0{,}03} & \textbf{0{,}56\,$\pm$\,0{,}04} & 1{,}410\,$\pm$\,0{,}016 & \textbf{0{,}85\,$\pm$\,0{,}05} & 197\,$\pm$\,53 \tabularnewline
+      BiGRU       & 86{,}7\,$\pm$\,0{,}4 & 0{,}68\,$\pm$\,0{,}03 & 0{,}68\,$\pm$\,0{,}05 & 1{,}410\,$\pm$\,0{,}003 & 0{,}73\,$\pm$\,0{,}05 & 183\,$\pm$\,59 \tabularnewline
+      GRU         & 85{,}9\,$\pm$\,0{,}9 & 0{,}69\,$\pm$\,0{,}01 & 0{,}74\,$\pm$\,0{,}02 & \textbf{1{,}411\,$\pm$\,0{,}005} & 0{,}67\,$\pm$\,0{,}02 & 219\,$\pm$\,42 \tabularnewline
+      BiLSTM      & 83{,}1\,$\pm$\,1{,}6 & 0{,}73\,$\pm$\,0{,}05 & 0{,}70\,$\pm$\,0{,}04 & 1{,}406\,$\pm$\,0{,}003 & 0{,}71\,$\pm$\,0{,}04 & 128\,$\pm$\,18 \tabularnewline
+      LSTM        & 82{,}4\,$\pm$\,0{,}3 & 0{,}70\,$\pm$\,0{,}02 & 0{,}74\,$\pm$\,0{,}01 & 1{,}402\,$\pm$\,0{,}004 & 0{,}67\,$\pm$\,0{,}01 & 138\,$\pm$\,2 \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -514,33 +576,116 @@ losowości (jeden przebieg na enkoder).
   \label{fig:encoders-distances}
 \end{figure}
 
-Transformer osiąga najlepszy wynik we wszystkich metrykach: najwyższą accuracy (91,11\%),
-najniższą stratę walidacyjną, najmniejszą odległość par tej samej glosy i największy margines.
+Transformer osiąga najwyższą accuracy w każdym z trzech przebiegów (91,11, 90,22 i 90,67\%),
+a średnio także najniższą stratę walidacyjną, najmniejszą odległość par tej samej glosy
+i największy margines.
 Uczy się też najszybciej: już po około 20 epokach przekracza 80\% accuracy, podczas gdy
 enkodery rekurencyjne osiągają ten poziom dopiero po ponad 100 epokach
 (rysunek~\ref{fig:encoders-accuracy}b). Odległość par różnych glos jest u wszystkich enkoderów
-prawie taka sama (1,40--1,43), więc przewaga Transformera wynika ze ściślejszego skupienia
+prawie taka sama (1,40--1,41), więc przewaga Transformera wynika ze ściślejszego skupienia
 nagrań tej samej glosy, a nie z mocniejszego rozsunięcia różnych glos
 (rysunek~\ref{fig:encoders-distances}). Wersje dwukierunkowe sieci rekurencyjnych nie dają
-wyraźnej poprawy: BiGRU i GRU różnią się o jedno nagranie walidacyjne, a BiLSTM i LSTM mają
-taki sam wynik. Na wszystkich krzywych straty (rysunek~\ref{fig:encoders-loss}) strata
+wyraźnej poprawy: BiGRU wyprzedza GRU, a BiLSTM wyprzedza LSTM średnio o mniej niż
+1 punkt procentowy, czyli mniej niż rozrzut między przebiegami BiLSTM (81,78--84,89\%). Na wszystkich krzywych straty (rysunek~\ref{fig:encoders-loss}) strata
 treningowa maleje przez cały trening, a walidacyjna po kilkudziesięciu epokach przestaje
 spadać; rosnąca różnica między nimi oznacza dopasowanie do zbioru treningowego, typowe
 przy kilkudziesięciu nagraniach na glosę.
 
-Wyniki pochodzą z jednego przebiegu na enkoder, a zbiór walidacyjny służy zarówno do wyboru
-najlepszej epoki, jak i do raportowania wyniku. Jedno nagranie walidacyjne to około
-0,44 punktu procentowego, więc różnice rzędu jednego punktu między enkoderami rekurencyjnymi
-mieszczą się w zmienności między przebiegami; przewaga Transformera (ponad 4 punkty
-procentowe) jest wyraźniejsza. Podział na część treningową i walidacyjną jest losowy,
-więc te same osoby migające występują w obu częściach; wyniki są górnym oszacowaniem
-skuteczności dla nowych osób. Cała dalsza analiza dotyczy enkodera Transformer.
+Jedno nagranie walidacyjne to około 0,44 punktu procentowego, a odchylenie standardowe
+między przebiegami wynosi od 0,3 do 1,6 punktu. Różnice rzędu jednego punktu między
+enkoderami rekurencyjnymi nie rozstrzygają więc o ich kolejności, natomiast przewaga
+Transformera (4 punkty procentowe nad BiGRU) kilkukrotnie przekracza rozrzut
+i powtarza się w każdym przebiegu. Cała dalsza analiza dotyczy enkodera Transformer.
 
-\subsection{Analiza i dyskusja}
+\subsubsection{Badania ablacyjne}
+\label{sec:gloss-ablation}
+
+Aby sprawdzić, ile do wyniku wnoszą poszczególne elementy proponowanego rozwiązania,
+enkoder Transformer wytrenowano ponownie z jednym elementem usuniętym albo zastąpionym.
+Pozostałe ustawienia, podział danych i ziarna (42, 43 i 44) są takie same jak
+w tabeli~\ref{tab:encoder-comparison}. Sprawdzono pięć wariantów:
+\begin{itemize}
+  \item \textbf{bez straty rekonstrukcyjnej} -- waga $\gamma=0$, enkoder uczy się
+        wyłącznie funkcją straty MS;
+  \item \textbf{bez augmentacji} -- model widzi w każdej epoce te same, niezmienione
+        sekwencje;
+  \item \textbf{bez filtracji czasowej} -- pominięte usuwanie klatek statycznych
+        i wygładzanie filtrem Savitzky'ego-Golaya (etapy 3 i 4 przetwarzania wstępnego);
+  \item \textbf{bez normalizacji przestrzennej} -- pominięty etap 5, współrzędne
+        pozostają względne do kadru; zmiana przetwarzania wstępnego dotyczy zarówno
+        nagrań treningowych, jak i walidacyjnych;
+  \item \textbf{softmax zamiast uczenia metrycznego} -- funkcję straty MS zastąpiono
+        entropią krzyżową klasyfikatora liniowego (32 klasy) nałożonego na osadzenie,
+        strata rekonstrukcyjna pozostała bez zmian; wynik podano dla wyszukiwania 1-NN
+        na osadzeniach, tak jak dla pozostałych wariantów, a osobno dla samego
+        klasyfikatora.
+\end{itemize}
+Dodatkowo policzono dwie metody bazowe bez uczenia: wyszukiwanie 1-NN (odległość
+euklidesowa) bezpośrednio na przetworzonych sekwencjach 60 klatek $\times$ 144 cechy,
+raz spłaszczonych do wektora 8640 wartości, a raz uśrednionych po czasie do wektora
+144 wartości. Metody bazowe są deterministyczne, więc mają jeden wynik.
+Tabela~\ref{tab:gloss-ablation} zestawia wszystkie warianty.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Badania ablacyjne enkodera Transformer na zbiorze walidacyjnym ASL
+    (32 glosy, 225 nagrań): accuracy 1-NN, średnia $\pm$ odchylenie standardowe z trzech
+    przebiegów (ziarna 42--44); metody bazowe bez uczenia mają jeden wynik.}
+    \label{tab:gloss-ablation}
+    \begin{tabular}{p{6.2cm}p{2.4cm}p{2.6cm}p{2.0cm}}
+      \hline
+      \raggedright\textbf{Wariant} & \raggedright\textbf{Accuracy [\%]}
+      & \raggedright\textbf{Różnica [pkt proc.]} & \raggedright\textbf{Margines} \tabularnewline
+      \hline
+      Pełny model & \textbf{90{,}7\,$\pm$\,0{,}4} & -- & \textbf{0{,}85\,$\pm$\,0{,}05} \tabularnewline
+      Bez straty rekonstrukcyjnej & 88{,}9\,$\pm$\,0{,}4 & $-1{,}8$ & 0{,}78\,$\pm$\,0{,}08 \tabularnewline
+      Bez augmentacji & 88{,}7\,$\pm$\,1{,}0 & $-1{,}9$ & 0{,}82\,$\pm$\,0{,}04 \tabularnewline
+      Bez filtracji czasowej & 88{,}6\,$\pm$\,0{,}7 & $-2{,}1$ & 0{,}81\,$\pm$\,0{,}03 \tabularnewline
+      Softmax zamiast uczenia metrycznego (1-NN) & 85{,}0\,$\pm$\,1{,}4 & $-5{,}6$ & 0{,}66\,$\pm$\,$<$0{,}01 \tabularnewline
+      Softmax zamiast uczenia metrycznego (klasyfikator) & 84{,}4\,$\pm$\,0{,}4 & $-6{,}2$ & -- \tabularnewline
+      Bez normalizacji przestrzennej & 82{,}2\,$\pm$\,0{,}4 & $-8{,}4$ & 0{,}62\,$\pm$\,0{,}01 \tabularnewline
+      \hline
+      1-NN bez enkodera, cała sekwencja & 35{,}1 & $-55{,}6$ & -- \tabularnewline
+      1-NN bez enkodera, średnia po czasie & 28{,}0 & $-62{,}7$ & -- \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Każdy z badanych elementów poprawia wynik. Najwięcej wnosi normalizacja przestrzenna:
+bez niej accuracy spada o 8,4 punktu procentowego, poniżej najsłabszego enkodera
+rekurencyjnego z tabeli~\ref{tab:encoder-comparison}. Enkoder musi wtedy sam nauczyć się
+pomijać położenie i wielkość osoby w kadrze, a przy kilkudziesięciu nagraniach na glosę
+nie wystarcza do tego danych. Zastąpienie uczenia metrycznego klasyfikatorem softmax
+obniża accuracy o 5,6 punktu, a sam klasyfikator (84,4\%) wypada podobnie jak wyszukiwanie
+1-NN na jego osadzeniach. Osadzenia uczone entropią krzyżową są słabiej rozsunięte
+(margines 0,66 wobec 0,85), co zgadza się z założeniem, że uczenie metryczne lepiej
+skupia nagrania tej samej glosy przy dużej zmienności wykonania. Uczenie metryczne daje
+więc lepszy wynik także przy stałym słowniku, niezależnie od tego, że pozwala dodać
+nową glosę bez ponownego treningu.
+
+Usunięcie straty rekonstrukcyjnej, augmentacji albo filtracji czasowej obniża accuracy
+o około 2 punkty procentowe, czyli o około 4 nagrania walidacyjne. Spadek jest większy
+niż odchylenie standardowe (0,4--1,0 punktu), ale przy trzech przebiegach i jednym
+podziale danych nie pozwala ustalić kolejności tych trzech elementów. Bez straty
+rekonstrukcyjnej i bez augmentacji najlepsza epoka wypada wcześniej (średnio 147 i 125
+wobec 197), co jest zgodne z ich rolą regularyzującą: model szybciej dopasowuje się
+do zbioru treningowego.
+
+Metody bazowe bez uczenia rozpoznają 35,1\% i 28,0\% nagrań (losowe zgadywanie daje
+3,1\%). Wyuczony enkoder poprawia więc wynik o ponad 55 punktów procentowych.
+Uśrednienie po czasie, które odrzuca kolejność ruchu, obniża wynik o kolejne 7 punktów,
+co potwierdza, że o glosie decyduje przebieg ruchu w czasie, a nie tylko średnie
+położenie dłoni.
+
+\subsubsection{Analiza przestrzeni osadzeń}
 \label{sec:gloss-recognition-discussion}
 
 Następnie przedstawiamy pogłębioną analizę kompletnego proponowanego systemu,
-wykorzystując Transformer jako enkoder czasowy. Macierz pomyłek
+wykorzystując Transformer jako enkoder czasowy (przebieg z ziarnem 42, accuracy 91,11\%). Macierz pomyłek
 (Rysunek~\ref{fig:confusion-matrix}) nie wykazuje systematycznego obciążenia
 pomiędzy klasami. Z 20 błędów tylko jedna para glos powtarza się dwukrotnie
 (FISH rozpoznane jako DOG); pozostałe pomyłki występują pojedynczo i są
@@ -638,7 +783,61 @@ migowego.
   \label{fig:pos-neg-distances}
 \end{figure}
 
-\subsection{Wyniki na zbiorze PJM}
+\subsubsection{Rozszerzanie słownika bez treningu}
+\label{sec:gloss-recognition-extension}
+
+Architektura pozwala dopisać glosę do słownika bez treningu: wystarczy zakodować jej
+nagrania wzorcowe i dodać je do indeksu (podrozdział~\ref{sec:gloss-recognition-model}).
+Sprawdzono, jak dobrze rozpoznawane są tak dopisane glosy i ile tracą glosy już obecne
+w słowniku. Z ASL Citizen pobrano 20 kolejnych glos, których enkoder nie widział
+w treningu (758 nagrań, od 37 do 42 na glosę):
+
+\begin{quote}
+\small
+AXE, BELIEVE, BELT, BITE, DARK, DECIDE, DEMAND, DOWNSIZE, DRAG, EDIT, ELEVATOR, FINE,
+FOREIGNER, LETTUCE, MOVIE, PARTY, PATIENT, ROCKING CHAIR, SHAVE, WHAT FOR.
+\end{quote}
+
+Nagrania nowych glos podzielono na pięć fałdów: w każdym część z nich służy jako wzorce
+dopisywane do indeksu, a reszta jako zapytania. Glosy dopisywano do słownika 32 glos
+treningowych po jednej, w dziesięciu losowych kolejnościach, dla trzech enkoderów
+z tabeli~\ref{tab:encoder-comparison}, bez ponownego treningu. Każdy punkt
+rysunku~\ref{fig:asl-new-glosses} to średnia ze 150 przebiegów (3 enkodery $\times$
+5 fałdów $\times$ 10 kolejności).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/train-results/asl-new-glosses.pdf}
+  \caption{Accuracy 1-NN przy dopisywaniu do słownika 32 glos treningowych kolejnych glos
+  ASL bez ponownego treningu: osobno dla glos z treningu, glos dopisanych i całego słownika
+  (pas to odchylenie standardowe ze 150 przebiegów).}
+  \label{fig:asl-new-glosses}
+\end{figure}
+
+Pojedyncza dopisana glosa jest rozpoznawana średnio w 70,6\% przypadków, a accuracy glos
+z treningu spada z 90,7 do 89,7\%. Każda kolejna glosa obniża accuracy glos z treningu
+średnio o 0,6 punktu procentowego, a glos dopisanych wcześniej o 0,5 punktu. Po dopisaniu
+wszystkich 20 glos wynoszą one odpowiednio 78,8 i 59,6\%, a accuracy całego słownika
+52 glos 71,1\%. Glosy dopisane bez treningu są więc rozpoznawane o około 20 punktów
+procentowych gorzej niż glosy z treningu, a ich nagrania częściowo trafiają w skupiska
+glos już obecnych: przy pełnym słowniku 19\% nagrań nowych glos zostaje rozpoznanych jako
+któraś z 32 glos treningowych. Duży rozrzut przy jednej dopisanej glosie oznacza, że wynik
+zależy od podobieństwa nowej glosy do glos już obecnych w słowniku. Znaczenie ma też liczba
+wzorców: przy pełnym słowniku nowe glosy z jednym wzorcem na glosę są rozpoznawane
+w 11\% przypadków, z pięcioma w 33\%, z dziesięcioma w 44\%, a ze wszystkimi (około 30)
+w 60\%.
+
+Mechanizm rozszerzania słownika działa zatem tak, jak zakłada architektura: kilka glos
+można dopisać od razu, niewielkim kosztem dla pozostałych. Koszt rośnie jednak z każdą
+dopisaną glosą, a glosy spoza treningu są rozpoznawane wyraźnie słabiej, więc przy
+większej liczbie nowych glos lepiej wytrenować enkoder na rozszerzonym słowniku.
+
+Wynikiem badań wstępnych jest konfiguracja modelu: enkoder Transformer z normalizacją
+przestrzenną, filtracją czasową, augmentacją i złożoną funkcją straty, trenowany
+procedurą z podrozdziału~\ref{sec:gloss-recognition-protocol}. W tej postaci przeniesiono
+go na PJM.
+
+\subsection{Rozpoznawanie PJM}
 \label{sec:gloss-recognition-pjm}
 
 Docelowym językiem systemu jest PJM, dla którego nie istnieje zbiór przygotowany do
@@ -649,26 +848,28 @@ eksportem w formacie treningowym. Obejmuje on 7 glos z codziennych zwrotów: DZI
 DO, WIDZIEĆ, DZIĘKUJĘ, PROSZĘ i PRZEPRASZAM; 250 klipów (od 32 do 43 na glosę) wycięto
 ze 168 nagrań pięciu osób migających. Klip ma od 7 do 163 klatek, a medianę 56 klatek.
 Znaki DOBRY i WIDZIEĆ są w większości jednoręczne, a pozostałe oburęczne.
+Nagrania wykonało pięciu członków zespołu, dalej oznaczanych jako osoby A--E. Każda
+z nich nagrała wszystkie 7 glos: osoba A 49 klipów w 37 nagraniach, B 53 klipy
+w 9 nagraniach, C 70 klipów w 70 nagraniach, D 42 klipy w 16 nagraniach, a E 36 klipów
+w 36 nagraniach.
 
-Ze względu na niewielki rozmiar zbioru zamiast jednego podziału 80/20 zastosowano
+Ze względu na niewielki rozmiar zbioru zamiast jednego podziału 80/20 stosujemy
 5-krotną walidację krzyżową ze stratyfikacją względem glos: każdy klip jest raz
-w części walidacyjnej, a wynik to średnia i odchylenie standardowe z pięciu podziałów.
-Wszystkie warianty oceniano na tych samych podziałach. Podobnie jak dla ASL podział jest
-losowy, więc te same osoby migające, a czasem klipy z tego samego nagrania, występują
-w obu częściach, a w wariantach z treningiem część walidacyjna służy też do wyboru
-najlepszej epoki. Wyniki są więc górnym oszacowaniem skuteczności dla nowych osób.
+w części walidacyjnej. Fałdy są wspólne dla wszystkich wariantów i ziaren, więc każdy
+trenowany wariant to 15 przebiegów (5 fałdów $\times$ 3 ziarna). Ponieważ autorzy
+nagrań są znani, zbiór pozwala też na ocenę z pominięciem jednej osoby
+(podrozdział~\ref{sec:gloss-recognition-new-signers}).
 
-\subsection{Transfer z ASL do PJM}
+\subsubsection{Trening na PJM i transfer z ASL}
 \label{sec:gloss-recognition-transfer}
 
-Architektura z tego rozdziału zakłada, że nową glosę można dodać bez treningu: wystarczy
-zakodować jej nagrania wzorcowe i dopisać je do indeksu FAISS (podrozdział~\ref{sec:gloss-recognition-model}).
-Sprawdzono to na PJM w trzech wariantach (tabela~\ref{tab:pjm-variants}):
+Na PJM porównano trzy warianty (tabela~\ref{tab:pjm-variants}):
 \begin{itemize}
-  \item[(a)] enkoder Transformer wytrenowany na ASL (podrozdział~\ref{sec:gloss-recognition-experiments}),
-        bez treningu na PJM; wzorcami są klipy PJM z części treningowej podziału;
+  \item[(a)] enkodery Transformer wytrenowane na ASL (tabela~\ref{tab:encoder-comparison}),
+        bez treningu na PJM; słownik, zgodnie z podrozdziałem~\ref{sec:gloss-recognition-extension},
+        tworzą klipy PJM z części treningowej podziału;
   \item[(b)] enkoder Transformer trenowany wyłącznie na PJM, z tą samą procedurą co dla ASL;
-  \item[(c)] enkoder z wariantu (a) douczony na PJM ze współczynnikiem uczenia
+  \item[(c)] enkoder z wariantu (a) o tym samym ziarnie douczony na PJM ze współczynnikiem uczenia
         $3\times10^{-5}$ (dziesięciokrotnie mniejszym) przez 100 epok.
 \end{itemize}
 
@@ -679,57 +880,56 @@ Sprawdzono to na PJM w trzech wariantach (tabela~\ref{tab:pjm-variants}):
     \setlength{\tabcolsep}{4pt}
     \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Accuracy na zbiorze PJM (7 glos, 250 klipów, 5-krotna walidacja krzyżowa;
-    średnia $\pm$ odchylenie standardowe).}
+    średnia $\pm$ odchylenie standardowe z 15 przebiegów: 5 fałdów $\times$ 3 ziarna, w wariancie (a)
+    3 enkodery ASL).}
     \label{tab:pjm-variants}
     \begin{tabular}{p{4.6cm}p{2.0cm}p{2.0cm}p{2.4cm}p{2.4cm}}
       \hline
       \raggedright\textbf{Wariant} & \raggedright\textbf{Wagi startowe} & \raggedright\textbf{Trening na PJM}
       & \raggedright\textbf{Accuracy [\%]} & \raggedright\textbf{Accuracy w ostatniej epoce [\%]} \tabularnewline
       \hline
-      \raggedright (a) enkoder ASL bez douczania & ASL & brak & 87{,}2 $\pm$ 3{,}9 & -- \tabularnewline
-      \raggedright (b) trening tylko na PJM & losowe & 250 epok & \textbf{98{,}0 $\pm$ 1{,}4} & 97{,}2 $\pm$ 2{,}3 \tabularnewline
-      \raggedright (c) enkoder ASL douczony na PJM & ASL & 100 epok & 97{,}2 $\pm$ 1{,}8 & 96{,}4 $\pm$ 1{,}7 \tabularnewline
+      \raggedright (a) enkoder ASL bez douczania & ASL & brak & 87{,}9 $\pm$ 3{,}7 & -- \tabularnewline
+      \raggedright (b) trening tylko na PJM & losowe & 250 epok & \textbf{98{,}4 $\pm$ 1{,}9} & 96{,}5 $\pm$ 2{,}2 \tabularnewline
+      \raggedright (c) enkoder ASL douczony na PJM & ASL & 100 epok & 97{,}6 $\pm$ 1{,}9 & 97{,}1 $\pm$ 2{,}0 \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
 
 Enkoder, który nie widział żadnego nagrania PJM, rozpoznaje 7 glos PJM z accuracy
-87,2\%. Przestrzeń osadzeń wyuczona na ASL rozdziela więc znaki innego języka migowego:
+87,9\%. Przestrzeń osadzeń wyuczona na ASL rozdziela więc znaki innego języka migowego:
 na rysunku~\ref{fig:pjm-tsne} większość glos tworzy osobne skupiska, a najbardziej
-rozproszone są klipy glosy DO. Mechanizm
-rozszerzania słownika bez treningu działa zatem także między językami. Liczba nagrań
-wzorcowych ma przy tym duże znaczenie (rysunek~\ref{fig:pjm-shots}): przy jednym wzorcu
+rozproszone są klipy glosy DO. Rozszerzanie
+słownika bez treningu działa zatem także między językami, przy czym wzorce i zapytania
+pochodzą tu od tych samych osób (podrozdział~\ref{sec:gloss-recognition-new-signers}).
+Podobnie jak na ASL duże znaczenie ma liczba nagrań wzorcowych
+(rysunek~\ref{fig:pjm-shots}, enkoder z ziarnem 42): przy jednym wzorcu
 na glosę accuracy wynosi 49\%, przy pięciu 73\%, przy dziesięciu 80\%, a przy wszystkich klipach części treningowej (26--34 na glosę)
 87\%. Krzywa wciąż rośnie, więc kolejne nagrania
-wzorcowe nadal poprawiają wynik. Najsłabiej rozpoznawana jest glosa DO (21 z 33 klipów),
+wzorcowe nadal poprawiają wynik. W tym przebiegu najsłabiej rozpoznawana jest glosa DO (21 z 33 klipów),
 mylona głównie z PRZEPRASZAM (rysunek~\ref{fig:pjm-confusion}). Błędy rozpoznawania ze strumienia
 mają głównie inne źródło: zbyt krótkie okno przesuwne ocenia ułożenia rąk w trakcie
 przechodzenia do znaku, a nie cały znak
 (podrozdział~\ref{sec:realtime-errors}).
 
-Trening na PJM podnosi accuracy do 97--98\%. Douczenie enkodera ASL (c) nie daje przewagi
+Trening na PJM podnosi accuracy do 97,6--98,4\%. Douczenie enkodera ASL (c) nie daje przewagi
 nad treningiem od zera (b); różnica mieści się w odchyleniu między podziałami. Zysk
 z wcześniejszego treningu na ASL widać jedynie w szybszej zbieżności: najlepsza epoka
-wypada w wariancie (c) między 51. a 90. epoką, a w wariancie (b) między 54. a 237.
-Wyniki w ostatniej epoce są tylko o 0,8 punktu procentowego niższe od wyników najlepszej
-epoki, więc wybór epoki na części walidacyjnej nie zawyża ich istotnie. Wysokie wyniki
+wypada w wariancie (c) między 22. a 98. epoką, a w wariancie (b) między 13. a 237.
+Wyniki w ostatniej epoce są niższe od wyników najlepszej epoki średnio o 1,9 punktu
+procentowego w wariancie (b) i o 0,5 punktu w wariancie (c), więc wybór epoki na części
+walidacyjnej nie zawyża ich istotnie. Wysokie wyniki
 (b) i (c) należy jednak czytać z zastrzeżeniem z podrozdziału~\ref{sec:gloss-recognition-pjm}:
 pięć osób migających występuje zarówno w treningu, jak i w walidacji, więc modele
-trenowane na PJM mogły nauczyć się także sposobu migania tych osób. Czy wcześniejszy
-trening na ASL poprawia rozpoznawanie nowych osób, rozstrzygnęłaby dopiero ocena na
-osobach nieobecnych w treningu (podrozdział~\ref{sec:conclusions-future-work}).
+trenowane na PJM mogły nauczyć się także sposobu migania tych osób. Sprawdza to
+podrozdział~\ref{sec:gloss-recognition-new-signers}.
 
-Dla systemu wynika z tego podział ról. Enkoder ogólny, taki jak wariant (a), pozwala
-dodawać glosy PJM bez treningu, jeśli dla każdej glosy nagra się kilkadziesiąt wzorców.
-Gdy dla stałego słownika zbierze się nagrania kilku osób, trening na tych danych daje
-wyraźnie lepszy wynik.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.62\textwidth]{figures/train-results/pjm-tsne.pdf}
   \caption{Wizualizacja t-SNE osadzeń klipów PJM wyznaczonych enkoderem wytrenowanym
-  na ASL, bez treningu na PJM (wariant (a)).}
+  na ASL (ziarno 42), bez treningu na PJM (wariant (a)).}
   \label{fig:pjm-tsne}
 \end{figure}
 
@@ -745,10 +945,99 @@ wyraźnie lepszy wynik.
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.55\textwidth]{figures/train-results/pjm-confusion-matrix.pdf}
-  \caption{Macierz pomyłek wariantu (a) dla wszystkich 250 klipów PJM, każdy rozpoznany
+  \caption{Macierz pomyłek wariantu (a) (enkoder ASL z ziarnem 42) dla wszystkich 250 klipów PJM, każdy rozpoznany
   w podziale, w którym należał do części walidacyjnej.}
   \label{fig:pjm-confusion}
 \end{figure}
+
+
+\subsubsection{Osoby nieobecne w treningu}
+\label{sec:gloss-recognition-new-signers}
+
+Aby sprawdzić, ile z wyników walidacji krzyżowej wynika ze znajomości osób migających,
+warianty (a)--(c) oceniono jeszcze na dwa sposoby (podziały 2 i 3 z
+podrozdziału~\ref{sec:gloss-recognition-protocol}). W ocenie z pominięciem jednej osoby
+(LOSO) każdy z pięciu fałdów zawiera w części walidacyjnej wszystkie klipy jednej osoby,
+a trening i słownik wzorców pochodzą od czterech pozostałych; dla (b) i (c) daje to
+15 treningów na wariant (5 osób $\times$ 3 ziarna), a (a) oceniono trzema enkoderami ASL.
+Osoba spoza zespołu nagrała w platformie data-collection po dwa klipy każdej z 7 glos,
+razem 14 klipów. Rozpoznawało je 15 modeli (b) i 15 modeli (c) z walidacji krzyżowej,
+każdy ze słownikiem z klipów swojej części treningowej, tak jak w działającym systemie,
+oraz trzy enkodery (a) ze słownikiem ze wszystkich 250 klipów PJM.
+Tabela~\ref{tab:pjm-new-signers} zestawia wyniki trzech podziałów.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{3pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Accuracy na PJM w trzech podziałach danych: walidacja krzyżowa
+    (te same osoby w treningu i walidacji), LOSO (osoba A--E pominięta w treningu; kolumny
+    A--E to średnia z 3 przebiegów dla danej osoby) i osoba spoza zespołu (14 klipów);
+    średnia $\pm$ odchylenie standardowe, w procentach.}
+    \label{tab:pjm-new-signers}
+    \begin{tabular}{p{3.05cm}p{1.75cm}p{0.8cm}p{0.8cm}p{0.8cm}p{0.8cm}p{0.8cm}p{1.85cm}p{1.6cm}}
+      \hline
+      \raggedright\textbf{Wariant} & \raggedright\textbf{Walidacja krzyżowa}
+      & \textbf{A} & \textbf{B} & \textbf{C} & \textbf{D} & \textbf{E}
+      & \raggedright\textbf{LOSO} & \raggedright\textbf{Spoza zespołu} \tabularnewline
+      \hline
+      \raggedright (a) enkoder ASL & 87{,}9\,$\pm$\,3{,}7 & 79{,}6 & 69{,}2 & 73{,}8 & 66{,}7 & 93{,}5
+        & 76{,}6\,$\pm$\,11{,}1 & 66{,}7\,$\pm$\,4{,}1 \tabularnewline
+      \hline
+      \raggedright (b) najlepsza epoka & 98{,}4\,$\pm$\,1{,}9 & 98{,}0 & 84{,}9 & 100{,}0 & 89{,}7 & 98{,}1
+        & 94{,}1\,$\pm$\,6{,}1 & 88{,}6\,$\pm$\,5{,}9 \tabularnewline
+      \raggedright (b) ostatnia epoka & 96{,}5\,$\pm$\,2{,}2 & 95{,}9 & 83{,}6 & 99{,}0 & 86{,}5 & 98{,}1
+        & 92{,}7\,$\pm$\,6{,}9 & -- \tabularnewline
+      \hline
+      \raggedright (c) najlepsza epoka & 97{,}6\,$\pm$\,1{,}9 & 100{,}0 & 83{,}6 & 99{,}0 & 92{,}1 & 96{,}3
+        & 94{,}2\,$\pm$\,6{,}5 & 91{,}9\,$\pm$\,4{,}6 \tabularnewline
+      \raggedright (c) ostatnia epoka & 97{,}1\,$\pm$\,2{,}0 & 98{,}6 & 83{,}0 & 99{,}0 & 89{,}7 & 92{,}6
+        & 92{,}6\,$\pm$\,6{,}5 & -- \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Modele trenowane na PJM zachowują wysoką skuteczność na osobach nieobecnych w treningu.
+W LOSO warianty (b) i (c) osiągają 94,1 i 94,2\%, o 4--5 punktów procentowych mniej niż
+w walidacji krzyżowej, a w ostatniej epoce 92,7 i 92,6\%, więc spadku nie tłumaczy wybór
+epoki. Na osobie spoza zespołu wynoszą 88,6 i 91,9\%, czyli średnio 12--13 z 14 klipów.
+Kolejne podziały tworzą spójną gradację: dla wariantu (b) 98,4\% przy osobach obecnych
+w treningu, 94,1\% przy osobie z zespołu pominiętej w treningu i 88,6\% przy osobie spoza
+zespołu. Różnica między (b) i (c) mieści się w rozrzucie we wszystkich trzech podziałach,
+więc wcześniejszy trening na ASL nie poprawia rozpoznawania nowych osób. Wynik zależy
+bardziej od osoby niż od ziarna: w LOSO wynosi od 83--85\% dla osoby B do 99--100\% dla
+osoby C, a odchylenie między osobami (6--7 punktów) kilkukrotnie przekracza odchylenie
+między ziarnami. Najczęstszym błędem na osobie spoza zespołu jest glosa DOBRY, mylona
+z PRZEPRASZAM albo WIDZIEĆ.
+
+Enkoder ASL bez treningu na PJM (a) traci najwięcej: 87,9\% w walidacji krzyżowej,
+76,6\% w LOSO i 66,7\% na osobie spoza zespołu, z dużymi różnicami między osobami (od 66,7
+do 93,5\%). W walidacji krzyżowej słownik zawierał wzorce nagrane także przez osobę
+rozpoznawaną; gdy ich brakuje, przestrzeń osadzeń wyuczona na innym języku słabiej
+oddziela glosy. Rozszerzanie słownika bez treningu
+(podrozdział~\ref{sec:gloss-recognition-extension}) działa więc najlepiej, gdy wzorce
+nagrało kilka osób, w tym osoby korzystające z systemu.
+
+\subsection{Model przekazywany do rozpoznawania ciągłego}
+\label{sec:gloss-recognition-final}
+
+Do rozpoznawania ze strumienia kamery (rozdział~\ref{chap:realtime-recognition})
+przekazujemy enkoder Transformer trenowany wyłącznie na PJM, czyli wariant (b). Wariant (c)
+nie jest od niego dokładniejszy w żadnym z trzech podziałów, a (b) nie wymaga
+wcześniejszego treningu na ASL. W rozdziale~\ref{chap:realtime-recognition} używany jest
+model (b) z jednego z pięciu fałdów walidacji krzyżowej (ziarno 42), ze słownikiem
+z 200 klipów jego części treningowej; spośród 14 klipów osoby spoza zespołu rozpoznał
+poprawnie 13. Dla pojedynczych, wyciętych znaków należy się po nim spodziewać około 98\%
+accuracy dla osób obecnych w treningu, około 94\% dla nowej osoby z tej samej grupy
+i około 89\% dla osoby spoza zespołu.
+
+Wyniki wyznaczają też sposób rozbudowy słownika. Kilka glos można dopisać od razu,
+nagrywając dla nich wzorce, najlepiej od kilku osób
+(podrozdział~\ref{sec:gloss-recognition-extension}). Gdy nowych glos przybywa więcej,
+enkoder należy wytrenować ponownie na nagraniach rozszerzonego słownika.
 
 System z tego rozdziału rozpoznaje nagrania zawierające pojedynczy, uprzednio wycięty
 znak. Rozdział~\ref{chap:realtime-recognition} opisuje, jak ten sam enkoder i indeks

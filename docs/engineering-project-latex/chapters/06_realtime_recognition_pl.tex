@@ -192,10 +192,9 @@ osiąganego w teście z kamerą (podrozdział~\ref{sec:realtime-performance}):
 w chwili $t$ strumień zawiera ostatnią klatkę nagrania wyświetloną do $t$.
 Klatki przechodzą przez metody z podrozdziałów~\ref{sec:realtime-segmentation}
 i~\ref{sec:realtime-window} klatka po klatce, z tym samym kodem co
-rozpoznawanie z kamery. Model to enkoder Transformer trenowany na zbiorze
-PJM (wariant~(b) z podrozdziału~\ref{sec:gloss-recognition-transfer}, jeden
-z pięciu podziałów walidacji krzyżowej) ze słownikiem z 200 klipów
-treningowych tego podziału.
+rozpoznawanie z kamery. Model to enkoder z podrozdziału~\ref{sec:gloss-recognition-final}:
+Transformer trenowany na zbiorze PJM (wariant~(b), jeden z pięciu podziałów
+walidacji krzyżowej) ze słownikiem z 200 klipów treningowych tego podziału.
 
 \textbf{Miary.} Ciąg decyzji każdego nagrania wyrównano z ciągiem glos
 z anotacji tak, by liczba zmian była najmniejsza (odległość edycyjna); przy

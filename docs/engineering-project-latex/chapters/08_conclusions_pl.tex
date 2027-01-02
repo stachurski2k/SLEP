@@ -21,9 +21,12 @@ zbudowane i działają razem:
         opisane nagrania, z których trening wycina klipy, a ocena
         rozpoznawania ciągłego korzysta z całych nagrań;
   \item enkoder Transformer uczony metrycznie, porównany z czterema
-        enkoderami rekurencyjnymi, osiągnął 91,11\% dokładności
-        wyszukiwania 1-NN na podzbiorze 32 glos zbioru ASL Citizen, a każda
-        klasa uzyskała czułość powyżej 0,75
+        enkoderami rekurencyjnymi, osiągnął średnio 90,7\% dokładności
+        wyszukiwania 1-NN w trzech przebiegach na podzbiorze 32 glos zbioru
+        ASL Citizen, a w analizowanym przebiegu każda klasa uzyskała czułość
+        powyżej 0,75; na własnym zbiorze 7 glos PJM model trenowany na PJM
+        rozpoznał 98,4\% klipów w walidacji krzyżowej, 94,1\% klipów osób
+        z zespołu pominiętych w treningu i 88,6\% klipów osoby spoza zespołu
         (rozdział~\ref{chap:isolated-gloss-recognition});
   \item rozpoznawanie ze strumienia kamery zamienia miganie 7 glos PJM na zapis
         glosowy: na nagraniach kilku glos migających pod rząd okno przesuwne w fazie
@@ -86,7 +89,14 @@ wizualnie lub ruchowo: ich embeddingi mogą znaleźć się bardzo blisko siebie
 w wielowymiarowej przestrzeni embeddingów indeksowanej przez FAISS, co zwiększa
 ryzyko pomylenia klas.
 Podmiana bazy pozwala zmieniać jej słownik bez ponownego trenowania enkodera,
-lecz sama nie poprawia rozdzielności takich klas. Obecne porównanie modeli
+lecz sama nie poprawia rozdzielności takich klas: glosy ASL dopisane bez treningu
+były rozpoznawane o około 20 punktów procentowych gorzej niż glosy z treningu,
+a każda obniżała accuracy pozostałych o około 0,6 punktu
+(podrozdział~\ref{sec:gloss-recognition-extension}). Ocena PJM na osobach
+nieobecnych w treningu objęła pięć osób z zespołu i jedną osobę spoza zespołu
+(14 klipów); wynik wyraźnie zależał od osoby (od 83 do 100\% w wariancie
+trenowanym na PJM), więc pięć osób nie wystarcza, by oszacować rozrzut dla
+szerszej grupy użytkowników. Obecne porównanie modeli
 jest ponadto ograniczone do podzbioru
 ASL Citizen obejmującego 32 glosy oraz do izolowanych, uprzednio wyodrębnionych
 znaków, a nie ciągłych wypowiedzi migowych.
@@ -173,7 +183,9 @@ w rozdziale~\ref{chap:realtime-recognition}. Wdrożone
 wyszukiwanie FAISS wspiera także elastyczne zmienianie słownika przez
 przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
 rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
-podobne.
+podobne. Trening enkodera na większej liczbie glos i osób, np. na całym zbiorze
+ASL Citizen, mógłby dać ogólniejszą przestrzeń osadzeń, a tym samym lepsze
+rozpoznawanie glos dopisanych bez treningu i nowych osób.
 
 W przypadku platformy do anotacji dalsze prace powinny obejmować uzupełnienie
 zarządzania kontami (zmiana i odzyskiwanie hasła, usuwanie kont), wydzielenie
