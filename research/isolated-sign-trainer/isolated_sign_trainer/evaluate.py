@@ -14,7 +14,7 @@ import torch.nn.functional as F
 import json
 
 from isolated_sign_trainer.data import (
-    GestureDataset, drop_short, fingerprint, kfold_splits, list_samples, resolve_features,
+    GestureDataset, drop_short, fingerprint, group_splits, kfold_splits, list_samples, resolve_features,
 )
 from isolated_sign_trainer.embeddings import (
     atomic_np_savez, checkpoint_model, eval_loader, get_embeddings, knn_predict, load_encoder,
@@ -49,7 +49,7 @@ def _training_fingerprint(checkpoint_path: Path) -> str | None:
 
 
 def evaluate(encoder_run: str, data: str, out: str, folds: int = 5, seed: int = 42,
-             variant: str | None = None) -> dict:
+             variant: str | None = None, groups: str | None = None) -> dict:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     checkpoint_path = _checkpoint_path(encoder_run)
     encoder, checkpoint = load_encoder(checkpoint_path, device)
@@ -61,7 +61,12 @@ def evaluate(encoder_run: str, data: str, out: str, folds: int = 5, seed: int = 
     same_data = _training_fingerprint(checkpoint_path) == data_fingerprint
     if same_data:
         print("UWAGA: enkoder był trenowany na tym samym zbiorze; wynik nie mierzy przenoszenia na nowe dane.")
-    splits, label_map = kfold_splits(samples, folds=folds, seed=seed)
+    if groups:
+        splits, label_map, group_names = group_splits(samples, groups)
+        folds = len(splits)
+    else:
+        splits, label_map = kfold_splits(samples, folds=folds, seed=seed)
+        group_names = None
     id_to_label = np.array(sorted(label_map, key=label_map.get))
 
     # Enkoder się nie zmienia, więc osadzenia liczymy raz dla całego zbioru.
@@ -104,6 +109,7 @@ def evaluate(encoder_run: str, data: str, out: str, folds: int = 5, seed: int = 
         "samples": len(samples),
         "classes": len(label_map),
         "fold_accuracy": fold_acc,
+        **({"fold_groups": group_names} if group_names else {}),
         "accuracy_mean": float(np.mean(fold_acc)),
         "accuracy_std": float(np.std(fold_acc, ddof=1)) if folds > 1 else 0.0,
         "accuracy_pooled": float((predictions == labels).mean()),

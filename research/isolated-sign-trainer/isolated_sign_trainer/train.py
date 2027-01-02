@@ -56,6 +56,8 @@ class TrainConfig:
     out: str                                # katalog przebiegu
     model: str = "transformer"
     seed: int = 42
+    # Ziarno podziału 80/20 (domyślnie = seed). Stałe przy kilku ziarnach: zmienia się tylko losowość treningu.
+    split_seed: int | None = None
     # MODEL
     input_dim: int = 144
     hidden_dim: int = 256
@@ -95,6 +97,10 @@ class TrainConfig:
     aug_mirror_prob: float = 0.5
     aug_dropout_prob: float = 0.03
     augment: bool = True
+    # ABLACJA (domyślnie jak w test_version): strata "multi_similarity" albo "softmax" (warstwa liniowa
+    # i entropia krzyżowa na osadzeniu), pominięte kroki przetwarzania wstępnego (data.PREPROCESS_STEPS)
+    loss: str = "multi_similarity"
+    preprocess_skip: tuple = ()
     # DOSTRAJANIE: katalog przebiegu albo plik checkpointu z wagami startowymi
     init: str | None = None
     # Nazwa wariantu w tabelach `compare` (domyślnie model, z dopiskiem przy dostrajaniu)
@@ -103,6 +109,30 @@ class TrainConfig:
     tags: dict = field(default_factory=dict)
     # Nadpisanie istniejącego katalogu przebiegu
     overwrite: bool = False
+
+
+class SoftmaxHead(torch.nn.Module):
+    """Ablacja: klasyfikator liniowy na osadzeniu (przed normalizacją) i entropia krzyżowa zamiast
+    straty Multi-Similarity. Enkoder, osadzenie i ocena 1-NN pozostają te same."""
+
+    def __init__(self, embedding_dim: int, classes: int):
+        super().__init__()
+        self.fc = torch.nn.Linear(embedding_dim, classes)
+
+    def forward(self, embedding, labels):
+        return F.cross_entropy(self.fc(embedding), labels)
+
+
+@torch.no_grad()
+def softmax_accuracy(model, head, loader, device) -> float:
+    """Accuracy klasyfikatora softmax (argmax), dla porównania z 1-NN na tych samych osadzeniach."""
+    module = head.module if isinstance(head, AveragedModel) else head
+    correct = total = 0
+    for seq, labels in loader:
+        embedding, _ = model(seq.to(device))
+        correct += (module.fc(embedding).argmax(1).cpu() == labels).sum().item()
+        total += len(labels)
+    return correct / max(total, 1)
 
 
 def _git_commit() -> str | None:
@@ -184,7 +214,8 @@ def train(config: TrainConfig, split=None) -> dict:
     features_dir = resolve_features(config.data)
     if split is None:
         train_paths, val_paths, label_map = build_splits(
-            str(features_dir), val_ratio=config.val_ratio, seed=SEED
+            str(features_dir), val_ratio=config.val_ratio,
+            seed=SEED if config.split_seed is None else config.split_seed,
         )
     else:
         train_paths, val_paths, label_map = split
@@ -214,9 +245,10 @@ def train(config: TrainConfig, split=None) -> dict:
         dropout_prob  = config.aug_dropout_prob,
     ) if config.augment else None
 
-    train_ds      = GestureDataset(train_paths, label_map, augmentor=augmentor)
-    val_ds        = GestureDataset(val_paths, label_map)
-    train_eval_ds = GestureDataset(train_paths, label_map)
+    skip = tuple(config.preprocess_skip)
+    train_ds      = GestureDataset(train_paths, label_map, augmentor=augmentor, preprocess_skip=skip)
+    val_ds        = GestureDataset(val_paths, label_map, preprocess_skip=skip)
+    train_eval_ds = GestureDataset(train_paths, label_map, preprocess_skip=skip)
 
     # P nie może przekraczać liczby glos (np. PJM ma 7 glos, a domyślne P=20).
     p_train = min(config.p_train, len(set(train_ds.labels)))
@@ -248,7 +280,15 @@ def train(config: TrainConfig, split=None) -> dict:
         model.load_state_dict(init_model.state_dict())
         print(f"Wagi startowe: {_checkpoint_path(config.init)}")
     criterion = losses.MultiSimilarityLoss(alpha=config.ms_alpha, beta=config.ms_beta, base=config.ms_base)
-    optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate)
+    head = ema_head = None
+    if config.loss == "softmax":
+        head = SoftmaxHead(model.embedding_head[-1].out_features, len(label_map)).to(DEVICE)
+        optimizer = torch.optim.Adam([*model.parameters(), *head.parameters()], lr=config.learning_rate)
+        ema_head = AveragedModel(head, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(config.ema_decay))
+    elif config.loss == "multi_similarity":
+        optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate)
+    else:
+        raise ValueError(f"Nieznana strata: {config.loss}")
     ema_model = AveragedModel(
         model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(config.ema_decay)
     )
@@ -279,6 +319,7 @@ def train(config: TrainConfig, split=None) -> dict:
 
     best_prediction = np.array([], dtype=np.int64)
     best_labels = np.array([], dtype=np.int64)
+    best_softmax_accuracy = float("nan")
     started = time.time()
 
     for epoch in range(1, config.epochs + 1):
@@ -296,7 +337,7 @@ def train(config: TrainConfig, split=None) -> dict:
 
             embeddings = F.normalize(embedding, dim=1)
 
-            loss_ms = criterion(embeddings, labels)
+            loss_ms = head(embedding, labels) if head is not None else criterion(embeddings, labels)
             rec_loss = F.mse_loss(reconstructed, seq)
 
             loss = loss_ms + config.rec_weight * rec_loss
@@ -308,6 +349,8 @@ def train(config: TrainConfig, split=None) -> dict:
 
             if epoch >= config.ema_start_epoch:
                 ema_model.update_parameters(model)
+                if ema_head is not None:
+                    ema_head.update_parameters(head)
 
             train_loss    += loss.item()
             train_batches += 1
@@ -317,6 +360,9 @@ def train(config: TrainConfig, split=None) -> dict:
         # ── VALIDATION LOOP ───────────────────────────────────────────────
         current_eval_model = ema_model if epoch >= config.ema_start_epoch else model
         current_eval_model.eval()
+        current_head = (ema_head if epoch >= config.ema_start_epoch else head) if head is not None else None
+        if current_head is not None:
+            current_head.eval()
 
         val_loss    = 0.0
         val_batches = 0
@@ -327,8 +373,11 @@ def train(config: TrainConfig, split=None) -> dict:
                 labels = labels.to(DEVICE)
 
                 embedding, reconstructed = current_eval_model(seq)
+                if current_head is not None:
+                    loss_ms = current_head(embedding, labels)
                 embedding = F.normalize(embedding, p=2, dim=1)
-                loss_ms = criterion(embedding, labels)
+                if current_head is None:
+                    loss_ms = criterion(embedding, labels)
                 rec_loss = F.mse_loss(reconstructed, seq)
                 loss = loss_ms + config.rec_weight * rec_loss
 
@@ -365,6 +414,8 @@ def train(config: TrainConfig, split=None) -> dict:
             best_epoch = epoch
             best_labels = val_labels.copy()
             best_prediction = val_prediction.copy()
+            if current_head is not None:
+                best_softmax_accuracy = softmax_accuracy(current_eval_model, current_head, val_eval_loader, DEVICE)
             model_state, model_state_source = export_model_state(current_eval_model)
 
             checkpoint = {
@@ -380,13 +431,14 @@ def train(config: TrainConfig, split=None) -> dict:
                     "num_layers": config.num_layers,
                     "dropout": config.dropout,
                     "normalize_embeddings": config.normalize_embeddings,
+                    **({"preprocess_skip": list(skip)} if skip else {}),
                 },
                 "metadata": {
                     "optimizer": "Adam",
                     "scheduler": "CosineAnnealingWarmRestarts",
                     "lr": config.learning_rate,
                     "min_lr": config.min_lr,
-                    "loss": "MultiSimilarityLoss",
+                    "loss": "MultiSimilarityLoss" if head is None else "CrossEntropy (softmax)",
                     "alpha": config.ms_alpha,
                     "beta": config.ms_beta,
                     "base": config.ms_base,
@@ -472,6 +524,9 @@ def train(config: TrainConfig, split=None) -> dict:
         "train_size": len(train_ds),
         "val_size": len(val_ds),
         "classes": len(label_map),
+        "loss": config.loss,
+        "preprocess_skip": list(skip),
+        **({"val_softmax_accuracy": best_softmax_accuracy} if head is not None else {}),
         "seconds": round(time.time() - started, 1),
         **{f"tag_{k}": v for k, v in config.tags.items()},
     }

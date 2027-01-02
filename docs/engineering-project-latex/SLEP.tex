@@ -101,14 +101,16 @@ do nagrywania, importu i anotacji nagrań z wyznaczaniem punktów charakterystyc
 dłoni i sylwetki (MediaPipe), narzędzie do treningu i publikacji modeli, usługę
 rozpoznawania oraz platformę do nauki języka migowego z ćwiczeniami sprawdzanymi
 przez kamerę. Pojedyncze glosy rozpoznaje enkoder uczony metrycznie wraz
-z wyszukiwaniem najbliższego wzorca w indeksie FAISS, dzięki czemu nową glosę można
+z wyszukiwaniem najbliższego wzorca w indeksie FAISS, dzięki czemu kilka nowych glos można
 dodać bez ponownego treningu. Spośród pięciu porównanych enkoderów najlepszy wynik,
-91,11\% dokładności na 32 glosach zbioru ASL Citizen, osiągnął Transformer. Na
+średnio 90,7\% dokładności w trzech przebiegach na 32 glosach zbioru ASL Citizen,
+osiągnął Transformer. Na
 własnym zbiorze 7 glos PJM (250 klipów, 5 osób) enkoder wytrenowany wyłącznie na
-ASL rozpoznał 87,2\% klipów, a po treningu na PJM 98,0\%. Rozpoznawanie ciągłe
+ASL rozpoznał 87,9\% klipów, a po treningu na PJM 98,4\%; dla osób nieobecnych
+w treningu było to 94,1\% (osoby z zespołu) i 88,6\% (osoba spoza zespołu). Rozpoznawanie ciągłe
 wykorzystuje okno przesuwne oceniane tylko w fazie migania; na nagraniach sekwencji
-glos uzyskało ono WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk między
-znakami.
+glos uzyskało ono WER ok. 0,14 zarówno przy płynnym miganiu, jak i przy opuszczaniu rąk
+między znakami, a u osoby spoza zespołu 0,17--0,21.
 
 \strDrNap{Słowa kluczowe}
 
@@ -128,14 +130,15 @@ for recording, importing and annotating videos with hand and body landmark
 extraction (MediaPipe), a tool for training and publishing models, a recognition
 service, and a sign language learning platform whose exercises are checked through
 the camera. Isolated glosses are recognised by a metric-learning encoder combined
-with nearest-neighbour search in a FAISS index, so a new gloss can be added without
+with nearest-neighbour search in a FAISS index, so a few new glosses can be added without
 retraining. Of the five encoders compared, the Transformer performed best, with
-91.11\% accuracy on 32 glosses of the ASL Citizen dataset. On a custom dataset of
+a mean accuracy of 90.7\% over three runs on 32 glosses of the ASL Citizen dataset. On a custom dataset of
 7 PJM glosses (250 clips, 5 signers), the encoder trained only on ASL recognised
-87.2\% of clips, and 98.0\% after training on PJM. Continuous recognition uses
+87.9\% of clips, and 98.4\% after training on PJM; for signers absent from training
+it recognised 94.1\% (team members) and 88.6\% (a signer outside the team). Continuous recognition uses
 a sliding window evaluated only during the signing phase; on recordings of gloss
-sequences it achieved a WER of 0.09 for fluent signing and 0.20 when the hands were
-lowered between signs.
+sequences it achieved a WER of about 0.14 both for fluent signing and when the hands were
+lowered between signs, and 0.17--0.21 for a signer outside the team.
 
 \strDrNap{Keywords}
 

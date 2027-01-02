@@ -80,6 +80,39 @@ def test_stream_sign_sequence(client, row):
     assert wer <= 0.34
 
 
+# Tempa strumienia jak przy wolnym łączu. MediaPipe działa na serwerze na każdej wysłanej klatce, więc
+# wynik obejmuje też śledzenie dłoni przy rzadkich klatkach (w odróżnieniu od oceny na gotowych punktach).
+STREAM_RATES = [2, 3, 5, 7.5, 10, 12.5]
+MIN_STREAM_RATE = 7.5  # od tego tempa sekwencje mają WER jak przy pełnym tempie (rozdział 7 pracy)
+
+
+@needs_recordings(SEQUENCES)
+@pytest.mark.parametrize("rate", STREAM_RATES)
+def test_stream_rate_limit(client, rate):
+    """Sekwencje glos przy ograniczonym tempie: WER wszystkich nagrań razem, zapisany do data/stream-rate.json.
+    Od MIN_STREAM_RATE rozpoznawanie ma działać; niższe tempa są tylko mierzone (przy 2-3 kl./s decyzji
+    praktycznie nie ma)."""
+    errors = glosses = decisions = 0
+    sent = []
+    for row in SEQUENCES:
+        frames, fps = read_frames(DATA / row["file"])
+        result = asyncio.run(stream_frames(frames, fps, max_fps=rate))
+        errors += round(word_error_rate(row["glosses"], result["labels"]) * len(row["glosses"]))
+        glosses += len(row["glosses"])
+        decisions += len(result["labels"])
+        sent.append(result["fps_sent"])
+    wer = errors / glosses
+    print(f"{rate} kl./s: WER {wer:.2f}, decyzje {decisions}/{glosses}, wysłane {np.mean(sent):.1f} kl./s")
+    path = DATA / "stream-rate.json"
+    results = json.loads(path.read_text()) if path.exists() else {}
+    results[f"{rate:g}"] = {"wer": wer, "errors": errors, "glosses": glosses, "decisions": decisions,
+                            "fps_sent": float(np.mean(sent))}
+    path.write_text(json.dumps(results, indent=1))
+    assert np.mean(sent) <= rate * 1.05
+    if rate >= MIN_STREAM_RATE:
+        assert wer <= 0.34
+
+
 def test_stream_without_hands_gives_no_decision(client):
     """5 s obrazu bez osoby: żadnej decyzji i żadnej wykrytej dłoni."""
     rng = np.random.default_rng(0)

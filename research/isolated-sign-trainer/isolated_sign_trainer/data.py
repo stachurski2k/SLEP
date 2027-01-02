@@ -10,6 +10,7 @@ detekcji). Taki katalog daje:
 ``build_splits`` i ``GestureDataset`` są przeniesione bez zmian z test_version/DataProcessing/data_split.py.
 """
 import hashlib
+import json
 import os
 import shutil
 import zipfile
@@ -20,7 +21,15 @@ import torch
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from torch.utils.data import Dataset
 
-from isolated_sign_trainer.preprocessing import preprocess
+from isolated_sign_trainer.preprocessing import (
+    Savitzky_Golay_filter,
+    hands_activity,
+    interpolate_position,
+    normalization,
+    preprocess,
+    remove_static_frames,
+    resample_sequence,
+)
 from isolated_sign_trainer.sequences import SEQUENCES_DIR, write_clip_features
 
 FEATURE_SIZE = 144
@@ -155,13 +164,64 @@ def kfold_splits(samples: list[tuple[str, str]], folds: int, seed: int = 42):
     return splits, label_map
 
 
+def video_id(path: str) -> int:
+    """Id nagrania w data-collection z nazwy klipu ``<wideo>_<klip>.npy``."""
+    return int(Path(path).stem.split("_")[0])
+
+
+def group_splits(samples: list[tuple[str, str]], groups_file: str | os.PathLike):
+    """Walidacja leave-one-group-out, np. jedna osoba migająca na zewnątrz w każdym fałdzie.
+
+    ``groups_file`` to JSON ``{"grupa": [[od, do], ...]}`` z zakresami id nagrań (włącznie). Fałdy idą
+    w kolejności nazw grup. Zwraca (splits, label_map, nazwy grup).
+    """
+    ranges = json.loads(Path(groups_file).read_text(encoding="utf-8"))
+    def group_of(path):
+        vid = video_id(path)
+        found = [g for g, spans in ranges.items() if any(lo <= vid <= hi for lo, hi in spans)]
+        if len(found) != 1:
+            raise ValueError(f"Nagranie {vid} ({path}) ma {len(found)} grup w {groups_file}; potrzebna dokładnie jedna.")
+        return found[0]
+    labels = sorted({label for _, label in samples})
+    label_map = {label: idx for idx, label in enumerate(labels)}
+    groups = [group_of(p) for p, _ in samples]
+    names = sorted(set(groups))
+    splits = [([s for s, g in zip(samples, groups) if g != name], [s for s, g in zip(samples, groups) if g == name])
+              for name in names]
+    return splits, label_map, names
+
+
+# ── przetwarzanie wstępne w ablacji ──────────────────────────────────────────────────────────
+
+# Kroki, które można pominąć w ablacji. Uzupełnianie braków i przeskalowanie do 60 klatek zostają zawsze.
+PREPROCESS_STEPS = ("normalization", "temporal_filter")
+
+
+def preprocess_ablation(sequence: np.ndarray, skip=(), target_len=60) -> np.ndarray:
+    """``preprocess`` z test_version bez wybranych kroków: ``normalization`` (przesunięcie do środka barków
+    i skala szerokością barków), ``temporal_filter`` (usuwanie statycznych klatek i filtr Savitzky-Golay).
+    Bez pominięć to dokładnie ``preprocess``."""
+    unknown = set(skip) - set(PREPROCESS_STEPS)
+    if unknown:
+        raise ValueError(f"Nieznane kroki przetwarzania: {sorted(unknown)}")
+    if not skip:
+        return preprocess(sequence, target_len=target_len)
+    seq = interpolate_position(hands_activity(sequence))
+    if "temporal_filter" not in skip:
+        seq = Savitzky_Golay_filter(remove_static_frames(seq))
+    if "normalization" not in skip:
+        seq = normalization(seq)
+    return resample_sequence(seq, target_len)
+
+
 # ── Dataset ─────────────────────────────────────────────────────────────────────────────────
 
 
 class GestureDataset(Dataset):
-    """Bez zmian z test_version: przetwarzanie wstępne przy wczytaniu, augmentacja przy pobraniu."""
+    """Jak w test_version: przetwarzanie wstępne przy wczytaniu, augmentacja przy pobraniu.
+    ``preprocess_skip`` (tylko ablacja) pomija kroki przetwarzania; domyślnie pełne ``preprocess``."""
 
-    def __init__(self, paths: list, label_map: dict, augmentor=None):
+    def __init__(self, paths: list, label_map: dict, augmentor=None, preprocess_skip=()):
         self.label_map = label_map
         self.augmentor = augmentor
         self.labels = []
@@ -172,7 +232,7 @@ class GestureDataset(Dataset):
             if seq.shape[0] == 0:
                 print(f"EMPTY FILE: {path}")
                 continue
-            seq = preprocess(seq, target_len=60)
+            seq = preprocess_ablation(seq, preprocess_skip, target_len=60)
             self.data.append(seq.astype(np.float32))
             self.labels.append(label_map[label_str])
 

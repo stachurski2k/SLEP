@@ -35,6 +35,8 @@ def publish(encoder_run: str, dest: str, language: str, index_data: str | None =
     model = checkpoint_model(checkpoint)
     if model != "transformer":
         raise ValueError(f"model-service wczytuje tylko enkoder Transformer, a ten checkpoint to {model}.")
+    if checkpoint["config"].get("preprocess_skip"):
+        raise ValueError("Enkoder z ablacji przetwarzania wstępnego: model-service liczy pełne przetwarzanie.")
 
     dest = Path(dest)
     (dest / "encoder").mkdir(parents=True, exist_ok=True)

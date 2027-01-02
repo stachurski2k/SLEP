@@ -58,6 +58,9 @@ Dwa katalogi robocze, oba poza gitem:
 | `release` | zip do wydania GitHub `models` (pobiera je model-service przy pierwszym starcie) | pakiet albo `<język>.zip` | zasób `<język>.zip` w wydaniu |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 | `continuous-eval` | ocena rozpoznawania ciągłego: segmentacja po pauzie, segmentacja po ruchu, okno przesuwne | pakiet + zipy `sequences` z nagraniami kilku glos pod rząd | [wyniki](#ocena-ciągła-continuous-eval) w `--out` |
+| `baseline` | metody bazowe bez uczenia: 1-NN na przetworzonych sekwencjach | zbiór (ten sam podział 80/20 co `train`) | `--out/metrics.json` |
+| `new-glosses` | dopisywanie glos spoza treningu do słownika bez treningu: accuracy starych i nowych glos | przebiegi enkoderów + ich zbiór treningowy + zbiór z nowymi glosami | `--out/new-glosses.json`, `asl-new-glosses.pdf` |
+| `external-eval` | walidacja na osobie spoza treningu: klipy izolowane i nagrania ciągłe, bez doboru na nich; nagrania bez migania (fałszywe decyzje) | przebieg albo pakiet + zipy nowej osoby + `best_params.json` z `continuous-eval` | [wyniki](#walidacja-na-osobie-spoza-treningu-external-eval) w `--out` |
 
 ## Scenariusze
 
@@ -76,7 +79,43 @@ uv run isolated-sign-trainer thesis-figures runs/asl-dc9/*/seed42 --out runs/fig
 #      confusion-matrix, recall-per-class, tsne, pos-neg-distances, lr-schedule (Transformer, --main)
 ```
 
-Kilka ziaren (`--seeds 1 2 3`) daje w `compare` średnią ± odchylenie dla każdego enkodera.
+Kilka ziaren daje w `compare` średnią ± odchylenie dla każdego enkodera. Z `--split-seed 42` podział 80/20 jest
+ten sam dla wszystkich ziaren, więc rozrzut pochodzi tylko z losowości treningu (bez tego ziarno zmienia też
+podział):
+
+```bash
+uv run isolated-sign-trainer train --data data/dc/ASL-CUSTOM32-*.zip --out runs/asl-dc9 --model all \
+    --seeds 43 44 --split-seed 42
+uv run isolated-sign-trainer compare runs/asl-dc9/*/seed* --out runs/compare/asl-dc9-seeds
+```
+
+Ablacja (Transformer, jeden element naraz, te same ziarna i podział) i metody bazowe bez uczenia:
+
+```bash
+ASL=data/dc/ASL-CUSTOM32-*.zip; A="--data $ASL --seeds 42 43 44 --split-seed 42"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-rec --rec-weight 0 --variant "bez rekonstrukcji"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-augment --no-augment --variant "bez augmentacji"
+uv run isolated-sign-trainer train $A --out runs/ablation/softmax --loss softmax --variant "softmax"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-norm --skip-preprocess normalization \
+    --variant "bez normalizacji"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-filter --skip-preprocess temporal_filter \
+    --variant "bez filtracji czasowej"
+uv run isolated-sign-trainer baseline --data $ASL --out runs/ablation/baseline --split-seed 42
+uv run isolated-sign-trainer compare runs/asl-dc9/transformer/seed* runs/ablation/*/transformer/seed* \
+    --out runs/compare/ablation
+```
+
+Dopisywanie glos spoza treningu (rysunek „asl-new-glosses” w rozdziale 5): glosy zbioru `--new` obecne
+w treningu są pomijane, a pozostałe dopisywane do słownika części treningowej po jednej, w 10 losowych
+kolejnościach na fałd (5 fałdów nagrań nowych glos: wzorce i zapytania) i enkoder.
+
+```bash
+uv run isolated-sign-trainer new-glosses --encoders runs/asl-dc9/transformer/seed* --data $ASL \
+    --new data/dc/ASL-TOP32-<data>-export<id>_sequences.zip --out runs/new-glosses
+```
+
+W wariancie `softmax` `val_accuracy` to nadal 1-NN na osadzeniach (jak w pozostałych), a accuracy samego
+klasyfikatora jest w `metrics.json` jako `val_softmax_accuracy`.
 
 ### Wyniki do rozdziału 5: PJM i transfer z ASL
 
@@ -104,8 +143,42 @@ uv run isolated-sign-trainer thesis-figures --eval runs/pjm/a-asl-frozen --out r
 #   -> pjm-confusion-matrix, pjm-tsne, pjm-shots
 ```
 
+Kolejne ziarna przy tych samych fałdach: `--seeds 43 44 --split-seed 42` (wyniki w `<out>/transformer/seed<n>/fold<i>/`).
+
 Rysunki do pracy kopiuje się ręcznie z `runs/figures/*.pdf` do
 `docs/engineering-project-latex/figures/train-results/`.
+
+### Walidacja na osobie spoza treningu (rozdziały 5 i 6)
+
+Klipy izolowane i nagrania ciągłe osoby, której nie ma w zbiorze treningowym. Model i parametry są gotowe:
+nic nie jest dobierane na tych nagraniach.
+
+```bash
+# słownik = osadzenia treningowe przebiegu (jak model-service); parametry ciągłe all_data z continuous-eval
+uv run isolated-sign-trainer external-eval --package runs/pjm/b-scratch/fold1 \
+    --isolated data/dc/<klipy>_sequences.zip --continuous data/dc/<ciągłe>_sequences.zip \
+    --params runs/continuous/pjm/best_params.json --out runs/external/b-scratch/fold1 --variant "tylko PJM"
+# enkoder ASL bez douczania: najpierw pakiet ze słownikiem z klipów PJM
+uv run isolated-sign-trainer publish --encoder runs/asl-dc9/transformer/seed42 --to runs/packages/asl-pjm \
+    --language pjm --index-data $PJM
+uv run isolated-sign-trainer external-eval --package runs/packages/asl-pjm --isolated data/dc/<klipy>.zip \
+    --out runs/external/a-asl-frozen/seed42 --variant "ASL bez douczania"
+# średnia ± odchylenie po przebiegach (część izolowana)
+uv run isolated-sign-trainer compare $(find runs/external -name metrics.json -printf "%h ") --out runs/compare/external
+```
+
+Osoby z zespołu jedna po drugiej poza treningiem (leave-one-signer-out): `--groups` z plikiem JSON, który
+przypisuje zakresy id nagrań w DC (pierwsza liczba w nazwie klipu `<wideo>_<klip>.npy`) do osób. Plik trzymaj
+w `data/` (poza repozytorium) i oznaczaj osoby literami, bez imion.
+
+```bash
+# data/pjm-signers.json: {"A": [[16, 54]], "B": [[55, 59], [133, 136]], ...}
+uv run isolated-sign-trainer evaluate --encoder runs/asl-dc9/transformer/seed42 --data $PJM \
+    --out runs/loso/a-asl-frozen-seed42 --groups data/pjm-signers.json --variant "ASL bez douczania (LOSO)"
+uv run isolated-sign-trainer train --data $PJM --out runs/loso/b-scratch-seed42 --groups data/pjm-signers.json \
+    --seeds 42 --variant "tylko PJM (LOSO)"
+#   -> runs/loso/b-scratch-seed42/fold<i>/ (metrics.json: tag_group = osoba w walidacji)
+```
 
 ### Publikacja i test z kamerą
 
@@ -165,6 +238,16 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
   jednym modelu albo ziarnie wyniki trafiają do `<out>/<model>/seed<n>/`, przy jednym prosto do `<out>/`.
 - `--folds k`: k-krotna walidacja krzyżowa (podział warstwowy po glosach) zamiast 80/20; każdy podział w
   `<out>/fold<i>/`.
+- `--groups <plik.json>`: walidacja leave-one-group-out zamiast `--folds` (np. jedna osoba migająca poza
+  treningiem w każdym fałdzie); plik `{"grupa": [[od, do], ...]}` z zakresami id nagrań, fałdy w kolejności
+  nazw grup. Nagranie bez grupy albo w dwóch grupach to błąd.
+- `--loss softmax` (ablacja): warstwa liniowa i entropia krzyżowa na osadzeniu zamiast straty Multi-Similarity;
+  wybór epoki i `val_accuracy` nadal przez 1-NN, accuracy klasyfikatora w `val_softmax_accuracy`.
+- `--skip-preprocess normalization temporal_filter` (ablacja): pomija przesunięcie i skalowanie względem barków
+  albo usuwanie statycznych klatek z filtrem Savitzky-Golay (`preprocess_ablation` w `data.py`; `preprocessing.py`
+  zostaje kopią z `test_version`). Takiego enkodera `publish` nie przyjmie.
+- `--split-seed n`: ziarno podziału (80/20 albo fałdów), domyślnie równe ziarnu treningu. Stałe przy kilku
+  `--seeds` daje te same dane walidacyjne we wszystkich przebiegach.
 - `--init <przebieg>`: dostrajanie z wag innego przebiegu.
 - `--epochs`, `--lr`, `--rec-weight` (domyślnie 0,25), `--no-augment`: zmiany względem stałych z
   `test_version/TrainModel/train.py` (`TrainConfig` w `train.py`).
@@ -174,7 +257,7 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
 
 **`evaluate`**
 - `--encoder` (przebieg, pakiet albo `best_encoder.pt`), `--data`, `--out` (wymagane).
-- `--folds` (domyślnie 5), `--seed` (42), `--variant`.
+- `--folds` (domyślnie 5), `--seed` (42), `--groups` (jak w `train`, zamiast `--folds`), `--variant`.
 - W każdym podziale słownik to część zbioru, a reszta jest rozpoznawana 1-NN. Ostrzega, gdy enkoder był
   trenowany na ocenianym zbiorze.
 - `--shots 1 2 5 …` i `--repeats` (domyślnie 20): accuracy przy k losowych wzorcach na glosę.
@@ -203,6 +286,21 @@ poprzedni model tego języka.
 
 **`continuous-eval`**: `--package`, `--data P1=<zip> P2=<zip>` (nazwa protokołu i eksport `sequences`), `--out`,
 `--fps` (tempo strumienia, 12,5 jak w teście z kamerą), `--compare-fps` (domyślnie 30), `--methods`.
+
+**`baseline`**: `--data`, `--out`, `--split-seed` (42). 1-NN (odległość euklidesowa) na sekwencjach po pełnym
+przetwarzaniu wstępnym: cała sekwencja 60 × 144 spłaszczona do wektora (`val_accuracy_sequence`) i średnia po czasie
+(`val_accuracy_time_mean`).
+
+**`external-eval`**: `--package` (przebieg albo pakiet), `--out`, co najmniej jedno z `--isolated <zip>` i
+`--continuous <zip>` i `--rest <zip>`; przy `--continuous` i `--rest` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia
+`all_data` dla każdej metody i tempa). `--rest`: nagrania bez migania (spoczynek, drobne ruchy); DC eksportuje
+tylko nagrania z klipem, więc każde ma jeden klip na całą długość, a jego glosa jest pomijana. `--fps`,
+`--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`. `--params-fps 12.5`: przy każdym tempie
+parametry dobrane dla 12,5 kl./s (jedno ustawienie jak w model-service); z `--compare-fps 2 3 5 7.5 10 20 30` daje
+zależność wyniku od tempa strumienia (rozdział 6, minimalne tempo).
+
+**`new-glosses`**: `--encoders` (przebiegi), `--data` (ich zbiór treningowy), `--new`, `--out`, `--split-seed` (42),
+`--folds` (5), `--orders` (10).
 
 **`extract`**: `--videos`, `--out`, `--mediapipe` (katalog z `hand_landmarker.task` i
 `pose_landmarker_full.task`), `--workers`.
@@ -314,7 +412,7 @@ Nagrania z eksportu `sequences` (kilka glos pod rząd, każda oznaczona klipem w
 (w chwili t bierze się ostatnią klatkę nagrania wyświetloną do t, jak w kamerze) i przechodzą klatka po klatce
 przez `GestureSegmenter` (segmentacja po pauzie), `MotionSegmenter` (segmentacja po zatrzymaniu nadgarstków, nowa),
 `SlidingWindowRecognizer` (okno przesuwne) i `PhaseGatedWindowRecognizer` (`faza`: okno oceniane tylko w fazie
-migania, gdy uniesiony nadgarstek się rusza; tak działa `model-service`). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
+migania, gdy nadgarstek się rusza; tak działa `model-service`). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
 remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
 
 - Parametry są w sekundach (`GRIDS` w `continuous.py`) i przeliczane na klatki dla tempa strumienia. Wariant
@@ -333,11 +431,30 @@ remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
 └─ config.json       pakiet, dane, siatki, tolerancja
 ```
 
+### Walidacja na osobie spoza treningu (`external-eval`)
+
+Klipy izolowane są osadzane enkoderem i rozpoznawane metodą 1-NN w słowniku modelu (indeks FAISS, podobieństwo
+kosinusowe, jak w model-service). Nagrania ciągłe przechodzą przez te same metody co w `continuous-eval`,
+z ustawieniami `all_data` z `--params`, przy `--fps` i `--compare-fps`.
+
+```
+<out>/
+├─ metrics.json      kind=external: accuracy_mean (izolowane), wyniki per glosa, lista błędów,
+│                    continuous_results (metoda@tempo: parametry, WER, zamiany, usunięcia, wstawienia),
+│                    rest_results (metoda@tempo: fałszywe decyzje, minuty nagrań, decyzje na minutę, na nagranie)
+├─ isolated.csv      klip, glosa, rozpoznana glosa, podobieństwo
+├─ continuous.csv    wiersz na glosę z anotacji i na wstawienie (jak decisions.csv), z tempem i metodą
+└─ rest.csv          wiersz na każdą decyzję w nagraniach bez migania
+```
+
+`compare` zestawia część izolowaną wielu przebiegów (grupy po `variant`), jak wyniki `evaluate`.
+
 ## Jak czytać wyniki
 
 - Walidacja służy jednocześnie do wyboru najlepszej epoki i do raportowania wyniku, a podział jest losowy w
   obrębie glosy, więc te same osoby mogą być w obu częściach. Wyniki są górnym oszacowaniem skuteczności dla
-  nowych osób. Dotyczy to też `--folds`.
+  nowych osób. Dotyczy to też `--folds`. Z `--groups` osoba walidacyjna nie występuje w treningu, ale nadal
+  wybiera najlepszą epokę; porównuj też accuracy z ostatniej epoki (`training_logs.npz`, `val_acc[-1]`).
 - W eksporcie z data-collection jedno nagranie może mieć kilka klipów tej samej glosy, a podział jest po
   klipach, więc klipy z jednego nagrania mogą trafić do obu części.
 - Jedno ziarno: na zbiorze ASL jedna próbka walidacyjna to ok. 0,44 pp, więc różnice o kilka próbek między

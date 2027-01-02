@@ -21,15 +21,19 @@ zbudowane i działają razem:
         opisane nagrania, z których trening wycina klipy, a ocena
         rozpoznawania ciągłego korzysta z całych nagrań;
   \item enkoder Transformer uczony metrycznie, porównany z czterema
-        enkoderami rekurencyjnymi, osiągnął 91,11\% dokładności
-        wyszukiwania 1-NN na podzbiorze 32 glos zbioru ASL Citizen, a każda
-        klasa uzyskała czułość powyżej 0,75
+        enkoderami rekurencyjnymi, osiągnął średnio 90,7\% dokładności
+        wyszukiwania 1-NN w trzech przebiegach na podzbiorze 32 glos zbioru
+        ASL Citizen, a w analizowanym przebiegu 18 z 32 glos rozpoznano
+        bezbłędnie, a najniższa czułość wyniosła 0,67; na własnym zbiorze 7 glos PJM model trenowany na PJM
+        rozpoznał 98,4\% klipów w walidacji krzyżowej, 94,1\% klipów osób
+        z zespołu pominiętych w treningu i 88,6\% klipów osoby spoza zespołu
         (rozdział~\ref{chap:isolated-gloss-recognition});
   \item rozpoznawanie ze strumienia kamery zamienia miganie 7 glos PJM na zapis
         glosowy: na nagraniach kilku glos migających pod rząd okno przesuwne w fazie
-        migania osiągnęło WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk
-        między znakami, a segmentacja po pauzie przy płynnym miganiu gubiła
-        większość znaków; czas odpowiedzi serwera wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
+        migania osiągnęło WER ok. 0,14 zarówno przy płynnym miganiu, jak i przy
+        opuszczaniu rąk między znakami, a u osoby spoza zespołu 0,17--0,21;
+        segmentacja po pauzie przy płynnym miganiu gubiła większość znaków; serwer potrzebował ok. 30--35~ms na klatkę, a czas odpowiedzi
+        w obie strony przez tunel SSH wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
         rozpoznawana z kamery przez usługę \texttt{model-service}; działy kursu
@@ -59,13 +63,13 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 4 & \raggedright Specyfikacja modułów zbierania danych & \raggedright zrealizowany & \raggedright Format wideo H.264 z czasami klatek, wymagania sprzętowe \tabularnewline
       \raggedright 5 & \raggedright Moduł zbierania danych (wideo i zdjęcia) & \raggedright zrealizowany & \raggedright Wyłącznie wideo, z uzasadnieniem w podrozdziale~\ref{sec:concept-decisions} \tabularnewline
       \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Moduł anotacji wykrywa dłonie w każdej klatce, a granice klipów wyznacza anotator (uzasadnienie w podrozdziale~\ref{sec:annotation-standard}); automatyczne wykrywanie aktywności działa w rozpoznawaniu ze strumienia (podrozdział~\ref{sec:realtime-segmentation}) \tabularnewline
-      \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
+      \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright częściowo (słowa) & \raggedright Pięć enkoderów na zbiorze ASL Citizen, badania ablacyjne i metody bazowe; model wytrenowany także na zbiorze PJM; liter alfabetu palcowego nie badano \tabularnewline
       \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Trzy kryteria aktywności (obecność dłoni, zatrzymanie ruchu, faza migania) porównane na 28 nagraniach ciągłych (podrozdział~\ref{sec:realtime-experiments}) \tabularnewline
-      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
+      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER ok. 0,14 przy płynnym miganiu i przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
-      \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
-      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczba klatek na sekundę (podrozdział~\ref{sec:realtime-performance}) oraz skuteczność metod przy 12,5 i 30 klatkach na sekundę; czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
-      \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright zrealizowany & \raggedright Testy platformy edukacyjnej razem z \texttt{model-service} na prawdziwych modelach i nagraniach PJM, w tym scenariusz lekcji w przeglądarce (podrozdział~\ref{sec:edu-platform-verification}) \tabularnewline
+      \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright częściowo (słowa) & \raggedright Dokładność 1-NN z trzech ziaren, czułość klas, macierze pomyłek, ocena z pominięciem jednej osoby (LOSO) i na osobie spoza zespołu; liter nie walidowano \tabularnewline
+      \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji, czas odpowiedzi serwera i skuteczność przy 2--30 kl./s; metoda wymaga ok. 5 kl./s (podrozdział~\ref{sec:realtime-performance}); czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
+      \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright zrealizowany & \raggedright Platforma z \texttt{model-service} na prawdziwych modelach i nagraniach PJM: scenariusz lekcji w przeglądarce i minimalne tempo strumienia, ok. 7,5 kl./s (podrozdział~\ref{sec:edu-platform-verification}) \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -86,7 +90,14 @@ wizualnie lub ruchowo: ich embeddingi mogą znaleźć się bardzo blisko siebie
 w wielowymiarowej przestrzeni embeddingów indeksowanej przez FAISS, co zwiększa
 ryzyko pomylenia klas.
 Podmiana bazy pozwala zmieniać jej słownik bez ponownego trenowania enkodera,
-lecz sama nie poprawia rozdzielności takich klas. Obecne porównanie modeli
+lecz sama nie poprawia rozdzielności takich klas: glosy ASL dopisane bez treningu
+były rozpoznawane o około 20 punktów procentowych gorzej niż glosy z treningu,
+a każda obniżała accuracy pozostałych o około 0,6 punktu
+(podrozdział~\ref{sec:gloss-recognition-extension}). Ocena PJM na osobach
+nieobecnych w treningu objęła pięć osób z zespołu i jedną osobę spoza zespołu
+(14 klipów); wynik wyraźnie zależał od osoby (od 83 do 100\% w wariancie
+trenowanym na PJM), więc pięć osób nie wystarcza, by oszacować rozrzut dla
+szerszej grupy użytkowników. Obecne porównanie modeli
 jest ponadto ograniczone do podzbioru
 ASL Citizen obejmującego 32 glosy oraz do izolowanych, uprzednio wyodrębnionych
 znaków, a nie ciągłych wypowiedzi migowych.
@@ -120,15 +131,16 @@ Ograniczenia rozpoznawania ze strumienia kamery
 (rozdział~\ref{chap:realtime-recognition}) i całego systemu:
 \begin{itemize}
   \item ocena na nagraniach ciągłych objęła 7 glos, jedną osobę migającą
-        i 56 wystąpień glos na protokół; nie wiadomo, czy nagrania tej osoby są
-        w zbiorze treningowym, więc wynik nie jest oceną na nowych osobach,
-        a różnica jednego, dwóch znaków zmienia WER o 2--4 punkty procentowe;
+        i 56 wystąpień glos na protokół; osoba ta nagrywała także zbiór treningowy,
+        więc wynik dotyczy osoby znanej modelowi, a różnica jednego, dwóch znaków zmienia WER o 2--4 punkty
+        procentowe; na osobie spoza zespołu metody sprawdzono tylko na 6 nagraniach
+        (24 glosy), w których jeden znak zmienia WER o ok. 4 punkty procentowe;
   \item sekwencje ułożono pod kątem pokrycia przejść między glosami, a nie jako
         naturalne wypowiedzi, co utrudniało płynne miganie;
-  \item nagrania prawie nie zawierają dłuższego spoczynku, więc fałszywych decyzji
-        przy rękach w spoczynku nie zmierzono liczbowo; progi fazy migania wybrano
-        jako najostrzejsze bez straty WER, a ich działanie w spoczynku sprawdzono
-        tylko w praktyce;
+  \item fałszywe decyzje poza miganiem zmierzono tylko na czterech 30-sekundowych
+        nagraniach jednej osoby; faza migania usuwa je przy nieruchomych rękach, ale
+        wyraźne ruchy niebędące znakami (sięganie po kubek, poprawianie włosów) nadal
+        dają ok. 3 fałszywe decyzje na 30~s;
   \item parametry dobrano na tych samych 28 nagraniach, na których je oceniono
         (walidacja krzyżowa po sekwencjach ogranicza, ale nie usuwa tego wpływu);
   \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
@@ -173,7 +185,9 @@ w rozdziale~\ref{chap:realtime-recognition}. Wdrożone
 wyszukiwanie FAISS wspiera także elastyczne zmienianie słownika przez
 przygotowanie nowego indeksu embeddingów uzyskanych tym samym enkoderem; nie
 rozwiązuje jednak problemu klas, których reprezentacje są do siebie zbyt
-podobne.
+podobne. Trening enkodera na większej liczbie glos i osób, np. na całym zbiorze
+ASL Citizen, mógłby dać ogólniejszą przestrzeń osadzeń, a tym samym lepsze
+rozpoznawanie glos dopisanych bez treningu i nowych osób.
 
 W przypadku platformy do anotacji dalsze prace powinny obejmować uzupełnienie
 zarządzania kontami (zmiana i odzyskiwanie hasła, usuwanie kont), wydzielenie

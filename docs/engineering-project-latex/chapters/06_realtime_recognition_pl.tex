@@ -5,9 +5,10 @@
 \section{Rozpoznawanie sekwencji glos w czasie rzeczywistym}
 \label{chap:realtime-recognition}
 
-Rozdział~\ref{chap:isolated-gloss-recognition} opisuje enkoder, który
-przekształca jeden klip z jednym znakiem w embedding i wyszukuje najbliższe
-nagranie referencyjne w indeksie FAISS. Kamera dostarcza jednak nieprzerwany
+Rozdział~\ref{chap:isolated-gloss-recognition} kończy się modelem, który rozpoznaje
+pojedynczy, wycięty znak: enkoder przekształca klip w embedding, a wyszukiwanie
+w indeksie FAISS zwraca najbliższe nagranie referencyjne
+(podrozdział~\ref{sec:gloss-recognition-final}). Kamera dostarcza jednak nieprzerwany
 strumień klatek, w którym znaki następują po sobie, przeplatają się
 z przejściami między nimi i z okresami spoczynku. Celem tego rozdziału jest
 zamiana takiego strumienia na zapis glosowy, czyli ciąg rozpoznanych glos,
@@ -20,9 +21,19 @@ lub spoczynek. Odpowiada na nie wykrywanie aktywności i segmentacja
 (podrozdział~\ref{sec:realtime-segmentation}). Drugie brzmi: \emph{co} jest
 migane, czyli którą glosę wskazuje fragment strumienia i kiedy wynik jest na
 tyle stabilny, by go zgłosić. Odpowiada na nie rozpoznawanie w oknie
-przesuwnym (podrozdział~\ref{sec:realtime-window}). Metody oceniono na
-nagraniach kilku glos migających pod rząd (podrozdziały~\ref{sec:realtime-method}
-i~\ref{sec:realtime-experiments}).
+przesuwnym (podrozdział~\ref{sec:realtime-window}).
+
+Po opisie potoku i metod (podrozdziały~\ref{sec:realtime-pipeline}
+i~\ref{sec:realtime-methods}) rozdział przedstawia sposób oceny
+(podrozdział~\ref{sec:realtime-method}), porównanie metod i analizę ich decyzji
+(podrozdziały~\ref{sec:realtime-experiments} i~\ref{sec:realtime-decisions}), wpływ
+elementów wybranej metody (podrozdział~\ref{sec:realtime-ablation}) i źródła błędów
+(podrozdział~\ref{sec:realtime-errors}), a następnie ocenę na osobie spoza zespołu
+i czas działania (podrozdziały~\ref{sec:realtime-external}
+i~\ref{sec:realtime-performance}). Wynikiem rozdziału jest metoda rozpoznawania
+strumienia z parametrami i zmierzoną skutecznością
+(podrozdział~\ref{sec:realtime-final}), wdrożona w usłudze rozpoznawania, z której
+korzysta platforma do nauki (rozdział~\ref{chap:educational-platform}).
 
 \subsection{Potok przetwarzania}
 \label{sec:realtime-pipeline}
@@ -50,7 +61,14 @@ strumienia, mierzonego jako mediana ostatnich odstępów między klatkami.
 Parametry wyrażone wprost w klatkach znaczyłyby co innego przy 12,5, a co
 innego przy 30 klatkach na sekundę.
 
-\subsection{Wykrywanie aktywności i segmentacja}
+\subsection{Metody}
+\label{sec:realtime-methods}
+
+Rozważono cztery metody: dwie segmentacje, które dzielą strumień na fragmenty
+rozpoznawane w całości, oraz dwa warianty okna przesuwnego, które rozpoznają
+strumień na bieżąco. Wszystkie korzystają z tego samego enkodera i indeksu.
+
+\subsubsection{Wykrywanie aktywności i segmentacja}
 \label{sec:realtime-segmentation}
 
 Wykrywanie aktywności rozstrzyga, kiedy osoba miga. Rozważono trzy kryteria,
@@ -98,7 +116,7 @@ pozostają w kadrze.
   \label{fig:realtime-methods}
 \end{figure}
 
-\subsection{Rozpoznawanie w oknie przesuwnym}
+\subsubsection{Rozpoznawanie w oknie przesuwnym}
 \label{sec:realtime-window}
 
 Okno przesuwne nie czeka na koniec znaku. Bufor przechowuje klatki z ostatnich
@@ -160,7 +178,7 @@ zestawia przeszukiwane i wybrane wartości.
   \end{minipage}
 \end{center}
 
-\subsection{Metodyka oceny}
+\subsection{Protokół oceny}
 \label{sec:realtime-method}
 
 \textbf{Nagrania ciągłe.} Do oceny nagrano zbiór sekwencji glos migających
@@ -178,7 +196,7 @@ między znakami. Każdą sekwencję nagrano w dwóch protokołach:
         przerwy 0,3--1,2~s, dłonie widoczne w 99\% klatek przerw).
 \end{itemize}
 Daje to 28 nagrań i 56 wystąpień glos na protokół. Wszystkie nagrania
-wykonała jedna osoba. Nagrania zebrano i opisano w platformie data-collection
+wykonała osoba B ze zbioru PJM (podrozdział~\ref{sec:gloss-recognition-pjm}). Nagrania zebrano i opisano w platformie data-collection
 (rozdział~\ref{chap:annotation-platform}): każda glosa ma klip z granicami
 znaku, a eksport zawiera całe nagrania razem z przejściami i granicami
 klipów (tabela~\ref{tab:export-formats}). W płynnym miganiu znaki są
@@ -192,10 +210,7 @@ osiąganego w teście z kamerą (podrozdział~\ref{sec:realtime-performance}):
 w chwili $t$ strumień zawiera ostatnią klatkę nagrania wyświetloną do $t$.
 Klatki przechodzą przez metody z podrozdziałów~\ref{sec:realtime-segmentation}
 i~\ref{sec:realtime-window} klatka po klatce, z tym samym kodem co
-rozpoznawanie z kamery. Model to enkoder Transformer trenowany na zbiorze
-PJM (wariant~(b) z podrozdziału~\ref{sec:gloss-recognition-transfer}, jeden
-z pięciu podziałów walidacji krzyżowej) ze słownikiem z 200 klipów
-treningowych tego podziału.
+rozpoznawanie z kamery.
 
 \textbf{Miary.} Ciąg decyzji każdego nagrania wyrównano z ciągiem glos
 z anotacji tak, by liczba zmian była najmniejsza (odległość edycyjna); przy
@@ -222,16 +237,41 @@ wybrano spośród ustawień fazy o najniższym WER na całym zbiorze najostrzejs
 czyli najrzadziej otwierające fazę (tabela~\ref{tab:realtime-parameters}),
 bo nagrania prawie nie zawierają spoczynku, w którym faza ma działać.
 
-\subsection{Wyniki}
+\textbf{Modele i ziarna.} Model to enkoder z podrozdziału~\ref{sec:gloss-recognition-final}:
+Transformer trenowany na zbiorze PJM (wariant~(b), jeden z pięciu podziałów
+walidacji krzyżowej) ze słownikiem z 200 klipów treningowych tego podziału. Tak
+jak w rozdziale~\ref{chap:isolated-gloss-recognition} całą ocenę, razem z doborem
+parametrów, powtórzono dla trzech modeli z tego samego podziału, trenowanych
+z ziarnami 42, 43 i 44. Wyniki podano jako średnią i odchylenie standardowe,
+a rysunki dla modelu z ziarnem 42, używanego w rozpoznawaniu z kamery.
+
+\textbf{Osoba spoza zespołu.} Osoba, która nagrała P1 i P2, nagrywała także zbiór
+treningowy PJM, a parametry są dobierane na innych sekwencjach tej samej osoby. Wyniki
+P1 i P2 dotyczą więc osoby znanej modelowi. Dlatego metody oceniono też na nagraniach osoby spoza
+zespołu, tej samej co w podrozdziale~\ref{sec:gloss-recognition-new-signers}:
+6 nagrań po ok. 16~s, po 4 glosy w każdym (24 wystąpienia glos), z opuszczaniem rąk
+między znakami (przerwy 1,7--3,1~s). Na tych nagraniach niczego nie dobierano:
+użyto tych samych modeli i parametrów wybranych na całym zbiorze P1 i P2. Dla okna
+w fazie migania wyniki są identyczne także przy parametrach fazy wdrożonych w usłudze
+rozpoznawania (tabela~\ref{tab:realtime-parameters}).
+
+\textbf{Nagrania bez migania.} Fałszywe decyzje poza miganiem zmierzono na czterech
+nagraniach po 30~s jednej osoby z zespołu, w których nie pojawia się żaden znak: ręce
+opuszczone w spoczynku, minimalne ruchy, wyraźne ruchy niebędące znakami (sięganie po
+kubek, poprawianie włosów, machanie) oraz siedzenie z rękami na kolanach, z dłońmi
+widocznymi w kadrze. Każda decyzja metody jest tu błędem. Użyto tych samych modeli
+i parametrów co dla osoby spoza zespołu.
+
+\subsection{Porównanie metod}
 \label{sec:realtime-experiments}
 
 Tabela~\ref{tab:realtime-test-results} zestawia wyniki przy 12,5 klatki na
-sekundę. Okno przesuwne z wybranymi parametrami rozpoznało poprawnie 51--52
-z 56 glos w obu protokołach. W oknie w fazie migania WER wyniósł $0{,}20$
-przy opuszczaniu rąk i $0{,}09$ przy płynnym miganiu. Segmentacja po pauzie
-dobrze radzi sobie z P1 (WER $0{,}21$), ale w P2 zgubiła 32 z 56 glos.
-Segmentacja po ruchu poprawiła wynik w P2 (31 z 56 glos zamiast 22), ale
-w P1 dodała 10 wstawień.
+sekundę. Oba warianty okna rozpoznają poprawnie 50--52 z 56 glos w obu protokołach,
+z WER $0{,}13$--$0{,}15$. Segmentacja po pauzie dobrze radzi sobie z P1 (WER
+$0{,}19$), ale w P2 gubi ok. 31 z 56 glos. Segmentacja po ruchu poprawia wynik w P2
+(31 z 56 glos zamiast 22), ale w P1 dodaje 10 wstawień. Różnice między metodami
+w P2 są kilkadziesiąt razy większe niż rozrzut między modelami, natomiast oba warianty
+okna mają w obu protokołach praktycznie ten sam WER.
 
 \begin{center}
   \begin{minipage}{\textwidth}
@@ -240,32 +280,45 @@ w P1 dodała 10 wstawień.
     \setlength{\tabcolsep}{4pt}
     \renewcommand{\arraystretch}{1.15}
     \captionof{table}{Wyniki na nagraniach ciągłych przy 12,5 klatki na sekundę (56 glos na protokół),
-      parametry wybrane w walidacji krzyżowej.
+      parametry wybrane w walidacji krzyżowej; średnie z trzech modeli (ziarna 42--44),
+      WER ze średnią $\pm$ odchyleniem standardowym.
       Z, U, W: zamiany, usunięcia, wstawienia. Czas decyzji to mediana czasu poprawnych decyzji od
       początku klipu.}
     \label{tab:realtime-test-results}
-    \begin{tabular}{p{3.4cm}p{1.6cm}p{1.8cm}p{1.2cm}p{0.7cm}p{0.7cm}p{0.7cm}p{1.6cm}}
+    \begin{tabular}{p{3.5cm}p{1.6cm}p{1.75cm}p{1.9cm}p{0.7cm}p{0.7cm}p{0.7cm}p{1.4cm}}
       \hline
       \raggedright\textbf{Metoda} & \raggedright\textbf{Protokół}
       & \raggedright\textbf{Poprawne} & \raggedright\textbf{WER} & \textbf{Z} & \textbf{U} & \textbf{W}
       & \raggedright\textbf{Czas [s]} \tabularnewline
       \hline
-      \raggedright Segmentacja po pauzie & P1 & 45 & 0,21 & 5 & 6 & 1 & 2,1 \tabularnewline
-      & P2 & 22 & 0,64 & 2 & 32 & 2 & 2,8 \tabularnewline
+      \raggedright Segmentacja po pauzie & P1 & 46{,}0 & 0{,}19\,$\pm$\,0{,}03 & 5{,}3 & 4{,}7 & 0{,}7 & 2{,}1 \tabularnewline
+      & P2 & 21{,}7 & 0{,}65\,$\pm$\,0{,}01 & 3{,}0 & 31{,}3 & 2{,}0 & 2{,}6 \tabularnewline
       \hline
-      \raggedright Segmentacja po ruchu & P1 & 46 & 0,36 & 6 & 4 & 10 & 1,7 \tabularnewline
-      & P2 & 31 & 0,48 & 5 & 20 & 2 & 1,6 \tabularnewline
+      \raggedright Segmentacja po ruchu & P1 & 47{,}3 & 0{,}33\,$\pm$\,0{,}02 & 4{,}7 & 4{,}0 & 10{,}0 & 1{,}7 \tabularnewline
+      & P2 & 31{,}3 & 0{,}48\,$\pm$\,0{,}01 & 4{,}7 & 20{,}0 & 2{,}0 & 1{,}6 \tabularnewline
       \hline
-      \raggedright Okno przesuwne & P1 & 52 & 0,21 & 1 & 3 & 8 & 1,2 \tabularnewline
-      & P2 & 52 & 0,11 & 1 & 3 & 2 & 0,9 \tabularnewline
+      \raggedright Okno przesuwne & P1 & 52{,}3 & 0{,}15\,$\pm$\,0{,}06 & 1{,}0 & 2{,}7 & 4{,}7 & 1{,}1 \tabularnewline
+      & P2 & 52{,}3 & 0{,}13\,$\pm$\,0{,}02 & 0{,}3 & 3{,}3 & 3{,}7 & 0{,}9 \tabularnewline
       \hline
-      \raggedright Okno w fazie migania & P1 & 51 & 0,20 & 1 & 4 & 6 & 1,3 \tabularnewline
-      & P2 & 52 & 0,09 & 1 & 3 & 1 & 1,1 \tabularnewline
+      \raggedright Okno w fazie migania & P1 & 51{,}0 & 0{,}15\,$\pm$\,0{,}04 & 1{,}0 & 4{,}0 & 3{,}7 & 1{,}4 \tabularnewline
+      & P2 & 50{,}0 & 0{,}14\,$\pm$\,0{,}04 & 1{,}7 & 4{,}3 & 1{,}7 & 1{,}0 \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
 \end{center}
 
+\textbf{Tempo strumienia.} Te same nagrania odtworzono także przy pełnym
+tempie ok. 30 klatek na sekundę. Parametry w sekundach dają podobny wynik:
+WER okna wynosi $0{,}17$ (P1) i $0{,}16$ (P2), a okna w fazie migania
+$0{,}15$ i $0{,}14$. Pogarsza się tylko segmentacja po ruchu w P2 ($0{,}57$).
+W badanym zakresie 12,5--30 klatek na sekundę wyrażenie parametrów w sekundach
+pozwala więc zachować jedno ustawienie okien; niższe tempa omawia
+podrozdział~\ref{sec:realtime-performance}.
+
+\subsection{Analiza decyzji}
+\label{sec:realtime-decisions}
+
+Rysunki w tym podrozdziale pokazują decyzje modelu z ziarnem 42.
 Oba warianty okna rozpoznają każdą glosę w 75--100\% wystąpień
 (rysunek~\ref{fig:realtime-accuracy}). Segmentacja po pauzie traci w P2
 większość znaków, bo kolejne glosy trafiają do jednego segmentu, który
@@ -325,34 +378,76 @@ po ok. 6~s, a oba warianty okna rozpoznają całą sekwencję.
   \label{fig:realtime-timeline}
 \end{figure}
 
-\textbf{Tempo strumienia.} Te same nagrania odtworzono także przy pełnym
-tempie ok. 30 klatek na sekundę. Parametry w sekundach dają podobny wynik:
-WER okna wynosi $0{,}20$ (P1) i $0{,}18$ (P2), a okna w fazie migania
-$0{,}20$ i $0{,}11$. Wyrażenie parametrów w sekundach sprawia więc, że
-ustawienie nie zależy od tempa strumienia.
 
-Do rozpoznawania z kamery wybrano okno w fazie migania z parametrami
-z tabeli~\ref{tab:realtime-parameters}: ma najniższy WER w obu protokołach,
-decyduje w trakcie znaku i nie zgłasza glos, gdy ręce są w spoczynku.
+\subsection{Wpływ elementów metody}
+\label{sec:realtime-ablation}
 
-\subsection{Analiza błędów}
+Aby sprawdzić, które elementy okna przesuwnego są potrzebne, zmieniano po jednym
+parametrze wybranego ustawienia (okno $1{,}2$~s, krok $0{,}16$~s, 3 z 4 zgodnych wyników,
+\texttt{score} $0{,}85$), a pozostałe zostawały bez zmian. Wyniki pochodzą z siatki
+parametrów przeliczonej na wszystkich nagraniach P1 i P2 razem (112 glos) dla trzech
+modeli, bez walidacji krzyżowej, więc służą do porównania wariantów, a nie jako ocena
+skuteczności (tabela~\ref{tab:realtime-ablation}).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Wpływ parametrów okna przesuwnego przy 12,5 klatki na sekundę: zmiana jednego
+      parametru względem wybranego ustawienia, P1 i P2 razem (112 glos); średnie z trzech modeli
+      (ziarna 42--44), WER ze średnią $\pm$ odchyleniem standardowym.}
+    \label{tab:realtime-ablation}
+    \begin{tabular}{p{6.4cm}p{2.2cm}p{1.1cm}p{1.1cm}p{1.1cm}}
+      \hline
+      \raggedright\textbf{Wariant} & \raggedright\textbf{WER} & \textbf{Z} & \textbf{U} & \textbf{W} \tabularnewline
+      \hline
+      \raggedright Wybrane ustawienie okna & 0{,}15\,$\pm$\,0{,}01 & 2{,}7 & 8{,}3 & 5{,}3 \tabularnewline
+      \raggedright Wybrane ustawienie w fazie migania & 0{,}14\,$\pm$\,0{,}01 & 2{,}7 & 8{,}3 & 4{,}3 \tabularnewline
+      \hline
+      \raggedright Długość okna $0{,}4$~s & 0{,}32\,$\pm$\,0{,}04 & 4{,}3 & 17{,}0 & 14{,}7 \tabularnewline
+      \raggedright Długość okna $0{,}8$~s & 0{,}13\,$\pm$\,0{,}02 & 1{,}0 & 5{,}7 & 8{,}3 \tabularnewline
+      \raggedright Długość okna $1{,}6$~s & 0{,}32\,$\pm$\,0{,}02 & 4{,}7 & 29{,}7 & 1{,}0 \tabularnewline
+      \hline
+      \raggedright Krok $0{,}08$~s & 0{,}16\,$\pm$\,0{,}03 & 2{,}3 & 3{,}3 & 12{,}7 \tabularnewline
+      \raggedright Krok $0{,}32$~s & 0{,}55\,$\pm$\,0{,}01 & 1{,}3 & 60{,}3 & 0{,}0 \tabularnewline
+      \hline
+      \raggedright 2 z 3 zgodnych wyników & 0{,}16\,$\pm$\,0{,}01 & 1{,}7 & 5{,}0 & 10{,}7 \tabularnewline
+      \hline
+      \raggedright Minimalny \texttt{score} $0{,}6$ & 0{,}19\,$\pm$\,0{,}03 & 3{,}7 & 5{,}3 & 12{,}0 \tabularnewline
+      \raggedright Minimalny \texttt{score} $0{,}75$ & 0{,}16\,$\pm$\,0{,}02 & 3{,}3 & 7{,}0 & 7{,}3 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Najsilniej na wynik wpływają długość okna i krok, czyli to, jaki fragment ruchu
+ocenia enkoder i jak szybko zbierają się zgodne wyniki. Okno $0{,}4$~s zawiera niemal
+nieruchome ułożenie rąk, które po resamplingu do 60 klatek trafia do enkodera
+trenowanego na klipach obejmujących cały znak: WER rośnie do $0{,}32$, przy
+kilkunastu wstawieniach i usunięciach. Okno $1{,}6$~s przy krótkich znakach płynnego
+migania obejmuje już część sąsiedniego znaku i gubi prawie 30 glos. Okna $0{,}8$
+i $1{,}2$~s dają podobny wynik ($0{,}13$ i $0{,}15$; różnica to ok. dwie glosy):
+krótsze okno zamienia usunięcia na wstawienia. Krok $0{,}32$~s sprawia, że trzy
+zgodne wyniki z czterech zbierają się dłużej, niż trwa znak, więc ponad połowa glos
+nie zostaje zgłoszona, a krok $0{,}08$~s częściej zgłasza przypadkowe wskazania
+w przejściach. Łagodniejszy wymóg zgodności (2 z 3) i niższy próg \texttt{score}
+zmniejszają liczbę usunięć, ale dwukrotnie zwiększają liczbę wstawień, więc nie
+poprawiają WER. Ograniczenie oceny do fazy migania nie zmienia WER na tych
+nagraniach (jedno wstawienie mniej), bo prawie nie zawierają one spoczynku; jej rolę
+pokazują nagrania bez migania (podrozdział~\ref{sec:realtime-errors}).
+
+\subsection{Źródła błędów}
 \label{sec:realtime-errors}
 
 \textbf{Przejścia między znakami.} Wstawienia okna zapadają prawie
-wyłącznie poza klipami, czyli w przejściu między znakami: 9 z 10 wstawień
-okna i 6 z 7 wstawień okna w fazie migania; najczęściej wskazywaną glosą
+wyłącznie poza klipami, czyli w przejściu między znakami (model z ziarnem 42: 9 z 10 wstawień
+okna i 6 z 7 wstawień okna w fazie migania); najczęściej wskazywaną glosą
 jest \texttt{DOBRY}. Ułożenia rąk mijane w drodze do znaku bywają podobne
-do innych glos. Długość okna decyduje o tym, ile takich ułożeń trafia do
-enkodera. Najlepsze ustawienie z oknem $0{,}4$~s ma WER $0{,}29$ (oba
-protokoły łącznie): krótkie okno zawiera niemal nieruchome ułożenie rąk,
-które po resamplingu do 60 klatek trafia do enkodera trenowanego na klipach
-obejmujących cały znak, więc wstawień da się uniknąć tylko kosztem
-zgubionych znaków (87 ze 112 rozpoznanych). Okna $0{,}8$ i $1{,}2$~s dają
-WER $0{,}15$ i $0{,}14$, a dłuższe okno $1{,}6$~s znów gorszy wynik ($0{,}20$),
-prawdopodobnie dlatego, że przy krótkich znakach płynnego migania obejmuje
-już część sąsiedniego znaku.
-Wymóg trzech zgodnych wyników z czterech odrzuca krótkie, przypadkowe
-wskazania.
+do innych glos. Ile takich ułożeń trafia do enkodera, decydują długość okna
+i wymóg zgodnych wyników (podrozdział~\ref{sec:realtime-ablation}): krótkie okno
+i łagodniejszy wymóg zgodności wyraźnie zwiększają liczbę wstawień.
 
 \textbf{Płynne miganie.} W P2 znaki są krótsze i przechodzą jeden w drugi,
 a dłonie nie opuszczają kadru. Segmentacja po pauzie nie ma wtedy granicy,
@@ -362,18 +457,99 @@ częściowo, bo prędkość nadgarstka w znakach i w przejściach jest podobna
 w przerwach). Zatrzymania zdarzają się też w środku znaku, co w P1 daje
 dodatkowe segmenty i wstawienia.
 
-\textbf{Ręce w spoczynku.} Nagrania kończą się ok. 2~s po ostatnim znaku,
-więc dłuższego spoczynku w ocenie nie ma. W rozpoznawaniu z kamery samo okno
+\textbf{Ręce w spoczynku.} Nagrania P1 i P2 kończą się ok. 2~s po ostatnim znaku,
+więc dłuższego spoczynku w nich nie ma. W rozpoznawaniu z kamery samo okno
 przesuwne zgłaszało jednak glosy także przy rękach opuszczonych na skraj
 kadru: dłonie były wykrywane, a nieruchome ułożenie rąk trafiało do enkodera
 jak znak. Migotanie wykrywania na krawędzi kadru czyściło blokadę etykiety,
-więc ta sama glosa pojawiała się kilka razy. Faza migania usuwa ten problem,
-bo nieruchome dłonie jej nie otwierają. Pierwsza wersja fazy wymagała
+więc ta sama glosa pojawiała się kilka razy. Nagrania bez migania
+(podrozdział~\ref{sec:realtime-method}) pozwalają to zmierzyć
+(tabela~\ref{tab:realtime-rest}).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Fałszywe decyzje w nagraniach bez migania (4 nagrania po 30~s): liczba decyzji
+      w nagraniu przy 12,5 klatki na sekundę i razem na minutę przy obu tempach; średnie z trzech
+      modeli (ziarna 42--44).}
+    \label{tab:realtime-rest}
+    \begin{tabular}{p{4.4cm}p{2.2cm}p{2.2cm}p{2.2cm}p{2.2cm}}
+      \hline
+      \raggedright\textbf{Nagranie} & \raggedright\textbf{Segmentacja po pauzie}
+      & \raggedright\textbf{Segmentacja po ruchu} & \raggedright\textbf{Okno przesuwne}
+      & \raggedright\textbf{Okno w fazie migania} \tabularnewline
+      \hline
+      \raggedright Ręce w spoczynku & 7{,}3 & 3{,}0 & 0{,}7 & 0{,}0 \tabularnewline
+      \raggedright Minimalne ruchy & 6{,}0 & 4{,}0 & 0{,}0 & 0{,}0 \tabularnewline
+      \raggedright Wyraźne ruchy (kubek, włosy, machanie) & 8{,}0 & 7{,}0 & 3{,}7 & 3{,}0 \tabularnewline
+      \raggedright Ręce na kolanach, dłonie w kadrze & 4{,}0 & 4{,}0 & 1{,}0 & 1{,}0 \tabularnewline
+      \hline
+      \raggedright Razem na minutę, 12,5 klatki/s & 12{,}7 & 9{,}0 & 2{,}7 & 2{,}0 \tabularnewline
+      \raggedright Razem na minutę, 30 klatek/s & 6{,}0 & 4{,}3 & 2{,}3 & 2{,}2 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Obie segmentacje zgłaszają kilka glos na każde 30~s bez migania, także przy rękach
+w spoczynku: wystarczy, że dłonie pojawiają się w kadrze, by powstał segment,
+który enkoder zawsze przypisuje najbliższej glosie. Okno w fazie migania nie zgłosiło
+żadnej glosy w spoczynku ani przy minimalnych ruchach, w żadnym z trzech modeli; samo
+okno przesuwne w jednym modelu zgłosiło w spoczynku dwie. Fałszywe decyzje okna w fazie
+migania zdarzają się przy wyraźnych ruchach, które otwierają fazę (średnio 3 na 30~s),
+i pojedynczo przy rękach na kolanach. Faza migania nie odróżnia więc znaku od innego
+ruchu rąk, ale usuwa decyzje, gdy ręce są nieruchome. Pierwsza wersja fazy wymagała
 dodatkowo, by nadgarstek był powyżej linii spoczynku ($0{,}8$ szerokości
 barków poniżej linii barków). Na nagraniach P1 i P2 linia nie zmieniała
-żadnej decyzji, ale w próbnych nagraniach osoby spoza zbioru odcinała znaki
+żadnej decyzji, ale w próbnych nagraniach osoby spoza zespołu
+(podrozdział~\ref{sec:realtime-external}) odcinała znaki
 migane nisko (\texttt{PRZEPRASZAM}, \texttt{DO}), więc kryterium położenia
 usunięto.
+
+\subsection{Osoba spoza zespołu}
+\label{sec:realtime-external}
+
+Na nagraniach osoby spoza zespołu (podrozdział~\ref{sec:realtime-method}) wszystkie
+metody uzyskały średnio WER $0{,}17$--$0{,}22$ (tabela~\ref{tab:realtime-external}),
+czyli średnio 4--5 błędów na 24 glosy. Jedna glosa zmienia tu WER o ok. $0{,}04$, więc różnice
+między metodami nie są istotne. Nagrania zawierają wyraźne przerwy z opuszczaniem rąk,
+dlatego segmentacja po pauzie działa tak dobrze jak w P1.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Wyniki na nagraniach osoby spoza zespołu (6 nagrań, 24 glosy), modele i parametry
+      bez zmian; WER ze średnią $\pm$ odchyleniem standardowym z trzech modeli (ziarna 42--44)
+      i zakres liczby poprawnie rozpoznanych glos.}
+    \label{tab:realtime-external}
+    \begin{tabular}{p{4.4cm}p{2.3cm}p{2.0cm}p{2.3cm}p{2.0cm}}
+      \hline
+      & \multicolumn{2}{l}{\textbf{12,5 klatki/s}} & \multicolumn{2}{l}{\textbf{30 klatek/s}} \tabularnewline
+      \raggedright\textbf{Metoda} & \raggedright\textbf{WER} & \raggedright\textbf{Poprawne}
+      & \raggedright\textbf{WER} & \raggedright\textbf{Poprawne} \tabularnewline
+      \hline
+      \raggedright Segmentacja po pauzie & 0{,}21\,$\pm$\,0{,}07 & 20 & 0{,}17\,$\pm$\,0{,}00 & 20 \tabularnewline
+      \raggedright Segmentacja po ruchu & 0{,}22\,$\pm$\,0{,}05 & 19--21 & 0{,}18\,$\pm$\,0{,}02 & 19--20 \tabularnewline
+      \raggedright Okno przesuwne & 0{,}21\,$\pm$\,0{,}00 & 19--22 & 0{,}18\,$\pm$\,0{,}02 & 20--23 \tabularnewline
+      \raggedright Okno w fazie migania & 0{,}18\,$\pm$\,0{,}02 & 19--20 & 0{,}17\,$\pm$\,0{,}00 & 20 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Okno w fazie migania osiąga na nowej osobie WER $0{,}17$--$0{,}21$, niewiele więcej
+niż w P1 i P2 ($0{,}14$--$0{,}15$), mimo że ani model, ani parametry nie były
+dobierane na jej nagraniach. W odróżnieniu od P1 i P2 błędy to głównie zamiany,
+a nie usunięcia i wstawienia: w każdym modelu 2--3 wystąpienia \texttt{PROSZĘ}
+rozpoznano jako \texttt{PRZEPRASZAM}. Rozpoznawanie znaku, a nie wyznaczanie jego
+granic, jest więc u nowej osoby głównym źródłem błędów, zgodnie z wynikami dla
+klipów izolowanych (podrozdział~\ref{sec:gloss-recognition-new-signers}).
 
 \subsection{Wydajność w czasie rzeczywistym}
 \label{sec:realtime-performance}
@@ -426,3 +602,70 @@ więc opóźnienie decyzji nie rośnie w czasie. Głównym kosztem obliczeniowym
 jest MediaPipe; enkoder jest mały i GPU skraca decyzję tylko nieznacznie.
 Okno $1{,}2$~s oceniane co $0{,}16$~s oznacza ok. 6 wywołań enkodera na
 sekundę, czyli ok. 25--40~ms obliczeń na sekundę strumienia.
+
+\textbf{Minimalne tempo strumienia.} Tempo zależy w praktyce od łącza, więc
+sprawdzono, ile klatek na sekundę potrzebuje sama metoda. Okno w fazie migania
+z parametrami dobranymi przy 12,5 klatki na sekundę odtworzono na nagraniach P1
+i P2 oraz na nagraniach osoby spoza zespołu przy tempach od 2 do 30 klatek na
+sekundę, trzema modelami (tabela~\ref{tab:realtime-rate}). Punkty charakterystyczne
+wyznaczono przy pełnym tempie nagrania i tylko przerzedzono, więc wynik pokazuje
+wymagania samej metody przy poprawnym śledzeniu dłoni.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{WER okna w fazie migania w zależności od tempa strumienia, parametry dobrane
+      przy 12,5 klatki na sekundę; średnia $\pm$ odchylenie standardowe z trzech modeli (ziarna
+      42--44). Okno i krok to wartości po zaokrągleniu do całych klatek.}
+    \label{tab:realtime-rate}
+    \begin{tabular}{p{2.2cm}p{1.6cm}p{1.6cm}p{2.5cm}p{2.5cm}p{2.5cm}}
+      \hline
+      \raggedright\textbf{Klatki na sekundę} & \raggedright\textbf{Klatek w oknie}
+      & \raggedright\textbf{Krok oceny [s]} & \raggedright\textbf{P1} & \raggedright\textbf{P2}
+      & \raggedright\textbf{Osoba spoza zespołu} \tabularnewline
+      \hline
+      2    & 2  & 0,50 & 0{,}76\,$\pm$\,0{,}01 & 0{,}73\,$\pm$\,0{,}02 & 0{,}86\,$\pm$\,0{,}02 \tabularnewline
+      3    & 4  & 0,33 & 0{,}57\,$\pm$\,0{,}02 & 0{,}48\,$\pm$\,0{,}02 & 0{,}60\,$\pm$\,0{,}02 \tabularnewline
+      5    & 6  & 0,20 & 0{,}15\,$\pm$\,0{,}01 & 0{,}13\,$\pm$\,0{,}03 & 0{,}29\,$\pm$\,0{,}00 \tabularnewline
+      7,5  & 9  & 0,13 & 0{,}15\,$\pm$\,0{,}04 & 0{,}10\,$\pm$\,0{,}03 & 0{,}17\,$\pm$\,0{,}04 \tabularnewline
+      10   & 12 & 0,20 & 0{,}22\,$\pm$\,0{,}03 & 0{,}15\,$\pm$\,0{,}01 & 0{,}31\,$\pm$\,0{,}02 \tabularnewline
+      12,5 & 15 & 0,16 & 0{,}15\,$\pm$\,0{,}04 & 0{,}12\,$\pm$\,0{,}04 & 0{,}18\,$\pm$\,0{,}02 \tabularnewline
+      20   & 24 & 0,15 & 0{,}14\,$\pm$\,0{,}04 & 0{,}15\,$\pm$\,0{,}04 & 0{,}17\,$\pm$\,0{,}00 \tabularnewline
+      30   & 36 & 0,17 & 0{,}15\,$\pm$\,0{,}04 & 0{,}14\,$\pm$\,0{,}03 & 0{,}17\,$\pm$\,0{,}00 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Poniżej 5 klatek na sekundę rozpoznawanie się załamuje: przy 3 klatkach na sekundę
+WER wynosi ok. $0{,}5$--$0{,}6$, a przy 2 ok. $0{,}75$. Błędy to prawie wyłącznie
+usunięcia. Okno zawiera wtedy tylko 2--4 klatki, a ocena zapada co $0{,}33$--$0{,}5$~s,
+więc trzy zgodne wyniki z czterech nie zbierają się w czasie trwania znaku, tak jak
+przy kroku $0{,}32$~s w tabeli~\ref{tab:realtime-ablation}. Od 5 klatek na sekundę
+WER mieści się w zakresie $0{,}10$--$0{,}31$, bez wyraźnego trendu. Gorszy wynik przy
+10 klatkach na sekundę wynika z zaokrąglenia kroku do dwóch klatek ($0{,}2$~s zamiast
+$0{,}16$~s), co opóźnia zbieranie zgodnych wyników. Metoda potrzebuje więc co
+najmniej ok. 5 klatek na sekundę przy poprawnie wyznaczonych punktach. Przy wolnym
+łączu MediaPipe dostaje jednak rzadsze klatki i gorzej śledzi dłonie: w testach całej
+platformy (podrozdział~\ref{sec:edu-platform-verification}) rozpoznawanie działa
+dopiero od ok. 7,5 klatki na sekundę.
+
+\subsection{Metoda wdrożona}
+\label{sec:realtime-final}
+
+Do rozpoznawania z kamery wybrano okno w fazie migania z parametrami
+z tabeli~\ref{tab:realtime-parameters}. Pod względem WER nie różni się ono od samego
+okna przesuwnego, ale decyduje w trakcie znaku, w P1 zgłasza mniej wstawień
+(średnio 3,7 wobec 4,7), a w nagraniach bez migania najmniej fałszywych decyzji
+(2,0 na minutę, żadnej przy rękach w spoczynku;
+podrozdział~\ref{sec:realtime-errors}). Po tej metodzie można się spodziewać WER
+ok. $0{,}14$ dla osoby obecnej w treningu, której nagrania posłużyły do doboru
+parametrów, i ok.
+$0{,}17$--$0{,}21$ dla nowej osoby, przy decyzji ok. 1,0--1,4~s od początku znaku
+oraz ok. 30~ms obliczeń serwera na klatkę; wymaga strumienia co najmniej ok. 7,5
+klatki na sekundę. Tę samą logikę realizuje usługa
+rozpoznawania (\texttt{model-service}), z której korzysta platforma do nauki
+języka migowego opisana w rozdziale~\ref{chap:educational-platform}.
