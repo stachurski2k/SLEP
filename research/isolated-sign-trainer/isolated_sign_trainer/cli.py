@@ -6,12 +6,14 @@ from isolated_sign_trainer.models import MODELS
 
 
 def _train(args):
-    from isolated_sign_trainer.data import kfold_splits, list_samples, resolve_features
+    from isolated_sign_trainer.data import group_splits, kfold_splits, list_samples, resolve_features
     from isolated_sign_trainer.train import TrainConfig, train
 
     models = list(MODELS) if "all" in args.model else list(dict.fromkeys(args.model))
     if args.folds is not None and args.folds < 2:
         raise SystemExit("--folds musi być co najmniej 2")
+    if args.folds and args.groups:
+        raise SystemExit("--folds i --groups wykluczają się")
     overrides = {k: v for k, v in {
         "epochs": args.epochs, "learning_rate": args.lr, "rec_weight": args.rec_weight, "init": args.init,
         "variant": args.variant,
@@ -29,17 +31,23 @@ def _train(args):
             run = Path(args.out)
             if len(models) > 1 or len(args.seeds) > 1:
                 run = run / model / f"seed{seed}"
-            if not args.folds:
+            if not args.folds and not args.groups:
                 train(TrainConfig(data=args.data, out=str(run), model=model, seed=seed,
                                   split_seed=args.split_seed, **overrides))
                 continue
             samples = list_samples(resolve_features(args.data))
-            split_seed = seed if args.split_seed is None else args.split_seed
-            splits, label_map = kfold_splits(samples, folds=args.folds, seed=split_seed)
+            if args.groups:
+                splits, label_map, names = group_splits(samples, args.groups)
+            else:
+                split_seed = seed if args.split_seed is None else args.split_seed
+                splits, label_map = kfold_splits(samples, folds=args.folds, seed=split_seed)
+                names = [None] * len(splits)
             for fold, (train_paths, val_paths) in enumerate(splits):
+                tags = {"fold": fold, "folds": len(splits)}
+                if names[fold] is not None:
+                    tags["group"] = names[fold]
                 config = TrainConfig(data=args.data, out=str(run / f"fold{fold}"), model=model, seed=seed,
-                                     split_seed=args.split_seed,
-                                     tags={"fold": fold, "folds": args.folds}, **overrides)
+                                     split_seed=args.split_seed, tags=tags, **overrides)
                 train(config, split=(train_paths, val_paths, label_map))
 
 
@@ -72,6 +80,8 @@ def main(argv=None):
                    help="ziarno podziału (80/20 albo fałdów); domyślnie = ziarno treningu. Stałe przy kilku "
                         "--seeds daje te same dane walidacyjne i zmienia tylko losowość treningu")
     p.add_argument("--folds", type=int, help="k-krotna walidacja krzyżowa zamiast podziału 80/20")
+    p.add_argument("--groups", help="JSON {grupa: [[od, do], ...]} z zakresami id nagrań: walidacja leave-one-group-out "
+                                    "(np. jedna osoba migająca poza treningiem w każdym fałdzie)")
     p.add_argument("--init", help="dostrajanie: katalog przebiegu albo checkpoint z wagami startowymi")
     p.add_argument("--epochs", type=int)
     p.add_argument("--lr", type=float)
@@ -96,6 +106,7 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--folds", type=int, default=5)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--groups", help="jak w train: leave-one-group-out zamiast --folds")
     p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: enkoder)")
     p.add_argument("--shots", nargs="+", type=int,
                    help="dodatkowo krzywa: accuracy przy k losowych nagraniach wzorcowych na glosę (shots.json)")
@@ -196,7 +207,8 @@ def main(argv=None):
         from isolated_sign_trainer.evaluate import evaluate
         if args.folds < 2:
             raise SystemExit("--folds musi być co najmniej 2")
-        evaluate(args.encoder, args.data, args.out, folds=args.folds, seed=args.seed, variant=args.variant)
+        evaluate(args.encoder, args.data, args.out, folds=args.folds, seed=args.seed, variant=args.variant,
+                 groups=args.groups)
         if args.shots:
             from isolated_sign_trainer.evaluate import shots_curve
             shots_curve(args.encoder, args.data, args.out, args.shots, args.repeats, args.folds, args.seed)

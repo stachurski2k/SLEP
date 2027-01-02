@@ -110,3 +110,43 @@ def test_softmax_ablation_trains_and_reports_both_accuracies(tmp_path):
                                 preprocess_skip=("normalization",), p_train=2, k_train=2, p_val=2, k_val=1))
     assert metrics["loss"] == "softmax" and metrics["preprocess_skip"] == ["normalization"]
     assert 0.0 <= metrics["val_softmax_accuracy"] <= 1.0
+
+
+# ── walidacja leave-one-group-out (osoba migająca poza treningiem) ───────────────────────────
+
+import json  # noqa: E402
+
+from isolated_sign_trainer.data import group_splits  # noqa: E402
+
+
+def test_group_splits_leave_one_signer_out(tmp_path):
+    data = tmp_path / "data"
+    for gloss in ("do", "dobry"):
+        (data / gloss).mkdir(parents=True)
+        for vid in (16, 60, 133, 140):
+            np.save(data / gloss / f"{vid}_{vid + 1}.npy", np.zeros((20, 144), dtype=np.float32))
+    groups = tmp_path / "groups.json"
+    groups.write_text(json.dumps({"B": [[55, 59], [133, 136]], "A": [[16, 54]], "C": [[60, 132], [137, 141]]}))
+    splits, label_map, names = group_splits(list_samples(data), groups)
+    assert names == ["A", "B", "C"] and label_map == {"do": 0, "dobry": 1}
+    val_ids = [sorted({int(p.split("/")[-1].split("_")[0]) for p, _ in val}) for _, val in splits]
+    assert val_ids == [[16], [133], [60, 140]]
+    for train_part, val in splits:
+        assert not set(train_part) & set(val) and len(train_part) + len(val) == 8
+    groups.write_text(json.dumps({"A": [[16, 54]]}))
+    with pytest.raises(ValueError):
+        group_splits(list_samples(data), groups)
+
+
+def test_train_with_groups_tags_each_fold(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    for gloss in ("do", "dobry"):
+        (data / gloss).mkdir(parents=True)
+        for vid in (1, 2, 3):
+            np.save(data / gloss / f"{vid}_0.npy", np.zeros((20, 144), dtype=np.float32))
+    groups = tmp_path / "g.json"
+    groups.write_text(json.dumps({"X": [[1, 1]], "Y": [[2, 3]]}))
+    calls = _captured_runs(monkeypatch, ["train", "--data", str(data), "--out", str(tmp_path / "r"),
+                                         "--groups", str(groups)])
+    assert [c.tags for c, _ in calls] == [{"fold": 0, "folds": 2, "group": "X"},
+                                          {"fold": 1, "folds": 2, "group": "Y"}]

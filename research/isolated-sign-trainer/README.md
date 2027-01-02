@@ -157,6 +157,19 @@ uv run isolated-sign-trainer external-eval --package runs/packages/asl-pjm --iso
 uv run isolated-sign-trainer compare $(find runs/external -name metrics.json -printf "%h ") --out runs/compare/external
 ```
 
+Osoby z zespołu jedna po drugiej poza treningiem (leave-one-signer-out): `--groups` z plikiem JSON, który
+przypisuje zakresy id nagrań w DC (pierwsza liczba w nazwie klipu `<wideo>_<klip>.npy`) do osób. Plik trzymaj
+w `data/` (poza repozytorium) i oznaczaj osoby literami, bez imion.
+
+```bash
+# data/pjm-signers.json: {"A": [[16, 54]], "B": [[55, 59], [133, 136]], ...}
+uv run isolated-sign-trainer evaluate --encoder runs/asl-dc9/transformer/seed42 --data $PJM \
+    --out runs/loso/a-asl-frozen-seed42 --groups data/pjm-signers.json --variant "ASL bez douczania (LOSO)"
+uv run isolated-sign-trainer train --data $PJM --out runs/loso/b-scratch-seed42 --groups data/pjm-signers.json \
+    --seeds 42 --variant "tylko PJM (LOSO)"
+#   -> runs/loso/b-scratch-seed42/fold<i>/ (metrics.json: tag_group = osoba w walidacji)
+```
+
 ### Publikacja i test z kamerą
 
 ```bash
@@ -215,6 +228,9 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
   jednym modelu albo ziarnie wyniki trafiają do `<out>/<model>/seed<n>/`, przy jednym prosto do `<out>/`.
 - `--folds k`: k-krotna walidacja krzyżowa (podział warstwowy po glosach) zamiast 80/20; każdy podział w
   `<out>/fold<i>/`.
+- `--groups <plik.json>`: walidacja leave-one-group-out zamiast `--folds` (np. jedna osoba migająca poza
+  treningiem w każdym fałdzie); plik `{"grupa": [[od, do], ...]}` z zakresami id nagrań, fałdy w kolejności
+  nazw grup. Nagranie bez grupy albo w dwóch grupach to błąd.
 - `--loss softmax` (ablacja): warstwa liniowa i entropia krzyżowa na osadzeniu zamiast straty Multi-Similarity;
   wybór epoki i `val_accuracy` nadal przez 1-NN, accuracy klasyfikatora w `val_softmax_accuracy`.
 - `--skip-preprocess normalization temporal_filter` (ablacja): pomija przesunięcie i skalowanie względem barków
@@ -231,7 +247,7 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
 
 **`evaluate`**
 - `--encoder` (przebieg, pakiet albo `best_encoder.pt`), `--data`, `--out` (wymagane).
-- `--folds` (domyślnie 5), `--seed` (42), `--variant`.
+- `--folds` (domyślnie 5), `--seed` (42), `--groups` (jak w `train`, zamiast `--folds`), `--variant`.
 - W każdym podziale słownik to część zbioru, a reszta jest rozpoznawana 1-NN. Ostrzega, gdy enkoder był
   trenowany na ocenianym zbiorze.
 - `--shots 1 2 5 …` i `--repeats` (domyślnie 20): accuracy przy k losowych wzorcach na glosę.
@@ -418,7 +434,8 @@ z ustawieniami `all_data` z `--params`, przy `--fps` i `--compare-fps`.
 
 - Walidacja służy jednocześnie do wyboru najlepszej epoki i do raportowania wyniku, a podział jest losowy w
   obrębie glosy, więc te same osoby mogą być w obu częściach. Wyniki są górnym oszacowaniem skuteczności dla
-  nowych osób. Dotyczy to też `--folds`.
+  nowych osób. Dotyczy to też `--folds`. Z `--groups` osoba walidacyjna nie występuje w treningu, ale nadal
+  wybiera najlepszą epokę; porównuj też accuracy z ostatniej epoki (`training_logs.npz`, `val_acc[-1]`).
 - W eksporcie z data-collection jedno nagranie może mieć kilka klipów tej samej glosy, a podział jest po
   klipach, więc klipy z jednego nagrania mogą trafić do obu części.
 - Jedno ziarno: na zbiorze ASL jedna próbka walidacyjna to ok. 0,44 pp, więc różnice o kilka próbek między

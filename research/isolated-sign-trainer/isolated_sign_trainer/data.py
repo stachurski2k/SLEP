@@ -10,6 +10,7 @@ detekcji). Taki katalog daje:
 ``build_splits`` i ``GestureDataset`` są przeniesione bez zmian z test_version/DataProcessing/data_split.py.
 """
 import hashlib
+import json
 import os
 import shutil
 import zipfile
@@ -161,6 +162,33 @@ def kfold_splits(samples: list[tuple[str, str]], folds: int, seed: int = 42):
     for train_idx, val_idx in splitter.split(np.zeros(len(y)), y):
         splits.append(([samples[i] for i in train_idx], [samples[i] for i in val_idx]))
     return splits, label_map
+
+
+def video_id(path: str) -> int:
+    """Id nagrania w data-collection z nazwy klipu ``<wideo>_<klip>.npy``."""
+    return int(Path(path).stem.split("_")[0])
+
+
+def group_splits(samples: list[tuple[str, str]], groups_file: str | os.PathLike):
+    """Walidacja leave-one-group-out, np. jedna osoba migająca na zewnątrz w każdym fałdzie.
+
+    ``groups_file`` to JSON ``{"grupa": [[od, do], ...]}`` z zakresami id nagrań (włącznie). Fałdy idą
+    w kolejności nazw grup. Zwraca (splits, label_map, nazwy grup).
+    """
+    ranges = json.loads(Path(groups_file).read_text(encoding="utf-8"))
+    def group_of(path):
+        vid = video_id(path)
+        found = [g for g, spans in ranges.items() if any(lo <= vid <= hi for lo, hi in spans)]
+        if len(found) != 1:
+            raise ValueError(f"Nagranie {vid} ({path}) ma {len(found)} grup w {groups_file}; potrzebna dokładnie jedna.")
+        return found[0]
+    labels = sorted({label for _, label in samples})
+    label_map = {label: idx for idx, label in enumerate(labels)}
+    groups = [group_of(p) for p, _ in samples]
+    names = sorted(set(groups))
+    splits = [([s for s, g in zip(samples, groups) if g != name], [s for s, g in zip(samples, groups) if g == name])
+              for name in names]
+    return splits, label_map, names
 
 
 # ── przetwarzanie wstępne w ablacji ──────────────────────────────────────────────────────────
