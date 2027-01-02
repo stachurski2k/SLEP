@@ -56,6 +56,8 @@ class TrainConfig:
     out: str                                # katalog przebiegu
     model: str = "transformer"
     seed: int = 42
+    # Ziarno podziału 80/20 (domyślnie = seed). Stałe przy kilku ziarnach: zmienia się tylko losowość treningu.
+    split_seed: int | None = None
     # MODEL
     input_dim: int = 144
     hidden_dim: int = 256
@@ -184,7 +186,8 @@ def train(config: TrainConfig, split=None) -> dict:
     features_dir = resolve_features(config.data)
     if split is None:
         train_paths, val_paths, label_map = build_splits(
-            str(features_dir), val_ratio=config.val_ratio, seed=SEED
+            str(features_dir), val_ratio=config.val_ratio,
+            seed=SEED if config.split_seed is None else config.split_seed,
         )
     else:
         train_paths, val_paths, label_map = split

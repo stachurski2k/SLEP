@@ -26,12 +26,15 @@ def _train(args):
             if len(models) > 1 or len(args.seeds) > 1:
                 run = run / model / f"seed{seed}"
             if not args.folds:
-                train(TrainConfig(data=args.data, out=str(run), model=model, seed=seed, **overrides))
+                train(TrainConfig(data=args.data, out=str(run), model=model, seed=seed,
+                                  split_seed=args.split_seed, **overrides))
                 continue
             samples = list_samples(resolve_features(args.data))
-            splits, label_map = kfold_splits(samples, folds=args.folds, seed=seed)
+            split_seed = seed if args.split_seed is None else args.split_seed
+            splits, label_map = kfold_splits(samples, folds=args.folds, seed=split_seed)
             for fold, (train_paths, val_paths) in enumerate(splits):
                 config = TrainConfig(data=args.data, out=str(run / f"fold{fold}"), model=model, seed=seed,
+                                     split_seed=args.split_seed,
                                      tags={"fold": fold, "folds": args.folds}, **overrides)
                 train(config, split=(train_paths, val_paths, label_map))
 
@@ -61,6 +64,9 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--model", nargs="+", default=["transformer"], choices=[*MODELS, "all"])
     p.add_argument("--seeds", nargs="+", type=int, default=[42])
+    p.add_argument("--split-seed", type=int,
+                   help="ziarno podziału (80/20 albo fałdów); domyślnie = ziarno treningu. Stałe przy kilku "
+                        "--seeds daje te same dane walidacyjne i zmienia tylko losowość treningu")
     p.add_argument("--folds", type=int, help="k-krotna walidacja krzyżowa zamiast podziału 80/20")
     p.add_argument("--init", help="dostrajanie: katalog przebiegu albo checkpoint z wagami startowymi")
     p.add_argument("--epochs", type=int)
@@ -109,6 +115,19 @@ def main(argv=None):
     p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0], help="dodatkowe tempa do porównania")
     p.add_argument("--methods", nargs="+", default=["segmentacja", "ruch", "okno", "faza"],
                    choices=["segmentacja", "ruch", "okno", "faza"])
+
+    p = sub.add_parser("external-eval", help="walidacja na osobie spoza treningu: izolowane (1-NN do słownika "
+                                             "modelu) i ciągłe (parametry all_data z continuous-eval)")
+    p.add_argument("--package", required=True, help="katalog przebiegu albo pakiet z `publish`")
+    p.add_argument("--isolated", help="klipy nowej osoby: zip z DC albo katalog <glosa>/*.npy")
+    p.add_argument("--continuous", help="nagrania ciągłe nowej osoby: zip eksportu sequences")
+    p.add_argument("--params", help="best_params.json z continuous-eval (wymagane z --continuous)")
+    p.add_argument("--out", required=True)
+    p.add_argument("--fps", type=float, default=12.5)
+    p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0])
+    p.add_argument("--methods", nargs="+", default=["segmentacja", "ruch", "okno", "faza"],
+                   choices=["segmentacja", "ruch", "okno", "faza"])
+    p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: nazwa katalogu modelu)")
 
     p = sub.add_parser("publish", help="pakiet dla model-service: enkoder + słownik")
     p.add_argument("--encoder", required=True)
@@ -194,6 +213,10 @@ def main(argv=None):
             name, path = item.split("=", 1)
             data[name] = path
         continuous_eval(args.package, data, args.out, args.fps, args.compare_fps, args.methods)
+    elif args.command == "external-eval":
+        from isolated_sign_trainer.external import external_eval
+        external_eval(args.package, args.out, args.isolated, args.continuous, args.params, args.fps,
+                      args.compare_fps, args.methods, args.variant)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.language, args.index_data)

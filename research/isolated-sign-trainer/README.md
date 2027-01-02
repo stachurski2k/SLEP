@@ -58,6 +58,7 @@ Dwa katalogi robocze, oba poza gitem:
 | `release` | zip do wydania GitHub `models` (pobiera je model-service przy pierwszym starcie) | pakiet albo `<język>.zip` | zasób `<język>.zip` w wydaniu |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 | `continuous-eval` | ocena rozpoznawania ciągłego: segmentacja po pauzie, segmentacja po ruchu, okno przesuwne | pakiet + zipy `sequences` z nagraniami kilku glos pod rząd | [wyniki](#ocena-ciągła-continuous-eval) w `--out` |
+| `external-eval` | walidacja na osobie spoza treningu: klipy izolowane i nagrania ciągłe, bez doboru na nich | przebieg albo pakiet + zipy nowej osoby + `best_params.json` z `continuous-eval` | [wyniki](#walidacja-na-osobie-spoza-treningu-external-eval) w `--out` |
 
 ## Scenariusze
 
@@ -76,7 +77,15 @@ uv run isolated-sign-trainer thesis-figures runs/asl-dc9/*/seed42 --out runs/fig
 #      confusion-matrix, recall-per-class, tsne, pos-neg-distances, lr-schedule (Transformer, --main)
 ```
 
-Kilka ziaren (`--seeds 1 2 3`) daje w `compare` średnią ± odchylenie dla każdego enkodera.
+Kilka ziaren daje w `compare` średnią ± odchylenie dla każdego enkodera. Z `--split-seed 42` podział 80/20 jest
+ten sam dla wszystkich ziaren, więc rozrzut pochodzi tylko z losowości treningu (bez tego ziarno zmienia też
+podział):
+
+```bash
+uv run isolated-sign-trainer train --data data/dc/ASL-CUSTOM32-*.zip --out runs/asl-dc9 --model all \
+    --seeds 43 44 --split-seed 42
+uv run isolated-sign-trainer compare runs/asl-dc9/*/seed* --out runs/compare/asl-dc9-seeds
+```
 
 ### Wyniki do rozdziału 5: PJM i transfer z ASL
 
@@ -104,8 +113,29 @@ uv run isolated-sign-trainer thesis-figures --eval runs/pjm/a-asl-frozen --out r
 #   -> pjm-confusion-matrix, pjm-tsne, pjm-shots
 ```
 
+Kolejne ziarna przy tych samych fałdach: `--seeds 43 44 --split-seed 42` (wyniki w `<out>/transformer/seed<n>/fold<i>/`).
+
 Rysunki do pracy kopiuje się ręcznie z `runs/figures/*.pdf` do
 `docs/engineering-project-latex/figures/train-results/`.
+
+### Walidacja na osobie spoza treningu (rozdziały 5 i 6)
+
+Klipy izolowane i nagrania ciągłe osoby, której nie ma w zbiorze treningowym. Model i parametry są gotowe:
+nic nie jest dobierane na tych nagraniach.
+
+```bash
+# słownik = osadzenia treningowe przebiegu (jak model-service); parametry ciągłe all_data z continuous-eval
+uv run isolated-sign-trainer external-eval --package runs/pjm/b-scratch/fold1 \
+    --isolated data/dc/<klipy>_sequences.zip --continuous data/dc/<ciągłe>_sequences.zip \
+    --params runs/continuous/pjm/best_params.json --out runs/external/b-scratch/fold1 --variant "tylko PJM"
+# enkoder ASL bez douczania: najpierw pakiet ze słownikiem z klipów PJM
+uv run isolated-sign-trainer publish --encoder runs/asl-dc9/transformer/seed42 --to runs/packages/asl-pjm \
+    --language pjm --index-data $PJM
+uv run isolated-sign-trainer external-eval --package runs/packages/asl-pjm --isolated data/dc/<klipy>.zip \
+    --out runs/external/a-asl-frozen/seed42 --variant "ASL bez douczania"
+# średnia ± odchylenie po przebiegach (część izolowana)
+uv run isolated-sign-trainer compare $(find runs/external -name metrics.json -printf "%h ") --out runs/compare/external
+```
 
 ### Publikacja i test z kamerą
 
@@ -165,6 +195,8 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
   jednym modelu albo ziarnie wyniki trafiają do `<out>/<model>/seed<n>/`, przy jednym prosto do `<out>/`.
 - `--folds k`: k-krotna walidacja krzyżowa (podział warstwowy po glosach) zamiast 80/20; każdy podział w
   `<out>/fold<i>/`.
+- `--split-seed n`: ziarno podziału (80/20 albo fałdów), domyślnie równe ziarnu treningu. Stałe przy kilku
+  `--seeds` daje te same dane walidacyjne we wszystkich przebiegach.
 - `--init <przebieg>`: dostrajanie z wag innego przebiegu.
 - `--epochs`, `--lr`, `--rec-weight` (domyślnie 0,25), `--no-augment`: zmiany względem stałych z
   `test_version/TrainModel/train.py` (`TrainConfig` w `train.py`).
@@ -203,6 +235,10 @@ poprzedni model tego języka.
 
 **`continuous-eval`**: `--package`, `--data P1=<zip> P2=<zip>` (nazwa protokołu i eksport `sequences`), `--out`,
 `--fps` (tempo strumienia, 12,5 jak w teście z kamerą), `--compare-fps` (domyślnie 30), `--methods`.
+
+**`external-eval`**: `--package` (przebieg albo pakiet), `--out`, co najmniej jedno z `--isolated <zip>` i
+`--continuous <zip>`; przy `--continuous` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia
+`all_data` dla każdej metody i tempa). `--fps`, `--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`.
 
 **`extract`**: `--videos`, `--out`, `--mediapipe` (katalog z `hand_landmarker.task` i
 `pose_landmarker_full.task`), `--workers`.
@@ -314,7 +350,7 @@ Nagrania z eksportu `sequences` (kilka glos pod rząd, każda oznaczona klipem w
 (w chwili t bierze się ostatnią klatkę nagrania wyświetloną do t, jak w kamerze) i przechodzą klatka po klatce
 przez `GestureSegmenter` (segmentacja po pauzie), `MotionSegmenter` (segmentacja po zatrzymaniu nadgarstków, nowa),
 `SlidingWindowRecognizer` (okno przesuwne) i `PhaseGatedWindowRecognizer` (`faza`: okno oceniane tylko w fazie
-migania, gdy uniesiony nadgarstek się rusza; tak działa `model-service`). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
+migania, gdy nadgarstek się rusza; tak działa `model-service`). Decyzje są wyrównywane z glosami z anotacji (odległość edycyjna; przy
 remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
 
 - Parametry są w sekundach (`GRIDS` w `continuous.py`) i przeliczane na klatki dla tempa strumienia. Wariant
@@ -332,6 +368,22 @@ remisie decyzja trafia do glosy, w której klipie zapadła, ±0,5 s).
 ├─ best_params.json  ustawienia dobrane w każdym fałdzie i na wszystkich danych
 └─ config.json       pakiet, dane, siatki, tolerancja
 ```
+
+### Walidacja na osobie spoza treningu (`external-eval`)
+
+Klipy izolowane są osadzane enkoderem i rozpoznawane metodą 1-NN w słowniku modelu (indeks FAISS, podobieństwo
+kosinusowe, jak w model-service). Nagrania ciągłe przechodzą przez te same metody co w `continuous-eval`,
+z ustawieniami `all_data` z `--params`, przy `--fps` i `--compare-fps`.
+
+```
+<out>/
+├─ metrics.json      kind=external: accuracy_mean (izolowane), wyniki per glosa, lista błędów,
+│                    continuous_results (metoda@tempo: parametry, WER, zamiany, usunięcia, wstawienia)
+├─ isolated.csv      klip, glosa, rozpoznana glosa, podobieństwo
+└─ continuous.csv    wiersz na glosę z anotacji i na wstawienie (jak decisions.csv), z tempem i metodą
+```
+
+`compare` zestawia część izolowaną wielu przebiegów (grupy po `variant`), jak wyniki `evaluate`.
 
 ## Jak czytać wyniki
 
