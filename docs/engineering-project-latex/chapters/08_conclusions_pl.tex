@@ -30,9 +30,9 @@ zbudowane i działają razem:
         (rozdział~\ref{chap:isolated-gloss-recognition});
   \item rozpoznawanie ze strumienia kamery zamienia miganie 7 glos PJM na zapis
         glosowy: na nagraniach kilku glos migających pod rząd okno przesuwne w fazie
-        migania osiągnęło WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk
-        między znakami, a segmentacja po pauzie przy płynnym miganiu gubiła
-        większość znaków; czas odpowiedzi serwera wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
+        migania osiągnęło WER ok. 0,14 zarówno przy płynnym miganiu, jak i przy
+        opuszczaniu rąk między znakami, a u osoby spoza zespołu 0,17--0,21;
+        segmentacja po pauzie przy płynnym miganiu gubiła większość znaków; czas odpowiedzi serwera wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
         rozpoznawana z kamery przez usługę \texttt{model-service}; działy kursu
@@ -64,7 +64,7 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Moduł anotacji wykrywa dłonie w każdej klatce, a granice klipów wyznacza anotator (uzasadnienie w podrozdziale~\ref{sec:annotation-standard}); automatyczne wykrywanie aktywności działa w rozpoznawaniu ze strumienia (podrozdział~\ref{sec:realtime-segmentation}) \tabularnewline
       \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
       \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Trzy kryteria aktywności (obecność dłoni, zatrzymanie ruchu, faza migania) porównane na 28 nagraniach ciągłych (podrozdział~\ref{sec:realtime-experiments}) \tabularnewline
-      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER 0,09 przy płynnym miganiu i 0,20 przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
+      \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER ok. 0,14 przy płynnym miganiu i przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
       \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
       \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczba klatek na sekundę (podrozdział~\ref{sec:realtime-performance}) oraz skuteczność metod przy 12,5 i 30 klatkach na sekundę; czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
@@ -131,8 +131,9 @@ Ograniczenia rozpoznawania ze strumienia kamery
 \begin{itemize}
   \item ocena na nagraniach ciągłych objęła 7 glos, jedną osobę migającą
         i 56 wystąpień glos na protokół; nie wiadomo, czy nagrania tej osoby są
-        w zbiorze treningowym, więc wynik nie jest oceną na nowych osobach,
-        a różnica jednego, dwóch znaków zmienia WER o 2--4 punkty procentowe;
+        w zbiorze treningowym, a różnica jednego, dwóch znaków zmienia WER o 2--4 punkty
+        procentowe; na osobie spoza zespołu metody sprawdzono tylko na 6 nagraniach
+        (24 glosy), w których jeden znak zmienia WER o ok. 4 punkty procentowe;
   \item sekwencje ułożono pod kątem pokrycia przejść między glosami, a nie jako
         naturalne wypowiedzi, co utrudniało płynne miganie;
   \item nagrania prawie nie zawierają dłuższego spoczynku, więc fałszywych decyzji
