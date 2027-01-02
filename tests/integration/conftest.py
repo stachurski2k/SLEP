@@ -110,17 +110,19 @@ def insecure_ssl() -> ssl.SSLContext:
     return context
 
 
-async def stream_frames(frames: list[bytes], fps: float, language: str = "pjm") -> dict:
+async def stream_frames(frames: list[bytes], fps: float, language: str = "pjm", max_fps: float | None = None) -> dict:
     """Odtwarza nagranie w czasie rzeczywistym jak kamera: wysyła klatkę widoczną w danej chwili,
-    następną dopiero po odpowiedzi serwera i nie częściej niż co 66 ms. Zwraca decyzje z czasem."""
+    następną dopiero po odpowiedzi serwera i nie częściej niż co 66 ms. ``max_fps`` dodatkowo ogranicza
+    tempo, jak wolne łącze (strona wysyła wtedy rzadziej). Zwraca decyzje z czasem."""
+    min_interval = max(MIN_FRAME_S, 1.0 / max_fps) if max_fps else MIN_FRAME_S
     decisions, sent, hands = [], 0, 0
     async with connect(stream_url(language), ssl=insecure_ssl(), origin=APP_URL, max_size=None) as socket:
         assert json.loads(await socket.recv())["type"] == "ready"
         duration = len(frames) / fps
         start = last = time.monotonic()
-        last -= MIN_FRAME_S
+        last -= min_interval
         while True:
-            wait = MIN_FRAME_S - (time.monotonic() - last)
+            wait = min_interval - (time.monotonic() - last)
             if wait > 0:
                 await asyncio.sleep(wait)
             t = time.monotonic() - start

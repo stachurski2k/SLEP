@@ -159,6 +159,9 @@ def main(argv=None):
     p.add_argument("--rest", help="nagrania bez migania (spoczynek): zip eksportu sequences; klipy są pomijane, "
                                   "każda decyzja liczy się jako fałszywa")
     p.add_argument("--params", help="best_params.json z continuous-eval (wymagane z --continuous i --rest)")
+    p.add_argument("--params-fps", type=float,
+                   help="parametry dobrane dla tego tempa przy wszystkich tempach (np. 12.5: jedno ustawienie "
+                        "jak w model-service, a --compare-fps 2 3 5 daje zależność wyniku od tempa strumienia)")
     p.add_argument("--out", required=True)
     p.add_argument("--fps", type=float, default=12.5)
     p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0])
@@ -260,7 +263,7 @@ def main(argv=None):
     elif args.command == "external-eval":
         from isolated_sign_trainer.external import external_eval
         external_eval(args.package, args.out, args.isolated, args.continuous, args.params, args.fps,
-                      args.compare_fps, args.methods, args.variant, args.rest)
+                      args.compare_fps, args.methods, args.variant, args.rest, args.params_fps)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.language, args.index_data)

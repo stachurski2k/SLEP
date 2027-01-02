@@ -62,7 +62,8 @@ def external_isolated(engine: Engine, data: str) -> tuple[list[dict], dict]:
     return rows, summary
 
 
-def external_continuous(engine: Engine, data: str, params_file: str, fps: float, compare_fps, methods):
+def external_continuous(engine: Engine, data: str, params_file: str, fps: float, compare_fps, methods,
+                        params_fps: float | None = None):
     best = json.loads(Path(params_file).read_text())
     sequences = load_sequences(_unpacked(Path(data)))
     decision_rows, results = [], {}
@@ -70,9 +71,10 @@ def external_continuous(engine: Engine, data: str, params_file: str, fps: float,
         streams = sorted((make_stream(s, PROTOCOL, rate) for s in sequences), key=lambda s: s.video_id)
         for method in methods:
             key = f"{method}@{rate:g}"
-            if key not in best:
-                raise SystemExit(f"{params_file}: brak parametrów {key}; uruchom continuous-eval z tym tempem")
-            params = best[key]["all_data"]
+            source = f"{method}@{params_fps or rate:g}"
+            if source not in best:
+                raise SystemExit(f"{params_file}: brak parametrów {source}; uruchom continuous-eval z tym tempem")
+            params = best[source]["all_data"]
             rows = []
             for stream in streams:
                 rows += score_stream(stream, engine.run(stream, method, params, rate))
@@ -84,7 +86,8 @@ def external_continuous(engine: Engine, data: str, params_file: str, fps: float,
     return decision_rows, results, len(sequences)
 
 
-def external_rest(engine: Engine, data: str, params_file: str, fps: float, compare_fps, methods):
+def external_rest(engine: Engine, data: str, params_file: str, fps: float, compare_fps, methods,
+                  params_fps: float | None = None):
     """Nagrania bez migania (spoczynek): klipy z eksportu są pomijane, każda decyzja jest fałszywa."""
     best = json.loads(Path(params_file).read_text())
     sequences = load_sequences(_unpacked(Path(data)))
@@ -94,9 +97,10 @@ def external_rest(engine: Engine, data: str, params_file: str, fps: float, compa
         minutes = sum(float(s.times[-1] - s.times[0]) for s in streams) / 60
         for method in methods:
             key = f"{method}@{rate:g}"
-            if key not in best:
-                raise SystemExit(f"{params_file}: brak parametrów {key}; uruchom continuous-eval z tym tempem")
-            params = best[key]["all_data"]
+            source = f"{method}@{params_fps or rate:g}"
+            if source not in best:
+                raise SystemExit(f"{params_file}: brak parametrów {source}; uruchom continuous-eval z tym tempem")
+            params = best[source]["all_data"]
             per_recording = {}
             for stream in streams:
                 decisions = engine.run(stream, method, params, rate)
@@ -112,7 +116,7 @@ def external_rest(engine: Engine, data: str, params_file: str, fps: float, compa
 
 def external_eval(package: str, out: str, isolated: str | None = None, continuous: str | None = None,
                   params: str | None = None, fps: float = 12.5, compare_fps=(30.0,), methods=METHODS,
-                  variant: str | None = None, rest: str | None = None) -> dict:
+                  variant: str | None = None, rest: str | None = None, params_fps: float | None = None) -> dict:
     if not isolated and not continuous and not rest:
         raise SystemExit("Podaj --isolated, --continuous albo --rest")
     if (continuous or rest) and not params:
@@ -136,13 +140,14 @@ def external_eval(package: str, out: str, isolated: str | None = None, continuou
 
     if continuous:
         decision_rows, results, recordings = external_continuous(engine, continuous, params, fps, compare_fps,
-                                                                 methods)
+                                                                 methods, params_fps)
         _write_csv(out / "continuous.csv", decision_rows)
-        metrics.update(continuous=str(continuous), params_file=str(params), recordings=recordings,
+        metrics.update(continuous=str(continuous), params_file=str(params), params_fps=params_fps,
+                       recordings=recordings,
                        continuous_results=results)
 
     if rest:
-        decision_rows, results, recordings = external_rest(engine, rest, params, fps, compare_fps, methods)
+        decision_rows, results, recordings = external_rest(engine, rest, params, fps, compare_fps, methods, params_fps)
         _write_csv(out / "rest.csv", decision_rows)
         metrics.update(rest=str(rest), params_file=str(params), rest_recordings=recordings, rest_results=results)
 

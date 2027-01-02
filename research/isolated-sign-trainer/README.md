@@ -295,7 +295,9 @@ przetwarzaniu wstępnym: cała sekwencja 60 × 144 spłaszczona do wektora (`val
 `--continuous <zip>` i `--rest <zip>`; przy `--continuous` i `--rest` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia
 `all_data` dla każdej metody i tempa). `--rest`: nagrania bez migania (spoczynek, drobne ruchy); DC eksportuje
 tylko nagrania z klipem, więc każde ma jeden klip na całą długość, a jego glosa jest pomijana. `--fps`,
-`--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`.
+`--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`. `--params-fps 12.5`: przy każdym tempie
+parametry dobrane dla 12,5 kl./s (jedno ustawienie jak w model-service); z `--compare-fps 2 3 5 7.5 10 20 30` daje
+zależność wyniku od tempa strumienia (rozdział 6, minimalne tempo).
 
 **`new-glosses`**: `--encoders` (przebiegi), `--data` (ich zbiór treningowy), `--new`, `--out`, `--split-seed` (42),
 `--folds` (5), `--orders` (10).
