@@ -79,12 +79,10 @@ dłoni po zatrzymaniu nie otwierało kolejnego znaku.
 do spoczynku nadal bywają wykrywane na dolnym skraju kadru. W nagraniach
 z opuszczaniem rąk między znakami (podrozdział~\ref{sec:realtime-method})
 dłonie były widoczne w 40\% klatek przerw, a w pojedynczych przerwach nawet
-w 97\%. Faza migania łączy więc położenie i ruch. Otwiera się, gdy
-nadgarstek znajdujący się powyżej linii spoczynku porusza się szybciej niż
-próg ruchu przez $0{,}16$~s. Linia spoczynku leży $0{,}8$ szerokości barków
-poniżej linii barków; nadgarstek niżej nie jest traktowany jako migający.
-Faza zamyka się po $0{,}8$~s bez ruchu szybszego niż próg bezruchu, a więc
-także wtedy, gdy dłonie opadną poniżej linii spoczynku lub znikną z kadru.
+w 97\%. Faza migania opiera się więc na ruchu. Otwiera się, gdy nadgarstek
+porusza się szybciej niż próg ruchu przez $0{,}16$~s, niezależnie od wysokości
+dłoni. Zamyka się po $0{,}8$~s bez ruchu szybszego niż próg bezruchu, a więc
+także wtedy, gdy dłonie znieruchomieją w spoczynku lub znikną z kadru.
 Krótkie zatrzymania między znakami jej nie zamykają. Faza migania nie dzieli
 strumienia na znaki, tylko wyznacza okres, w którym działa rozpoznawanie
 w oknie przesuwnym (podrozdział~\ref{sec:realtime-window}).
@@ -157,7 +155,6 @@ zestawia przeszukiwane i wybrane wartości.
       \raggedright Faza migania & \raggedright próg ruchu [szer. barków/s] & 0,2; 0,3; 0,5 & 0,5 \tabularnewline
       & \raggedright próg bezruchu [szer. barków/s] & 0,1; 0,2 & 0,2 \tabularnewline
       & \raggedright czas zamknięcia fazy & 0,4; 0,8; 1,2 s & 0,8 s \tabularnewline
-      & \raggedright linia spoczynku [szer. barków] & 0,6; 0,8; 1,0; brak & 0,8 \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -371,11 +368,12 @@ przesuwne zgłaszało jednak glosy także przy rękach opuszczonych na skraj
 kadru: dłonie były wykrywane, a nieruchome ułożenie rąk trafiało do enkodera
 jak znak. Migotanie wykrywania na krawędzi kadru czyściło blokadę etykiety,
 więc ta sama glosa pojawiała się kilka razy. Faza migania usuwa ten problem,
-bo dłonie poniżej linii spoczynku i dłonie nieruchome jej nie otwierają.
-Na nagraniach ciągłych nie pogarsza przy tym wyniku: najostrzejsze
-sprawdzone ustawienie bez straty WER ma linię spoczynku $0{,}8$, a linia
-$0{,}6$ szerokości barków podnosi już WER z $0{,}134$ do $0{,}152$
-(oba protokoły łącznie), bo część znaków jest migana nisko.
+bo nieruchome dłonie jej nie otwierają. Pierwsza wersja fazy wymagała
+dodatkowo, by nadgarstek był powyżej linii spoczynku ($0{,}8$ szerokości
+barków poniżej linii barków). Na nagraniach P1 i P2 linia nie zmieniała
+żadnej decyzji, ale w próbnych nagraniach osoby spoza zbioru odcinała znaki
+migane nisko (\texttt{PRZEPRASZAM}, \texttt{DO}), więc kryterium położenia
+usunięto.
 
 \subsection{Wydajność w czasie rzeczywistym}
 \label{sec:realtime-performance}

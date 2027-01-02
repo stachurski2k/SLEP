@@ -43,13 +43,11 @@ class Settings(BaseSettings):
     stream_cooldown_s: float = 0.24
     stream_min_hand_ratio: float = 0.6
     stream_assumed_fps: float = 12.5
-    # Faza migania: okno działa tylko, gdy uniesiony nadgarstek się rusza (prędkość w szerokościach
-    # barków na sekundę, linia spoczynku w szerokościach barków pod barkami).
+    # Faza migania: okno działa tylko, gdy nadgarstek się rusza (prędkość w szerokościach barków na sekundę).
     stream_phase_open_speed: float = 0.5
     stream_phase_open_s: float = 0.16
     stream_phase_still_speed: float = 0.2
     stream_phase_close_s: float = 0.8
-    stream_phase_rest_level: float = 0.8
 
     max_upload_mb: int = 200
     max_model_mb: int = 200
@@ -71,5 +69,4 @@ def window_settings(settings: Settings):
         min_hand_ratio=settings.stream_min_hand_ratio, assumed_fps=settings.stream_assumed_fps,
         phase_open_speed=settings.stream_phase_open_speed, phase_open_s=settings.stream_phase_open_s,
         phase_still_speed=settings.stream_phase_still_speed, phase_close_s=settings.stream_phase_close_s,
-        phase_rest_level=settings.stream_phase_rest_level,
     )

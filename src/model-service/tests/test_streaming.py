@@ -80,14 +80,18 @@ def test_settings_come_from_seconds():
 
 def test_hands_at_rest_give_no_decision():
     inference = FakeInference(["widzieć"])
-    session = SlidingWindowSession(inference, model=None)
-    # Nadgarstek 1,25 szer. barków pod barkami (opuszczone ręce): faza się nie otwiera mimo ruchu.
-    assert all(r is None for r in run(session, 60, frame=lambda i: signing(i, wrist_y=0.75)))
+    # Nieruchome dłonie, uniesione albo opuszczone na skraj kadru: faza się nie otwiera.
+    for wrist_y in (0.5, 0.75):
+        session = SlidingWindowSession(inference, model=None)
+        assert all(r is None for r in run(session, 60, frame=lambda i: signing(0, wrist_y=wrist_y)))
     assert inference.windows == []
-    # Uniesiona, ale nieruchoma od początku dłoń też nie.
-    session = SlidingWindowSession(inference, model=None)
-    assert all(r is None for r in run(session, 60, frame=lambda i: signing(0)))
-    assert inference.windows == []
+
+
+def test_low_signing_opens_the_phase():
+    # Znak migany nisko (nadgarstek 1,25 szer. barków pod barkami) też jest rozpoznawany.
+    session = SlidingWindowSession(FakeInference(["przepraszam"]), model=None)
+    labels = [r.label for r in run(session, 30, frame=lambda i: signing(i, wrist_y=0.75)) if r]
+    assert labels == ["przepraszam"]
 
 
 def test_stillness_closes_the_phase_and_clears_the_lock():

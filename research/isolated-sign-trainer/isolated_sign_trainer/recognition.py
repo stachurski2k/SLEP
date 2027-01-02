@@ -462,20 +462,19 @@ class SlidingWindowRecognizer(BaseGestureRecognizer):
 
 @dataclass
 class SigningPhase:
-    """Faza migania: otwiera się, gdy nadgarstek nad linią spoczynku rusza się szybciej niż ``open_speed``
-    przez ``open_frames`` klatek; zamyka się po ``close_frames`` klatkach bez takiego ruchu (bezruch, dłonie
-    opuszczone poniżej linii albo poza kadrem).
+    """Faza migania: otwiera się, gdy nadgarstek rusza się szybciej niż ``open_speed`` przez ``open_frames``
+    klatek; zamyka się po ``close_frames`` klatkach bez ruchu szybszego niż ``still_speed`` (bezruch albo dłonie
+    poza kadrem).
 
     Prędkość jak w ``MotionSegmenter``: przesunięcie nadgarstka (x, y) na sekundę w szerokościach barków,
-    średnia z ``smoothing_frames`` klatek, szybsza z dwóch dłoni. Linia spoczynku: nadgarstek niżej niż
-    ``rest_level`` szerokości barków pod linią barków (y rośnie w dół) nie liczy się jako miganie.
+    średnia z ``smoothing_frames`` klatek, szybsza z dwóch dłoni. Wysokość dłoni nie ma znaczenia: dawna linia
+    spoczynku (nadgarstek nisko pod barkami nie liczył się jako miganie) odcinała znaki migane nisko.
     """
     fps: float = 12.5
     open_speed: float = 0.3
     open_frames: int = 2
     still_speed: float = 0.15
     close_frames: int = 8
-    rest_level: float = 0.8
     smoothing_frames: int = 3
 
     WRISTS = (slice(18, 20), slice(81, 83))
@@ -488,18 +487,11 @@ class SigningPhase:
         self.moving_streak = 0
         self.still_streak = 0
 
-    def _measure(self, feature_vector: np.ndarray) -> tuple[float, bool]:
-        """(wygładzona prędkość albo NaN, czy któryś nadgarstek jest nad linią spoczynku)."""
+    def _measure(self, feature_vector: np.ndarray) -> float:
+        """Wygładzona prędkość nadgarstków albo NaN."""
         width = float(np.linalg.norm(feature_vector[0:2] - feature_vector[3:5]))
         if np.isfinite(width) and width > 0:
             self.shoulder_width = width
-        shoulder_y = (feature_vector[1] + feature_vector[4]) / 2
-        raised = False
-        for w in self.WRISTS:
-            y = feature_vector[w][1]
-            if np.isfinite(y):
-                raised |= (not np.isfinite(shoulder_y) or not self.shoulder_width
-                           or (y - shoulder_y) / self.shoulder_width < self.rest_level)
         previous, self.previous = self.previous, feature_vector
         speed = np.nan
         if previous is not None and self.shoulder_width:
@@ -509,16 +501,16 @@ class SigningPhase:
                 speed = max(moves) * self.fps / self.shoulder_width
         if np.isnan(speed):
             self.speeds.clear()
-            return np.nan, raised
+            return np.nan
         self.speeds.append(speed)
-        return float(np.mean(self.speeds)), raised
+        return float(np.mean(self.speeds))
 
     def update(self, feature_vector: np.ndarray, hand_detected: bool) -> bool | None:
         """Aktualizuje fazę; zwraca False w klatce, w której faza się zamknęła, inaczej None."""
-        speed, raised = self._measure(feature_vector)
+        speed = self._measure(feature_vector)
         known = hand_detected and not np.isnan(speed)
-        moving = known and raised and speed > self.open_speed
-        active = known and raised and speed >= self.still_speed
+        moving = known and speed > self.open_speed
+        active = known and speed >= self.still_speed
         self.moving_streak = self.moving_streak + 1 if moving else 0
         if not self.open:
             if self.moving_streak >= self.open_frames:
@@ -541,7 +533,7 @@ class SigningPhase:
 class PhaseGatedWindowRecognizer(SlidingWindowRecognizer):
     """Okno przesuwne oceniane tylko w fazie migania (``SigningPhase``); zamknięcie fazy czyści okno, głosy
     i zablokowaną etykietę. Bufor okna zbiera klatki jak zwykle, więc po otwarciu fazy okno jest od razu
-    pełne. Dłonie w spoczynku (opuszczone, nieruchome) nie otwierają fazy, więc nie dają decyzji."""
+    pełne. Nieruchome dłonie nie otwierają fazy, więc nie dają decyzji."""
     phase: SigningPhase = field(default_factory=SigningPhase)
 
     ENCODE_METHOD = "_encode"

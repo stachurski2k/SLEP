@@ -6,9 +6,9 @@ reset po ``activity_end_s`` bez dłoni, ocena okna co ``step_s``, decyzja po ``r
 wskazaniach z ``stability_window`` ostatnich, blokada etykiety i czas wygaszenia ``cooldown_s``.
 
 Okno jest oceniane tylko w fazie migania (``SigningPhase``, jak w ``PhaseGatedWindowRecognizer`` trenera):
-faza otwiera się, gdy uniesiony nadgarstek rusza się szybciej niż ``phase_open_speed``, a zamyka po
-``phase_close_s`` bez takiego ruchu, co czyści okno, głosy i blokadę etykiety. Dłonie opuszczone
-(poniżej linii spoczynku) albo nieruchome nie dają więc decyzji.
+faza otwiera się, gdy nadgarstek rusza się szybciej niż ``phase_open_speed``, a zamyka po
+``phase_close_s`` bez takiego ruchu, co czyści okno, głosy i blokadę etykiety. Nieruchome dłonie
+(także opuszczone na skraj kadru) nie dają więc decyzji.
 
 Tempo strumienia zależy od przeglądarki i sieci, więc sekundy są przeliczane na klatki według tempa
 mierzonego z czasów przyjścia klatek (mediana ostatnich odstępów); zanim jest pomiar, zakładane jest
@@ -38,7 +38,6 @@ class WindowSettings:
     phase_open_s: float = 0.16
     phase_still_speed: float = 0.2
     phase_close_s: float = 0.8
-    phase_rest_level: float = 0.8
 
 
 def frames(seconds: float, fps: float, minimum: int = 1) -> int:
@@ -47,8 +46,7 @@ def frames(seconds: float, fps: float, minimum: int = 1) -> int:
 
 class SigningPhase:
     """Faza migania, jak ``SigningPhase`` w isolated-sign-trainer. Prędkość nadgarstka (x, y) w szerokościach
-    barków na sekundę, średnia z 3 klatek, szybsza dłoń; nadgarstek niżej niż ``rest_level`` szerokości barków
-    pod linią barków (y rośnie w dół) nie liczy się jako miganie."""
+    barków na sekundę, średnia z 3 klatek, szybsza dłoń. Wysokość dłoni nie ma znaczenia."""
 
     WRISTS = (slice(18, 20), slice(81, 83))  # x, y punktu 0 lewej i prawej dłoni w wektorze 144 cech
     SMOOTHING_FRAMES = 3
@@ -64,17 +62,10 @@ class SigningPhase:
         self.moving_streak = 0
         self.still_streak = 0
 
-    def _measure(self, features: np.ndarray) -> tuple[float, bool]:
+    def _measure(self, features: np.ndarray) -> float:
         width = float(np.linalg.norm(features[0:2] - features[3:5]))
         if np.isfinite(width) and width > 0:
             self.shoulder_width = width
-        shoulder_y = (features[1] + features[4]) / 2
-        raised = False
-        for w in self.WRISTS:
-            y = features[w][1]
-            if np.isfinite(y):
-                raised |= (not np.isfinite(shoulder_y) or not self.shoulder_width
-                           or (y - shoulder_y) / self.shoulder_width < self.settings.phase_rest_level)
         previous, self.previous = self.previous, features
         speed = np.nan
         if previous is not None and self.shoulder_width:
@@ -84,16 +75,16 @@ class SigningPhase:
                 speed = max(moves) * self.fps / self.shoulder_width
         if np.isnan(speed):
             self.speeds.clear()
-            return np.nan, raised
+            return np.nan
         self.speeds.append(speed)
-        return float(np.mean(self.speeds)), raised
+        return float(np.mean(self.speeds))
 
     def update(self, features: np.ndarray, hand_detected: bool) -> bool | None:
         """Zwraca False w klatce, w której faza się zamknęła, inaczej None."""
-        speed, raised = self._measure(features)
+        speed = self._measure(features)
         known = hand_detected and not np.isnan(speed)
-        moving = known and raised and speed > self.settings.phase_open_speed
-        active = known and raised and speed >= self.settings.phase_still_speed
+        moving = known and speed > self.settings.phase_open_speed
+        active = known and speed >= self.settings.phase_still_speed
         self.moving_streak = self.moving_streak + 1 if moving else 0
         if not self.open:
             if self.moving_streak >= self.open_frames:
