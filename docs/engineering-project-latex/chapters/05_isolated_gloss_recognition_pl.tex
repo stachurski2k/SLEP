@@ -139,13 +139,9 @@ Proces przetwarzania wstępnego przebiega w następujących etapach:
 \subsection{Architektura modelu}
 \label{sec:gloss-recognition-model}
 
-Dla pełnego nagrania gestu każda klatka jest przetwarzana za pomocą MediaPipe
-w celu wyodrębnienia punktów charakterystycznych ramion i dłoni
-(rysunek~\ref{fig:landmark-catalog}). Aby uzyskać reprezentacje niezmienne względem pozy
-i wyeliminować zależność od bezwzględnego położenia ciała w kadrze, współrzędne
-punktów charakterystycznych są normalizowane, a każdy zestaw punktów dla
-pojedynczej klatki jest spłaszczany do ciągłego wektora $\mathbb{R}^L$, gdzie
-$L = 144$ to całkowita liczba współrzędnych punktów charakterystycznych.
+Wejściem modelu jest przetworzona sekwencja z podrozdziału~\ref{sec:gloss-recognition-preprocessing}:
+punkty każdej klatki są spłaszczone do wektora $\mathbb{R}^L$, gdzie $L = 144$ to liczba
+współrzędnych punktów charakterystycznych (rysunek~\ref{fig:landmark-catalog}).
 Spłaszczenie usuwa jawną strukturę topologiczną grafu szkieletu -- anatomiczne
 połączenia pomiędzy punktami (np. fakt, że nadgarstek jest stawem nadrzędnym
 względem kości śródręcza) -- dlatego model musi w sposób niejawny wnioskować
@@ -160,36 +156,12 @@ i identycznie w każdym kroku czasowym -- a następnie przekazywana do enkodera
 czasowego, który może być zrealizowany jako Transformer, LSTM, GRU, BiLSTM
 lub BiGRU (Rysunek~\ref{fig:model-architecture}). Enkoder działa na całym
 zakresie czasowym sekwencji, generując sekwencję osadzeń uwzględniających
-kontekst czasowy, po jednym dla każdej klatki wejściowej.
-W enkoderach rekurencyjnych oraz Transformerze sekwencja wyjściowa jest
-agregowana za pomocą uśredniania wzdłuż osi czasu (mean pooling). Oznacza
-to, że wektory kontekstowe odpowiadające poszczególnym klatkom są uśredniane,
-a uzyskana reprezentacja jest przekazywana do głowicy embeddingu. Głowica
-rzutuje ją do wektora o wymiarze 64, stanowiącego reprezentację całego gestu.
-Dzięki temu niezależnie od długości sekwencji wejściowej każdy gest jest
-opisywany wektorem o stałym wymiarze.
-
-Po wytrenowaniu enkodera nagrania ze zbioru treningowego są przetwarzane
-przez ten model, a otrzymane embeddingi wraz z odpowiadającymi im etykietami
-tworzą bazę wektorową. Wektory są normalizowane do normy jednostkowej
-i zapisywane w indeksie FAISS typu \texttt{IndexFlatIP}. Podczas rozpoznawania
-nowe nagranie przechodzi tę samą ścieżkę przetwarzania i jest przekształcane
-do embeddingu zapytania. FAISS wyszukuje w indeksie jednego najbliższego
-sąsiada (\textit{1-nearest neighbor}, $k=1$), maksymalizując iloczyn skalarny
-embeddingu zapytania i wektorów zapisanych w bazie. Ponieważ wektory są
-znormalizowane, iloczyn skalarny odpowiada podobieństwu cosinusowemu.
-Etykieta gestu jest przypisywana na podstawie etykiety zapisanej przy
-znalezionym wektorze. Klasyfikacja odbywa się zatem przez porównanie
-embeddingów, bez dodatkowej warstwy klasyfikacyjnej typu softmax. Rozdzielenie
-enkodera od etykiet referencyjnych jest uzasadnione tym, że enkoder uczy się
-reprezentować ruch, a decyzję o nazwie gestu podejmuje wyszukiwanie w bazie.
-Aby zmienić wykrywany słownik gestów, można przepuścić nowe nagrania przez ten
-sam, wcześniej wytrenowany enkoder, przypisać embeddingom etykiety i zbudować
-z nich nowy indeks FAISS; do samej zmiany słownika nie jest konieczne ponowne
-trenowanie enkodera. Wymaga to zgodnego formatu danych i identycznego potoku
-przetwarzania oraz użycia tych samych wag modelu. Jest to rozszerzenie zbioru
-referencyjnego, a nie gwarancja rozpoznawania dowolnego gestu: skuteczność
-zależy od jakości nagrań i geometrii embeddingów.
+kontekst czasowy, po jednym dla każdej klatki wejściowej. Sekwencja ta jest
+uśredniana w czasie i rzutowana do 64-wymiarowego osadzenia całego gestu, a glosę
+wyznacza wyszukiwanie najbliższego osadzenia w indeksie nagrań wzorcowych, bez
+warstwy klasyfikacyjnej typu softmax
+(podrozdział~\ref{sec:gloss-recognition-retrieval}): enkoder uczy się reprezentować
+ruch, a o nazwie gestu decyduje wyszukiwanie w bazie.
 
 \begin{figure}[htbp]
   \centering
@@ -300,6 +272,7 @@ Forward ma 1024 neurony w warstwie ukrytej, a współczynnik dropout wynosi 0,3.
 \end{figure}
 
 \subsubsection{Dekoder rekonstrukcyjny, agregacja i wyszukiwanie}
+\label{sec:gloss-recognition-retrieval}
 
 Wyjście enkodera jest kierowane do dwóch równoległych gałęzi. Pierwsza z nich,
 dekoder rekonstrukcyjny -- jedna warstwa liniowa stosowana do wyjścia enkodera
@@ -313,14 +286,17 @@ Druga gałąź stosuje agregację czasową -- uśrednianie (\emph{Global Mean Po
 wyjścia enkodera wzdłuż wszystkich $T$ kroków czasowych, dające pojedynczy wektor
 $z \in \mathbb{R}^d$ -- a następnie głowicę osadzenia złożoną z dwóch warstw
 w pełni połączonych z aktywacją ReLU pomiędzy nimi, która rzutuje $z$ do
-64-wymiarowej przestrzeni osadzeń. Głowica nie podejmuje decyzji klasyfikacyjnej:
+64-wymiarowej przestrzeni osadzeń. Dzięki temu każdy gest, niezależnie od długości
+nagrania, jest opisany wektorem o stałym wymiarze; uśrednianie ogranicza też zależność od
+położenia gestu w czasie, ale może osłabiać wpływ krótkich, charakterystycznych
+fragmentów ruchu. Głowica nie podejmuje decyzji klasyfikacyjnej:
 jej warstwy są trenowane tak, by osadzenia tej samej glosy tworzyły zwarte
 skupiska, a osadzenia różnych glos były od siebie oddalone. Glosę wyznacza
 wyszukiwanie najbliższego sąsiada (1-NN): nagranie otrzymuje etykietę najbliższego
 osadzenia w oznaczonym zbiorze referencyjnym.
 
 Wyszukiwanie realizuje biblioteka FAISS~\cite{johnson2019faiss}. Indeks jest
-budowany z osadzeń nagrań referencyjnych; w obecnej implementacji jest to indeks
+budowany z osadzeń nagrań referencyjnych, np. zbioru treningowego, wraz z ich etykietami; w obecnej implementacji jest to indeks
 dokładny \texttt{IndexFlatIP}, porównujący iloczyny skalarne. Osadzenia
 referencyjne i osadzenie zapytania są normalizowane normą L2, więc ranking według
 iloczynu skalarnego jest równoważny rankingowi według podobieństwa cosinusowego.
@@ -330,7 +306,10 @@ najlepszego wzorca a najlepszego wzorca innej glosy; rozpoznawanie ze strumienia
 kamery wykorzystuje obie wartości do odrzucania niepewnych predykcji
 (rozdział~\ref{chap:realtime-recognition}). Ponieważ indeks jest oddzielony od wag
 enkodera, słownik można zmienić bez ponownego treningu: wystarczy zakodować tym
-samym enkoderem nagrania wzorcowe nowych glos i zbudować z nich nowy indeks.
+samym enkoderem, z tym samym przetwarzaniem wstępnym, nagrania wzorcowe nowych glos
+i zbudować z nich nowy indeks. Jest to rozszerzenie zbioru referencyjnego, a nie
+gwarancja rozpoznawania dowolnego gestu: skuteczność zależy od jakości nagrań
+i geometrii osadzeń (podrozdział~\ref{sec:gloss-recognition-extension}).
 
 \subsubsection{Złożona funkcja straty}
 
@@ -383,12 +362,9 @@ rekonstrukcyjnego:
 
 \subsubsection{Procedura treningowa}
 
-Model jest trenowany jako enkoder wykorzystujący uczenie metryczne, którego
-celem jest utworzenie geometrycznie uporządkowanej przestrzeni osadzeń dla
-reprezentacji gestów. Wszystkie osadzenia są normalizowane za pomocą normy L2
-przed obliczeniem funkcji straty oraz podczas ewaluacji, co ogranicza przestrzeń
-osadzeń do jednostkowej hipersfery i zapewnia równoważność podobieństwa
-cosinusowego oraz odległości euklidesowej.
+Osadzenia są normalizowane normą L2 także przed obliczeniem funkcji straty, więc
+leżą na jednostkowej hipersferze, a podobieństwo cosinusowe i odległość euklidesowa
+dają ten sam ranking.
 
 W projekcie stosowana jest augmentacja do wcześniej przetworzonych sekwencji landmarków.
 \begin{itemize}
@@ -399,10 +375,7 @@ W projekcie stosowana jest augmentacja do wcześniej przetworzonych sekwencji la
 \item Odbicie poziome — z prawdopodobieństwem 0,5 negowane są współrzędne X, a bloki cech lewej i prawej strony ciała są zamieniane.
 \item Dropout landmarków — każdy z 48 trójwymiarowych punktów jest niezależnie zerowany z prawdopodobieństwem 0,03. Zerowanie obejmuje cały przebieg czasowy danego punktu; średnio dotyczy około 1,44 punktu na augmentowaną sekwencję.
 \end{itemize}
-Augmentacja nie zwiększa liczby zapisanych próbek. Zwiększa natomiast różnorodność danych widzianych przez model: kolejne pobranie tej samej próbki może zawierać inny zestaw zakłóceń i transformacji. Może to ograniczać nadmierne dopasowanie do konkretnych nagrań i poprawiać odporność na zmienność ruchu lub detekcji landmarków. Wiąże się jednak z dodatkowym kosztem obliczeniowym, ponieważ transformacje są wykonywane wielokrotnie podczas treningu, a nie jednorazowo przy przygotowywaniu zbioru.
-
-W zastosowanych encoderach wyjściowe reprezentacje kolejnych klatek są uśredniane wzdłuż osi czasu (mean(dim=1)). Otrzymany wektor przechodzi następnie przez głowicę embeddingu, która tworzy 64‑wymiarową reprezentację całego gestu.
-Pooling zapewnia stały rozmiar embeddingu i agreguje informację z całej sekwencji, ograniczając zależność reprezentacji od dokładnego położenia gestu w czasie. Jednocześnie uśrednianie może osłabiać wpływ krótkich, charakterystycznych fragmentów ruchu.
+Transformacje są losowane przy każdym pobraniu próbki, więc model w kolejnych epokach widzi różne warianty tych samych nagrań, co ogranicza dopasowanie do konkretnych nagrań.
 
 Trening wykorzystuje optymalizator Adam z początkowym współczynnikiem uczenia
 $3\times10^{-4}$ oraz harmonogram Cosine Annealing with Warm Restarts
@@ -433,11 +406,8 @@ wyłącznie do walidacji i zapisywania checkpointów zamiast surowego stanu
 parametrów, co zazwyczaj zapewnia bardziej stabilną i lepiej generalizującą
 ewaluację.
 
-Wydajność modelu oceniana jest na zbiorze walidacyjnym za pomocą
-dokładności 1-najbliższego sąsiada (1-NN) w nauczonej przestrzeni osadzeń --
-każdej próbce walidacyjnej przypisywana jest etykieta jej pojedynczego
-najbliższego sąsiada w przestrzeni osadzeń utworzonej na podstawie zbioru
-treningowego. Zachowywany jest checkpoint osiągający najwyższą dokładność
+Po każdej epoce liczona jest accuracy 1-NN na części walidacyjnej
+(podrozdział~\ref{sec:gloss-recognition-protocol}). Zachowywany jest checkpoint osiągający najwyższą dokładność
 1-NN, przy czym strata walidacyjna służy jako kryterium rozstrzygające
 w przypadku remisu; trening podlega również wczesnemu zatrzymaniu
 z cierpliwością wynoszącą 50 epok.
@@ -684,21 +654,15 @@ położenie dłoni.
 \subsubsection{Analiza przestrzeni osadzeń}
 \label{sec:gloss-recognition-discussion}
 
-Następnie przedstawiamy pogłębioną analizę kompletnego proponowanego systemu,
-wykorzystując Transformer jako enkoder czasowy (przebieg z ziarnem 42, accuracy 91,11\%). Macierz pomyłek
-(Rysunek~\ref{fig:confusion-matrix}) nie wykazuje systematycznego obciążenia
-pomiędzy klasami. Z 20 błędów tylko jedna para glos powtarza się dwukrotnie
-(FISH rozpoznane jako DOG); pozostałe pomyłki występują pojedynczo i są
-rozłożone nieregularnie pomiędzy parami glos, co sugeruje, że błędy wynikają
-ze zmienności wewnątrzklasowej danych wejściowych, a nie ze strukturalnej
-niejednoznaczności przestrzeni osadzeń: ta sama glosa bywa wykonywana
-w różny sposób, z różnicami w kształcie dłoni, trajektorii ruchu i tempie migania,
-co odzwierciedla naturalną koartykulację i zmienność stylistyczną charakterystyczną
-dla produkcji języka migowego. Zmienność wykonania, także między osobami migającymi,
-jest dobrze znanym wyzwaniem
-w rozpoznawaniu izolowanych znaków i uzasadnia zastosowanie celu uczenia
-metrycznego, który lepiej nadaje się do obsługi rozrzutu wewnątrzklasowego
-niż klasyfikator softmax o stałych granicach klas.
+Analizę przeprowadzono dla przebiegu Transformera z ziarnem 42 (accuracy 91,11\%).
+Macierz pomyłek (rysunek~\ref{fig:confusion-matrix}) nie wykazuje systematycznego
+obciążenia: z 20 błędów tylko jedna para glos powtarza się dwukrotnie (FISH rozpoznane
+jako DOG), a pozostałe pomyłki występują pojedynczo. Błędy wynikają więc raczej ze
+zmienności wewnątrzklasowej, czyli różnic w wykonaniu tej samej glosy (kształt dłoni,
+trajektoria ruchu, tempo, koartykulacja, styl osoby migającej), niż ze strukturalnej
+niejednoznaczności przestrzeni osadzeń. Taki rozrzut uzasadnia uczenie metryczne
+zamiast klasyfikatora softmax o stałych granicach klas, co potwierdza ablacja
+(podrozdział~\ref{sec:gloss-ablation}).
 
 \begin{figure}[htbp]
   \centering
@@ -713,9 +677,8 @@ Recall dla poszczególnych glos (Rysunek~\ref{fig:recall-per-class}) wynosi
 najniższy recall, 66,7\%, mają FISH i KID. Na jedną glosę przypada w zbiorze
 walidacyjnym od 6 do 9 nagrań, więc jedno błędnie rozpoznane nagranie obniża
 recall glosy o 11--17 punktów procentowych; różnice między glosami o recall
-powyżej 80\% nie są więc istotne. Żadna glosa nie jest jednak rozpoznawana
-słabiej niż w dwóch na trzy przypadki, co oznacza, że jakość nie załamuje się
-dla pojedynczych glos.
+powyżej 80\% nie są więc istotne. Żadna glosa nie jest rozpoznawana słabiej niż
+w dwóch na trzy przypadki.
 
 \begin{figure}[htbp]
   \centering
@@ -725,27 +688,13 @@ dla pojedynczych glos.
   \label{fig:recall-per-class}
 \end{figure}
 
-Jakość geometryczną nauczonej przestrzeni osadzeń oceniamy poprzez wizualizację
-osadzeń Transformera dla zbiorów treningowego i walidacyjnego za pomocą t-SNE
-(t-Distributed Stochastic Neighbour Embedding), które zachowuje lokalną
-strukturę sąsiedztwa i dobrze nadaje się do ujawniania geometrii skupisk.
-Przestrzeń osadzeń zbioru treningowego (Rysunek~\ref{fig:tsne-training}a)
-wykazuje dobrze zdefiniowane, niepokrywające się skupiska -- po jednym dla
-każdej glosy -- o wysokiej zwartości wewnątrzklasowej, potwierdzając, że
-złożona funkcja straty skutecznie ukształtowała przestrzeń osadzeń tak, aby
-odzwierciedlała tożsamość glos. Przestrzeń osadzeń zbioru walidacyjnego
-(Rysunek~\ref{fig:tsne-training}b) zachowuje ogólną strukturę skupisk
-obserwowaną podczas treningu -- wszystkie 32 glosy pozostają rozdzielne --
-jednak skupiska są zauważalnie bardziej rozproszone, a na ich granicach
-występuje pewien stopień nakładania się klas. Ta rozbieżność pomiędzy geometrią
-zbioru treningowego i walidacyjnego jest zgodna z omówioną wcześniej
-zmiennością wewnątrzklasową: model nauczył się zwartej reprezentacji nagrań
-każdej glosy obecnych w treningu, a nagrania spoza treningu, wykonane innym
-tempem lub z inną trajektorią ruchu, przesuwają część osadzeń walidacyjnych
-w kierunku granic sąsiednich skupisk. Zachowanie spójnej struktury skupisk
-w przestrzeni walidacyjnej wskazuje, że model nie zapamiętał pojedynczych
-nagrań, lecz nauczył się reprezentacji glos przenoszącej się na nagrania
-spoza treningu.
+Wizualizacja t-SNE osadzeń zbioru treningowego (rysunek~\ref{fig:tsne-training}a)
+pokazuje rozdzielne, zwarte skupiska, po jednym na glosę. W zbiorze walidacyjnym
+(rysunek~\ref{fig:tsne-training}b) wszystkie 32 glosy nadal są rozdzielne, ale skupiska są
+bardziej rozproszone i na granicach częściowo się nakładają: nagrania spoza treningu,
+wykonane innym tempem lub z inną trajektorią ruchu, trafiają bliżej sąsiednich skupisk.
+Model nie zapamiętał więc pojedynczych nagrań, lecz nauczył się reprezentacji glos
+przenoszącej się na nowe nagrania.
 
 \begin{figure}[htbp]
   \centering
@@ -755,25 +704,11 @@ spoza treningu.
   \label{fig:tsne-training}
 \end{figure}
 
-Na koniec analizujemy ewolucję średnich odległości par pozytywnych
-i negatywnych pod wpływem funkcji MS w trakcie treningu
-(Rysunek~\ref{fig:pos-neg-distances}). Odległość par negatywnych szybko rośnie
-we wczesnych etapach treningu, a następnie stabilizuje się na niezmiennie
-wysokim poziomie, przy czym krzywe treningowa i walidacyjna pozostają przez
-cały czas blisko siebie, wskazując, że model niezawodnie uczy się rozdzielać
-osadzenia różnych glos w sposób dobrze generalizujący na niewidziane próbki.
-Odległość par pozytywnych systematycznie maleje podczas treningu, odzwierciedlając
-postępujące zagęszczanie skupisk wewnątrzklasowych; jednocześnie utrzymuje się
-stała różnica pomiędzy krzywymi treningową i walidacyjną, przy czym walidacyjne
-odległości par pozytywnych pozostają konsekwentnie wyższe. Rozbieżność ta jest
-bezpośrednim przejawem omówionej wcześniej zmienności wewnątrzklasowej:
-podczas gdy model skutecznie zagęszcza osadzenia nagrań każdej glosy
-w zbiorze treningowym, nagrania walidacyjne różnią się wykonaniem od tych,
-na których model był trenowany, co powoduje większe rozproszenie ich osadzeń
-wewnątrz skupiska. Różnica ta
-kwantyfikuje zatem w geometrii przestrzeni osadzeń podstawowe wyzwanie,
-jakim jest zmienność wykonania tej samej glosy w rozpoznawaniu języka
-migowego.
+Ten sam obraz daje przebieg odległości w trakcie treningu
+(rysunek~\ref{fig:pos-neg-distances}). Odległość par różnych glos szybko rośnie
+i stabilizuje się, a krzywe treningowa i walidacyjna pozostają blisko siebie. Odległość
+par tej samej glosy maleje, ale na części walidacyjnej pozostaje stale wyższa niż na
+treningowej; ta różnica jest liczbową miarą zmienności wykonania tej samej glosy.
 
 \begin{figure}[htbp]
   \centering
