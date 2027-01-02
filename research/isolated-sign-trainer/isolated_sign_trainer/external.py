@@ -84,13 +84,39 @@ def external_continuous(engine: Engine, data: str, params_file: str, fps: float,
     return decision_rows, results, len(sequences)
 
 
+def external_rest(engine: Engine, data: str, params_file: str, fps: float, compare_fps, methods):
+    """Nagrania bez migania (spoczynek): klipy z eksportu są pomijane, każda decyzja jest fałszywa."""
+    best = json.loads(Path(params_file).read_text())
+    sequences = load_sequences(_unpacked(Path(data)))
+    decision_rows, results = [], {}
+    for rate in [fps] + [r for r in compare_fps if r != fps]:
+        streams = sorted((make_stream(s, "spoczynek", rate) for s in sequences), key=lambda s: s.video_id)
+        minutes = sum(float(s.times[-1] - s.times[0]) for s in streams) / 60
+        for method in methods:
+            key = f"{method}@{rate:g}"
+            if key not in best:
+                raise SystemExit(f"{params_file}: brak parametrów {key}; uruchom continuous-eval z tym tempem")
+            params = best[key]["all_data"]
+            per_recording = {}
+            for stream in streams:
+                decisions = engine.run(stream, method, params, rate)
+                per_recording[stream.video_id] = len(decisions)
+                decision_rows += [dict(fps=rate, method=method, video_id=stream.video_id, time_s=d.time_s,
+                                       predicted_label=d.label, score=d.score, margin=d.margin) for d in decisions]
+            total = sum(per_recording.values())
+            results[key] = dict(params=params, decisions=total, minutes=round(minutes, 3),
+                                per_minute=total / minutes if minutes else float("nan"), per_recording=per_recording)
+            print(f"  {rate:>4g} kl/s {method:<12} fałszywe decyzje {total} ({results[key]['per_minute']:.1f}/min)")
+    return decision_rows, results, len(sequences)
+
+
 def external_eval(package: str, out: str, isolated: str | None = None, continuous: str | None = None,
                   params: str | None = None, fps: float = 12.5, compare_fps=(30.0,), methods=METHODS,
-                  variant: str | None = None) -> dict:
-    if not isolated and not continuous:
-        raise SystemExit("Podaj --isolated albo --continuous")
-    if continuous and not params:
-        raise SystemExit("--continuous wymaga --params (best_params.json z continuous-eval)")
+                  variant: str | None = None, rest: str | None = None) -> dict:
+    if not isolated and not continuous and not rest:
+        raise SystemExit("Podaj --isolated, --continuous albo --rest")
+    if (continuous or rest) and not params:
+        raise SystemExit("--continuous i --rest wymagają --params (best_params.json z continuous-eval)")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     engine = Engine(Path(package))
@@ -114,6 +140,11 @@ def external_eval(package: str, out: str, isolated: str | None = None, continuou
         _write_csv(out / "continuous.csv", decision_rows)
         metrics.update(continuous=str(continuous), params_file=str(params), recordings=recordings,
                        continuous_results=results)
+
+    if rest:
+        decision_rows, results, recordings = external_rest(engine, rest, params, fps, compare_fps, methods)
+        _write_csv(out / "rest.csv", decision_rows)
+        metrics.update(rest=str(rest), params_file=str(params), rest_recordings=recordings, rest_results=results)
 
     write_json(out / "metrics.json", metrics)
     print(f"Wyniki: {out}")

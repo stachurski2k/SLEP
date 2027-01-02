@@ -150,3 +150,22 @@ def test_train_with_groups_tags_each_fold(tmp_path, monkeypatch):
                                          "--groups", str(groups)])
     assert [c.tags for c, _ in calls] == [{"fold": 0, "folds": 2, "group": "X"},
                                           {"fold": 1, "folds": 2, "group": "Y"}]
+
+
+# ── dopisywanie glos bez treningu ─────────────────────────────────────────────────────────────
+
+from isolated_sign_trainer.new_glosses import growth_curves  # noqa: E402
+
+
+def test_growth_curves_track_old_and_added_glosses():
+    # dwie glosy z treningu (0, 1) i dwie nowe (2, 3), osadzenia idealnie rozdzielne
+    labels = np.array([0, 0, 1, 1, 2, 2, 3, 3])
+    embeddings = np.eye(4, dtype=np.float32)[labels]
+    paths = [f"{i}.npy" for i in range(8)]
+    index_of = {p: i for i, p in enumerate(paths)}
+    train_part, val_part = [(paths[0], "a"), (paths[2], "b")], [(paths[1], "a"), (paths[3], "b")]
+    folds = [([(paths[4], "c"), (paths[6], "d")], [(paths[5], "c"), (paths[7], "d")])]
+    old, new, everything = growth_curves(embeddings, labels, index_of, train_part, val_part, folds,
+                                         np.array([2, 3]), orders=2, rng=np.random.default_rng(0))
+    assert old.shape == (2, 3) and np.isnan(new[:, 0]).all()
+    assert (old == 1).all() and (new[:, 1:] == 1).all() and (everything == 1).all()

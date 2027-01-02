@@ -112,6 +112,16 @@ def main(argv=None):
                    help="dodatkowo krzywa: accuracy przy k losowych nagraniach wzorcowych na glosę (shots.json)")
     p.add_argument("--repeats", type=int, default=20, help="liczba losowań wzorców dla każdego k")
 
+    p = sub.add_parser("new-glosses", help="dopisywanie glos spoza treningu do słownika bez treningu: accuracy "
+                                           "starych i nowych glos (new-glosses.json, asl-new-glosses.pdf)")
+    p.add_argument("--encoders", required=True, nargs="+", help="przebiegi enkoderów, np. runs/asl-dc9/transformer/seed*")
+    p.add_argument("--data", required=True, help="zbiór treningowy enkoderów (podział 80/20 jak w train)")
+    p.add_argument("--new", required=True, help="zbiór z nowymi glosami (glosy z treningu są pomijane)")
+    p.add_argument("--out", required=True)
+    p.add_argument("--split-seed", type=int, default=42)
+    p.add_argument("--folds", type=int, default=5, help="fałdy nagrań nowych glos (wzorce / zapytania)")
+    p.add_argument("--orders", type=int, default=10, help="losowe kolejności dopisywania na fałd i enkoder")
+
     p = sub.add_parser("report", help="wykresy przebiegu, oceny albo testu z kamerą (CSV)")
     p.add_argument("paths", nargs="+")
 
@@ -146,7 +156,9 @@ def main(argv=None):
     p.add_argument("--package", required=True, help="katalog przebiegu albo pakiet z `publish`")
     p.add_argument("--isolated", help="klipy nowej osoby: zip z DC albo katalog <glosa>/*.npy")
     p.add_argument("--continuous", help="nagrania ciągłe nowej osoby: zip eksportu sequences")
-    p.add_argument("--params", help="best_params.json z continuous-eval (wymagane z --continuous)")
+    p.add_argument("--rest", help="nagrania bez migania (spoczynek): zip eksportu sequences; klipy są pomijane, "
+                                  "każda decyzja liczy się jako fałszywa")
+    p.add_argument("--params", help="best_params.json z continuous-eval (wymagane z --continuous i --rest)")
     p.add_argument("--out", required=True)
     p.add_argument("--fps", type=float, default=12.5)
     p.add_argument("--compare-fps", type=float, nargs="*", default=[30.0])
@@ -212,6 +224,9 @@ def main(argv=None):
         if args.shots:
             from isolated_sign_trainer.evaluate import shots_curve
             shots_curve(args.encoder, args.data, args.out, args.shots, args.repeats, args.folds, args.seed)
+    elif args.command == "new-glosses":
+        from isolated_sign_trainer.new_glosses import new_glosses
+        new_glosses(args.encoders, args.data, args.new, args.out, args.split_seed, args.folds, args.orders)
     elif args.command == "report":
         from isolated_sign_trainer.report import report, report_live
         for path in args.paths:
@@ -245,7 +260,7 @@ def main(argv=None):
     elif args.command == "external-eval":
         from isolated_sign_trainer.external import external_eval
         external_eval(args.package, args.out, args.isolated, args.continuous, args.params, args.fps,
-                      args.compare_fps, args.methods, args.variant)
+                      args.compare_fps, args.methods, args.variant, args.rest)
     elif args.command == "publish":
         from isolated_sign_trainer.publish import publish
         publish(args.encoder, args.to, args.language, args.index_data)

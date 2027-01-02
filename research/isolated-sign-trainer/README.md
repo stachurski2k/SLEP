@@ -59,7 +59,8 @@ Dwa katalogi robocze, oba poza gitem:
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 | `continuous-eval` | ocena rozpoznawania ciągłego: segmentacja po pauzie, segmentacja po ruchu, okno przesuwne | pakiet + zipy `sequences` z nagraniami kilku glos pod rząd | [wyniki](#ocena-ciągła-continuous-eval) w `--out` |
 | `baseline` | metody bazowe bez uczenia: 1-NN na przetworzonych sekwencjach | zbiór (ten sam podział 80/20 co `train`) | `--out/metrics.json` |
-| `external-eval` | walidacja na osobie spoza treningu: klipy izolowane i nagrania ciągłe, bez doboru na nich | przebieg albo pakiet + zipy nowej osoby + `best_params.json` z `continuous-eval` | [wyniki](#walidacja-na-osobie-spoza-treningu-external-eval) w `--out` |
+| `new-glosses` | dopisywanie glos spoza treningu do słownika bez treningu: accuracy starych i nowych glos | przebiegi enkoderów + ich zbiór treningowy + zbiór z nowymi glosami | `--out/new-glosses.json`, `asl-new-glosses.pdf` |
+| `external-eval` | walidacja na osobie spoza treningu: klipy izolowane i nagrania ciągłe, bez doboru na nich; nagrania bez migania (fałszywe decyzje) | przebieg albo pakiet + zipy nowej osoby + `best_params.json` z `continuous-eval` | [wyniki](#walidacja-na-osobie-spoza-treningu-external-eval) w `--out` |
 
 ## Scenariusze
 
@@ -102,6 +103,15 @@ uv run isolated-sign-trainer train $A --out runs/ablation/no-filter --skip-prepr
 uv run isolated-sign-trainer baseline --data $ASL --out runs/ablation/baseline --split-seed 42
 uv run isolated-sign-trainer compare runs/asl-dc9/transformer/seed* runs/ablation/*/transformer/seed* \
     --out runs/compare/ablation
+```
+
+Dopisywanie glos spoza treningu (rysunek „asl-new-glosses” w rozdziale 5): glosy zbioru `--new` obecne
+w treningu są pomijane, a pozostałe dopisywane do słownika części treningowej po jednej, w 10 losowych
+kolejnościach na fałd (5 fałdów nagrań nowych glos: wzorce i zapytania) i enkoder.
+
+```bash
+uv run isolated-sign-trainer new-glosses --encoders runs/asl-dc9/transformer/seed* --data $ASL \
+    --new data/dc/ASL-TOP32-<data>-export<id>_sequences.zip --out runs/new-glosses
 ```
 
 W wariancie `softmax` `val_accuracy` to nadal 1-NN na osadzeniach (jak w pozostałych), a accuracy samego
@@ -282,8 +292,13 @@ przetwarzaniu wstępnym: cała sekwencja 60 × 144 spłaszczona do wektora (`val
 (`val_accuracy_time_mean`).
 
 **`external-eval`**: `--package` (przebieg albo pakiet), `--out`, co najmniej jedno z `--isolated <zip>` i
-`--continuous <zip>`; przy `--continuous` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia
-`all_data` dla każdej metody i tempa). `--fps`, `--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`.
+`--continuous <zip>` i `--rest <zip>`; przy `--continuous` i `--rest` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia
+`all_data` dla każdej metody i tempa). `--rest`: nagrania bez migania (spoczynek, drobne ruchy); DC eksportuje
+tylko nagrania z klipem, więc każde ma jeden klip na całą długość, a jego glosa jest pomijana. `--fps`,
+`--compare-fps`, `--methods` jak w `continuous-eval`, `--variant`.
+
+**`new-glosses`**: `--encoders` (przebiegi), `--data` (ich zbiór treningowy), `--new`, `--out`, `--split-seed` (42),
+`--folds` (5), `--orders` (10).
 
 **`extract`**: `--videos`, `--out`, `--mediapipe` (katalog z `hand_landmarker.task` i
 `pose_landmarker_full.task`), `--workers`.
@@ -423,9 +438,11 @@ z ustawieniami `all_data` z `--params`, przy `--fps` i `--compare-fps`.
 ```
 <out>/
 ├─ metrics.json      kind=external: accuracy_mean (izolowane), wyniki per glosa, lista błędów,
-│                    continuous_results (metoda@tempo: parametry, WER, zamiany, usunięcia, wstawienia)
+│                    continuous_results (metoda@tempo: parametry, WER, zamiany, usunięcia, wstawienia),
+│                    rest_results (metoda@tempo: fałszywe decyzje, minuty nagrań, decyzje na minutę, na nagranie)
 ├─ isolated.csv      klip, glosa, rozpoznana glosa, podobieństwo
-└─ continuous.csv    wiersz na glosę z anotacji i na wstawienie (jak decisions.csv), z tempem i metodą
+├─ continuous.csv    wiersz na glosę z anotacji i na wstawienie (jak decisions.csv), z tempem i metodą
+└─ rest.csv          wiersz na każdą decyzję w nagraniach bez migania
 ```
 
 `compare` zestawia część izolowaną wielu przebiegów (grupy po `variant`), jak wyniki `evaluate`.
