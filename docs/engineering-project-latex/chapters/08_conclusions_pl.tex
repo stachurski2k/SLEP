@@ -23,8 +23,8 @@ zbudowane i działają razem:
   \item enkoder Transformer uczony metrycznie, porównany z czterema
         enkoderami rekurencyjnymi, osiągnął średnio 90,7\% dokładności
         wyszukiwania 1-NN w trzech przebiegach na podzbiorze 32 glos zbioru
-        ASL Citizen, a w analizowanym przebiegu każda klasa uzyskała czułość
-        powyżej 0,75; na własnym zbiorze 7 glos PJM model trenowany na PJM
+        ASL Citizen, a w analizowanym przebiegu 18 z 32 glos rozpoznano
+        bezbłędnie, a najniższa czułość wyniosła 0,67; na własnym zbiorze 7 glos PJM model trenowany na PJM
         rozpoznał 98,4\% klipów w walidacji krzyżowej, 94,1\% klipów osób
         z zespołu pominiętych w treningu i 88,6\% klipów osoby spoza zespołu
         (rozdział~\ref{chap:isolated-gloss-recognition});
@@ -32,7 +32,8 @@ zbudowane i działają razem:
         glosowy: na nagraniach kilku glos migających pod rząd okno przesuwne w fazie
         migania osiągnęło WER ok. 0,14 zarówno przy płynnym miganiu, jak i przy
         opuszczaniu rąk między znakami, a u osoby spoza zespołu 0,17--0,21;
-        segmentacja po pauzie przy płynnym miganiu gubiła większość znaków; czas odpowiedzi serwera wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
+        segmentacja po pauzie przy płynnym miganiu gubiła większość znaków; serwer potrzebował ok. 30--35~ms na klatkę, a czas odpowiedzi
+        w obie strony przez tunel SSH wynosił ok. 75~ms (rozdział~\ref{chap:realtime-recognition});
   \item platforma language-learning (rozdział~\ref{chap:educational-platform})
         udostępnia lekcje i ćwiczenia, w których odpowiedź użytkownika jest
         rozpoznawana z kamery przez usługę \texttt{model-service}; działy kursu
@@ -62,11 +63,11 @@ w tabeli~\ref{tab:form-status}.
       \raggedright 4 & \raggedright Specyfikacja modułów zbierania danych & \raggedright zrealizowany & \raggedright Format wideo H.264 z czasami klatek, wymagania sprzętowe \tabularnewline
       \raggedright 5 & \raggedright Moduł zbierania danych (wideo i zdjęcia) & \raggedright zrealizowany & \raggedright Wyłącznie wideo, z uzasadnieniem w podrozdziale~\ref{sec:concept-decisions} \tabularnewline
       \raggedright 6 & \raggedright Moduł przetwarzania i anotacji z detekcją aktywności & \raggedright częściowo & \raggedright Moduł anotacji wykrywa dłonie w każdej klatce, a granice klipów wyznacza anotator (uzasadnienie w podrozdziale~\ref{sec:annotation-standard}); automatyczne wykrywanie aktywności działa w rozpoznawaniu ze strumienia (podrozdział~\ref{sec:realtime-segmentation}) \tabularnewline
-      \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright zrealizowany & \raggedright Pięć enkoderów na zbiorze ASL Citizen; model wytrenowany także na zbiorze PJM \tabularnewline
+      \raggedright 7 & \raggedright Badania rozpoznawania liter i słów & \raggedright częściowo (słowa) & \raggedright Pięć enkoderów na zbiorze ASL Citizen, badania ablacyjne i metody bazowe; model wytrenowany także na zbiorze PJM; liter alfabetu palcowego nie badano \tabularnewline
       \raggedright 8 & \raggedright Badania detekcji i segmentacji aktywności & \raggedright zrealizowany & \raggedright Trzy kryteria aktywności (obecność dłoni, zatrzymanie ruchu, faza migania) porównane na 28 nagraniach ciągłych (podrozdział~\ref{sec:realtime-experiments}) \tabularnewline
       \raggedright 9 & \raggedright Translacja ciągłych sekwencji wideo na tekst & \raggedright zrealizowany (zapis glosowy) & \raggedright Translacja na zapis glosowy, zgodnie z rozróżnieniem z podrozdziału~\ref{sec:slr-slt-background}: WER ok. 0,14 przy płynnym miganiu i przy opuszczaniu rąk (tabela~\ref{tab:realtime-test-results}); przekształcanie glos w zdania to kierunek dalszych prac \tabularnewline
       \raggedright 10 & \raggedright Platforma nauki języka migowego & \raggedright zrealizowany & \raggedright Lekcje, ćwiczenia z kamerą, postępy i statystyki \tabularnewline
-      \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright zrealizowany & \raggedright Dokładność 1-NN, czułość klas, macierze pomyłek, testy na nowych nagraniach \tabularnewline
+      \raggedright 11 & \raggedright Walidacja modeli rozpoznawania & \raggedright częściowo (słowa) & \raggedright Dokładność 1-NN z trzech ziaren, czułość klas, macierze pomyłek, ocena z pominięciem jednej osoby (LOSO) i na osobie spoza zespołu; liter nie walidowano \tabularnewline
       \raggedright 12 & \raggedright Testy wydajnościowe w czasie rzeczywistym & \raggedright zrealizowany & \raggedright Czasy MediaPipe i decyzji na CPU i GPU, czas odpowiedzi serwera i liczba klatek na sekundę (podrozdział~\ref{sec:realtime-performance}) oraz skuteczność metod przy 12,5 i 30 klatkach na sekundę; czasów wdrożonego \texttt{model-service} nie mierzono osobno \tabularnewline
       \raggedright 13 & \raggedright Testy integracyjne modułów AI i interfejsu & \raggedright zrealizowany & \raggedright Testy platformy edukacyjnej razem z \texttt{model-service} na prawdziwych modelach i nagraniach PJM, w tym scenariusz lekcji w przeglądarce (podrozdział~\ref{sec:edu-platform-verification}) \tabularnewline
       \hline

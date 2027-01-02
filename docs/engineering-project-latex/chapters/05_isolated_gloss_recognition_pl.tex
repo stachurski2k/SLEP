@@ -169,7 +169,7 @@ ruch, a o nazwie gestu decyduje wyszukiwanie w bazie.
   \caption{Ogólna architektura proponowanego modelu rozpoznawania
   video-to-gloss opartego na wyszukiwaniu; klatki i punkty charakterystyczne
   pochodzą z nagrania glosy DZIEŃ, kafelki z linią przerywaną działają tylko
-  podczas treningu, a przestrzeń embeddingów jest poglądowa.}
+  podczas treningu, a przestrzeń osadzeń jest poglądowa.}
   \label{fig:model-architecture}
 \end{figure}
 
@@ -366,14 +366,14 @@ Osadzenia są normalizowane normą L2 także przed obliczeniem funkcji straty, w
 leżą na jednostkowej hipersferze, a podobieństwo cosinusowe i odległość euklidesowa
 dają ten sam ranking.
 
-W projekcie stosowana jest augmentacja do wcześniej przetworzonych sekwencji landmarków.
+Augmentację stosuje się do przetworzonych sekwencji punktów charakterystycznych:
 \begin{itemize}
-\item Szum Gaussa — do współrzędnych dodawany jest niezależny szum o odchyleniu standardowym 0,01. Ma on modelować drobne niedokładności położenia landmarków.
+\item Szum Gaussa — do współrzędnych dodawany jest niezależny szum o odchyleniu standardowym 0,01. Ma on modelować drobne niedokładności położenia punktów.
 \item Rozciągnięcie czasowe — losowany jest współczynnik z zakresu 0,9–1,1. Sekwencja jest interpolowana do zmienionej długości, a następnie przycinana albo uzupełniana przez powtórzenie ostatniej klatki, tak aby zachować długość 60 klatek.
 \item Warping czasowy — z prawdopodobieństwem 0,4 oś czasu jest nieliniowo deformowana. Cztery punkty pośrednie są losowo przesuwane, a końce sekwencji pozostają ustalone. Transformacja zmienia lokalne tempo wykonywania gestu.
 \item Skalowanie współrzędnych — wszystkie cechy są mnożone przez jeden współczynnik losowany z zakresu 0,95–1,05.
 \item Odbicie poziome — z prawdopodobieństwem 0,5 negowane są współrzędne X, a bloki cech lewej i prawej strony ciała są zamieniane.
-\item Dropout landmarków — każdy z 48 trójwymiarowych punktów jest niezależnie zerowany z prawdopodobieństwem 0,03. Zerowanie obejmuje cały przebieg czasowy danego punktu; średnio dotyczy około 1,44 punktu na augmentowaną sekwencję.
+\item Losowe usuwanie punktów (\emph{dropout}) — każdy z 48 trójwymiarowych punktów jest niezależnie zerowany z prawdopodobieństwem 0,03. Zerowanie obejmuje cały przebieg czasowy danego punktu; średnio dotyczy około 1,44 punktu na augmentowaną sekwencję.
 \end{itemize}
 Transformacje są losowane przy każdym pobraniu próbki, więc model w kolejnych epokach widzi różne warianty tych samych nagrań, co ogranicza dopasowanie do konkretnych nagrań.
 
@@ -402,13 +402,12 @@ enkoder bez zdominowania celu uczenia metrycznego.
 
 Od epoki 30 utrzymywana jest średnia krocząca wykładnicza (EMA) wag modelu
 ze współczynnikiem zaniku 0.98; od tego momentu model EMA jest używany
-wyłącznie do walidacji i zapisywania checkpointów zamiast surowego stanu
-parametrów, co zazwyczaj zapewnia bardziej stabilną i lepiej generalizującą
-ewaluację.
+wyłącznie do walidacji i zapisywania wag zamiast bieżących parametrów, co zwykle
+stabilizuje wynik walidacji.
 
 Po każdej epoce liczona jest accuracy 1-NN na części walidacyjnej
-(podrozdział~\ref{sec:gloss-recognition-protocol}). Zachowywany jest checkpoint osiągający najwyższą dokładność
-1-NN, przy czym strata walidacyjna służy jako kryterium rozstrzygające
+(podrozdział~\ref{sec:gloss-recognition-protocol}). Zapisywane są wagi z epoki o najwyższej accuracy 1-NN,
+przy czym strata walidacyjna służy jako kryterium rozstrzygające
 w przypadku remisu; trening podlega również wczesnemu zatrzymaniu
 z cierpliwością wynoszącą 50 epok.
 
@@ -693,8 +692,10 @@ pokazuje rozdzielne, zwarte skupiska, po jednym na glosę. W zbiorze walidacyjny
 (rysunek~\ref{fig:tsne-training}b) wszystkie 32 glosy nadal są rozdzielne, ale skupiska są
 bardziej rozproszone i na granicach częściowo się nakładają: nagrania spoza treningu,
 wykonane innym tempem lub z inną trajektorią ruchu, trafiają bliżej sąsiednich skupisk.
-Model nie zapamiętał więc pojedynczych nagrań, lecz nauczył się reprezentacji glos
-przenoszącej się na nowe nagrania.
+Wskazuje to, że reprezentacja glos w dużej mierze przenosi się na nagrania spoza
+treningu; t-SNE zachowuje jednak tylko lokalne sąsiedztwo, więc rysunek nie pokazuje
+rzeczywistych odległości między skupiskami, a ilościowo przenoszenie mierzą wyniki
+z tabeli~\ref{tab:encoder-comparison}.
 
 \begin{figure}[htbp]
   \centering
