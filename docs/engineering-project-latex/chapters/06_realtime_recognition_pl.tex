@@ -253,6 +253,13 @@ zespołu, tej samej co w podrozdziale~\ref{sec:gloss-recognition-new-signers}:
 między znakami (przerwy 1,7--3,1~s). Na tych nagraniach niczego nie dobierano:
 użyto tych samych modeli i parametrów wybranych na całym zbiorze P1 i P2.
 
+\textbf{Nagrania bez migania.} Fałszywe decyzje poza miganiem zmierzono na czterech
+nagraniach po 30~s jednej osoby z zespołu, w których nie pojawia się żaden znak: ręce
+opuszczone w spoczynku, minimalne ruchy, wyraźne ruchy niebędące znakami (sięganie po
+kubek, poprawianie włosów, machanie) oraz siedzenie z rękami na kolanach, z dłońmi
+widocznymi w kadrze. Każda decyzja metody jest tu błędem. Użyto tych samych modeli
+i parametrów co dla osoby spoza zespołu.
+
 \subsection{Porównanie metod}
 \label{sec:realtime-experiments}
 
@@ -425,8 +432,8 @@ nie zostaje zgłoszona, a krok $0{,}08$~s częściej zgłasza przypadkowe wskaza
 w przejściach. Łagodniejszy wymóg zgodności (2 z 3) i niższy próg \texttt{score}
 zmniejszają liczbę usunięć, ale dwukrotnie zwiększają liczbę wstawień, więc nie
 poprawiają WER. Ograniczenie oceny do fazy migania nie zmienia WER na tych
-nagraniach (jedno wstawienie mniej), bo prawie nie zawierają one spoczynku; jego rolę
-omawia podrozdział~\ref{sec:realtime-errors}.
+nagraniach (jedno wstawienie mniej), bo prawie nie zawierają one spoczynku; jej rolę
+pokazują nagrania bez migania (podrozdział~\ref{sec:realtime-errors}).
 
 \subsection{Źródła błędów}
 \label{sec:realtime-errors}
@@ -447,13 +454,51 @@ częściowo, bo prędkość nadgarstka w znakach i w przejściach jest podobna
 w przerwach). Zatrzymania zdarzają się też w środku znaku, co w P1 daje
 dodatkowe segmenty i wstawienia.
 
-\textbf{Ręce w spoczynku.} Nagrania kończą się ok. 2~s po ostatnim znaku,
-więc dłuższego spoczynku w ocenie nie ma. W rozpoznawaniu z kamery samo okno
+\textbf{Ręce w spoczynku.} Nagrania P1 i P2 kończą się ok. 2~s po ostatnim znaku,
+więc dłuższego spoczynku w nich nie ma. W rozpoznawaniu z kamery samo okno
 przesuwne zgłaszało jednak glosy także przy rękach opuszczonych na skraj
 kadru: dłonie były wykrywane, a nieruchome ułożenie rąk trafiało do enkodera
 jak znak. Migotanie wykrywania na krawędzi kadru czyściło blokadę etykiety,
-więc ta sama glosa pojawiała się kilka razy. Faza migania usuwa ten problem,
-bo nieruchome dłonie jej nie otwierają. Pierwsza wersja fazy wymagała
+więc ta sama glosa pojawiała się kilka razy. Nagrania bez migania
+(podrozdział~\ref{sec:realtime-method}) pozwalają to zmierzyć
+(tabela~\ref{tab:realtime-rest}).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Fałszywe decyzje w nagraniach bez migania (4 nagrania po 30~s): liczba decyzji
+      w nagraniu przy 12,5 klatki na sekundę i razem na minutę przy obu tempach; średnie z trzech
+      modeli (ziarna 42--44).}
+    \label{tab:realtime-rest}
+    \begin{tabular}{p{4.4cm}p{2.2cm}p{2.2cm}p{2.2cm}p{2.2cm}}
+      \hline
+      \raggedright\textbf{Nagranie} & \raggedright\textbf{Segmentacja po pauzie}
+      & \raggedright\textbf{Segmentacja po ruchu} & \raggedright\textbf{Okno przesuwne}
+      & \raggedright\textbf{Okno w fazie migania} \tabularnewline
+      \hline
+      \raggedright Ręce w spoczynku & 7{,}3 & 3{,}0 & 0{,}7 & 0{,}0 \tabularnewline
+      \raggedright Minimalne ruchy & 6{,}0 & 4{,}0 & 0{,}0 & 0{,}0 \tabularnewline
+      \raggedright Wyraźne ruchy (kubek, włosy, machanie) & 8{,}0 & 7{,}0 & 3{,}7 & 3{,}0 \tabularnewline
+      \raggedright Ręce na kolanach, dłonie w kadrze & 4{,}0 & 4{,}0 & 1{,}0 & 1{,}0 \tabularnewline
+      \hline
+      \raggedright Razem na minutę, 12,5 klatki/s & 12{,}7 & 9{,}0 & 2{,}7 & 2{,}0 \tabularnewline
+      \raggedright Razem na minutę, 30 klatek/s & 6{,}0 & 4{,}3 & 2{,}3 & 2{,}2 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Obie segmentacje zgłaszają kilka glos na każde 30~s bez migania, także przy rękach
+w spoczynku: wystarczy, że dłonie pojawiają się w kadrze, by powstał segment,
+który enkoder zawsze przypisuje najbliższej glosie. Okno w fazie migania nie zgłosiło
+żadnej glosy w spoczynku ani przy minimalnych ruchach, w żadnym z trzech modeli; samo
+okno przesuwne w jednym modelu zgłosiło w spoczynku dwie. Fałszywe decyzje okna w fazie
+migania zdarzają się przy wyraźnych ruchach, które otwierają fazę (średnio 3 na 30~s),
+i pojedynczo przy rękach na kolanach. Faza migania nie odróżnia więc znaku od innego
+ruchu rąk, ale usuwa decyzje, gdy ręce są nieruchome. Pierwsza wersja fazy wymagała
 dodatkowo, by nadgarstek był powyżej linii spoczynku ($0{,}8$ szerokości
 barków poniżej linii barków). Na nagraniach P1 i P2 linia nie zmieniała
 żadnej decyzji, ale w próbnych nagraniach osoby spoza zespołu
@@ -561,8 +606,9 @@ sekundę, czyli ok. 25--40~ms obliczeń na sekundę strumienia.
 Do rozpoznawania z kamery wybrano okno w fazie migania z parametrami
 z tabeli~\ref{tab:realtime-parameters}. Pod względem WER nie różni się ono od samego
 okna przesuwnego, ale decyduje w trakcie znaku, w P1 zgłasza mniej wstawień
-(średnio 3,7 wobec 4,7) i nie zgłasza glos przy rękach w spoczynku
-(podrozdział~\ref{sec:realtime-errors}). Po tej metodzie można się spodziewać WER
+(średnio 3,7 wobec 4,7), a w nagraniach bez migania najmniej fałszywych decyzji
+(2,0 na minutę, żadnej przy rękach w spoczynku;
+podrozdział~\ref{sec:realtime-errors}). Po tej metodzie można się spodziewać WER
 ok. $0{,}14$ dla osoby, której nagrania posłużyły do doboru parametrów, i ok.
 $0{,}17$--$0{,}21$ dla nowej osoby, przy decyzji ok. 1,0--1,4~s od początku znaku
 oraz ok. 30~ms obliczeń serwera na klatkę. Tę samą logikę realizuje usługa

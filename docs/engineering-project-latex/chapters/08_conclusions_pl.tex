@@ -136,10 +136,10 @@ Ograniczenia rozpoznawania ze strumienia kamery
         (24 glosy), w których jeden znak zmienia WER o ok. 4 punkty procentowe;
   \item sekwencje ułożono pod kątem pokrycia przejść między glosami, a nie jako
         naturalne wypowiedzi, co utrudniało płynne miganie;
-  \item nagrania prawie nie zawierają dłuższego spoczynku, więc fałszywych decyzji
-        przy rękach w spoczynku nie zmierzono liczbowo; progi fazy migania wybrano
-        jako najostrzejsze bez straty WER, a ich działanie w spoczynku sprawdzono
-        tylko w praktyce;
+  \item fałszywe decyzje poza miganiem zmierzono tylko na czterech 30-sekundowych
+        nagraniach jednej osoby; faza migania usuwa je przy nieruchomych rękach, ale
+        wyraźne ruchy niebędące znakami (sięganie po kubek, poprawianie włosów) nadal
+        dają ok. 3 fałszywe decyzje na 30~s;
   \item parametry dobrano na tych samych 28 nagraniach, na których je oceniono
         (walidacja krzyżowa po sekwencjach ogranicza, ale nie usuwa tego wpływu);
   \item reprezentacja oparta na punktach dłoni i sylwetki pomija wykładniki
