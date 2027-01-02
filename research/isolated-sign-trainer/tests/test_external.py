@@ -62,3 +62,51 @@ def test_without_split_seed_the_training_seed_sets_the_split(tmp_path, monkeypat
     single = _captured_runs(monkeypatch, ["train", "--data", str(data), "--out", str(tmp_path / "one"),
                                           "--seeds", "43", "--split-seed", "42"])
     assert single[-1][0].split_seed == 42
+
+
+# ── ablacja i metody bazowe ───────────────────────────────────────────────────────────────────
+
+import pytest  # noqa: E402
+
+from isolated_sign_trainer.baseline import knn_baselines  # noqa: E402
+from isolated_sign_trainer.data import preprocess_ablation  # noqa: E402
+from isolated_sign_trainer.preprocessing import (  # noqa: E402
+    Savitzky_Golay_filter, hands_activity, interpolate_position, preprocess, remove_static_frames,
+    resample_sequence,
+)
+
+
+def _moving_sequence(frames=40, seed=0):
+    rng = np.random.default_rng(seed)
+    return np.cumsum(rng.normal(0, 0.02, (frames, 144)), axis=0).astype(np.float32) + 0.5
+
+
+def test_ablation_without_skips_is_the_original_preprocessing():
+    seq = _moving_sequence()
+    assert np.array_equal(preprocess_ablation(seq), preprocess(seq))
+    manual = resample_sequence(Savitzky_Golay_filter(remove_static_frames(interpolate_position(hands_activity(seq)))),
+                               60)
+    assert np.allclose(preprocess_ablation(seq, ("normalization",)), manual)
+    assert preprocess_ablation(seq, ("normalization", "temporal_filter")).shape == (60, 144)
+    with pytest.raises(ValueError):
+        preprocess_ablation(seq, ("mirror",))
+
+
+def test_knn_baselines_on_separable_classes():
+    x = np.concatenate([np.zeros((4, 60, 144)), np.ones((4, 60, 144))]).astype(np.float32)
+    y = np.array([0] * 4 + [1] * 4)
+    assert knn_baselines(x, y, x + 0.1, y) == {"sequence": 1.0, "time_mean": 1.0}
+
+
+def test_softmax_ablation_trains_and_reports_both_accuracies(tmp_path):
+    from isolated_sign_trainer.train import TrainConfig, train
+
+    data = tmp_path / "data"
+    for g, gloss in enumerate(("do", "dobry")):
+        (data / gloss).mkdir(parents=True)
+        for i in range(6):
+            np.save(data / gloss / f"{i}.npy", _moving_sequence(seed=10 * g + i) + g)
+    metrics = train(TrainConfig(data=str(data), out=str(tmp_path / "run"), epochs=2, loss="softmax",
+                                preprocess_skip=("normalization",), p_train=2, k_train=2, p_val=2, k_val=1))
+    assert metrics["loss"] == "softmax" and metrics["preprocess_skip"] == ["normalization"]
+    assert 0.0 <= metrics["val_softmax_accuracy"] <= 1.0

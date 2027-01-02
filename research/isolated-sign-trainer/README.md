@@ -58,6 +58,7 @@ Dwa katalogi robocze, oba poza gitem:
 | `release` | zip do wydania GitHub `models` (pobiera je model-service przy pierwszym starcie) | pakiet albo `<język>.zip` | zasób `<język>.zip` w wydaniu |
 | `live` | test z kamerą w przeglądarce (strona + FastAPI) | przebieg albo pakiet | [CSV](#test-z-kamerą-live) w `runs/live/` |
 | `continuous-eval` | ocena rozpoznawania ciągłego: segmentacja po pauzie, segmentacja po ruchu, okno przesuwne | pakiet + zipy `sequences` z nagraniami kilku glos pod rząd | [wyniki](#ocena-ciągła-continuous-eval) w `--out` |
+| `baseline` | metody bazowe bez uczenia: 1-NN na przetworzonych sekwencjach | zbiór (ten sam podział 80/20 co `train`) | `--out/metrics.json` |
 | `external-eval` | walidacja na osobie spoza treningu: klipy izolowane i nagrania ciągłe, bez doboru na nich | przebieg albo pakiet + zipy nowej osoby + `best_params.json` z `continuous-eval` | [wyniki](#walidacja-na-osobie-spoza-treningu-external-eval) w `--out` |
 
 ## Scenariusze
@@ -86,6 +87,25 @@ uv run isolated-sign-trainer train --data data/dc/ASL-CUSTOM32-*.zip --out runs/
     --seeds 43 44 --split-seed 42
 uv run isolated-sign-trainer compare runs/asl-dc9/*/seed* --out runs/compare/asl-dc9-seeds
 ```
+
+Ablacja (Transformer, jeden element naraz, te same ziarna i podział) i metody bazowe bez uczenia:
+
+```bash
+ASL=data/dc/ASL-CUSTOM32-*.zip; A="--data $ASL --seeds 42 43 44 --split-seed 42"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-rec --rec-weight 0 --variant "bez rekonstrukcji"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-augment --no-augment --variant "bez augmentacji"
+uv run isolated-sign-trainer train $A --out runs/ablation/softmax --loss softmax --variant "softmax"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-norm --skip-preprocess normalization \
+    --variant "bez normalizacji"
+uv run isolated-sign-trainer train $A --out runs/ablation/no-filter --skip-preprocess temporal_filter \
+    --variant "bez filtracji czasowej"
+uv run isolated-sign-trainer baseline --data $ASL --out runs/ablation/baseline --split-seed 42
+uv run isolated-sign-trainer compare runs/asl-dc9/transformer/seed* runs/ablation/*/transformer/seed* \
+    --out runs/compare/ablation
+```
+
+W wariancie `softmax` `val_accuracy` to nadal 1-NN na osadzeniach (jak w pozostałych), a accuracy samego
+klasyfikatora jest w `metrics.json` jako `val_softmax_accuracy`.
 
 ### Wyniki do rozdziału 5: PJM i transfer z ASL
 
@@ -195,6 +215,11 @@ uv run isolated-sign-trainer train --data data/asl --out runs/asl
   jednym modelu albo ziarnie wyniki trafiają do `<out>/<model>/seed<n>/`, przy jednym prosto do `<out>/`.
 - `--folds k`: k-krotna walidacja krzyżowa (podział warstwowy po glosach) zamiast 80/20; każdy podział w
   `<out>/fold<i>/`.
+- `--loss softmax` (ablacja): warstwa liniowa i entropia krzyżowa na osadzeniu zamiast straty Multi-Similarity;
+  wybór epoki i `val_accuracy` nadal przez 1-NN, accuracy klasyfikatora w `val_softmax_accuracy`.
+- `--skip-preprocess normalization temporal_filter` (ablacja): pomija przesunięcie i skalowanie względem barków
+  albo usuwanie statycznych klatek z filtrem Savitzky-Golay (`preprocess_ablation` w `data.py`; `preprocessing.py`
+  zostaje kopią z `test_version`). Takiego enkodera `publish` nie przyjmie.
 - `--split-seed n`: ziarno podziału (80/20 albo fałdów), domyślnie równe ziarnu treningu. Stałe przy kilku
   `--seeds` daje te same dane walidacyjne we wszystkich przebiegach.
 - `--init <przebieg>`: dostrajanie z wag innego przebiegu.
@@ -235,6 +260,10 @@ poprzedni model tego języka.
 
 **`continuous-eval`**: `--package`, `--data P1=<zip> P2=<zip>` (nazwa protokołu i eksport `sequences`), `--out`,
 `--fps` (tempo strumienia, 12,5 jak w teście z kamerą), `--compare-fps` (domyślnie 30), `--methods`.
+
+**`baseline`**: `--data`, `--out`, `--split-seed` (42). 1-NN (odległość euklidesowa) na sekwencjach po pełnym
+przetwarzaniu wstępnym: cała sekwencja 60 × 144 spłaszczona do wektora (`val_accuracy_sequence`) i średnia po czasie
+(`val_accuracy_time_mean`).
 
 **`external-eval`**: `--package` (przebieg albo pakiet), `--out`, co najmniej jedno z `--isolated <zip>` i
 `--continuous <zip>`; przy `--continuous` też `--params` (`best_params.json` z `continuous-eval`, bierze ustawienia

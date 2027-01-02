@@ -17,6 +17,10 @@ def _train(args):
         "variant": args.variant,
     }.items() if v is not None}
     overrides["overwrite"] = args.overwrite
+    if args.loss:
+        overrides["loss"] = args.loss
+    if args.skip_preprocess:
+        overrides["preprocess_skip"] = tuple(args.skip_preprocess)
     if args.no_augment:
         overrides["augment"] = False
 
@@ -73,8 +77,18 @@ def main(argv=None):
     p.add_argument("--lr", type=float)
     p.add_argument("--rec-weight", type=float, help="waga straty rekonstrukcji (domyślnie 0.25)")
     p.add_argument("--no-augment", action="store_true")
+    p.add_argument("--loss", choices=["multi_similarity", "softmax"],
+                   help="ablacja: softmax = warstwa liniowa i entropia krzyżowa zamiast Multi-Similarity")
+    p.add_argument("--skip-preprocess", nargs="+", choices=["normalization", "temporal_filter"],
+                   help="ablacja: pomiń kroki przetwarzania wstępnego (takiego enkodera nie da się opublikować)")
     p.add_argument("--variant", help="nazwa wariantu w tabelach `compare` (domyślnie: model)")
     p.add_argument("--overwrite", action="store_true", help="nadpisz istniejące wyniki w katalogu przebiegu")
+
+    p = sub.add_parser("baseline", help="metody bazowe bez uczenia: 1-NN na przetworzonych sekwencjach "
+                                        "(ten sam podział 80/20 co train)")
+    p.add_argument("--data", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--split-seed", type=int, default=42)
 
     p = sub.add_parser("evaluate", help="ocena enkodera na innym zbiorze (indeks z tego zbioru, walidacja krzyżowa)")
     p.add_argument("--encoder", required=True, help="katalog przebiegu albo best_encoder.pt")
@@ -175,6 +189,9 @@ def main(argv=None):
             check_dataset(args.data)
     elif args.command == "train":
         _train(args)
+    elif args.command == "baseline":
+        from isolated_sign_trainer.baseline import baseline
+        baseline(args.data, args.out, args.split_seed)
     elif args.command == "evaluate":
         from isolated_sign_trainer.evaluate import evaluate
         if args.folds < 2:
