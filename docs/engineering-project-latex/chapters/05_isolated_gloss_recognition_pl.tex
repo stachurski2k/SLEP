@@ -16,9 +16,9 @@ z którego korzysta rozpoznawanie ze strumienia kamery
 (rozdział~\ref{chap:realtime-recognition}).
 
 W celu realizacji zadania przekształcania obrazu wideo na glosę, wprowadzonego w
-Rozdziale~\ref{chap:related-work} (Rysunek~\ref{fig:slt-problem-overview}), przyjmujemy podejście oparte na wyszukiwaniu:
-zamiast uczyć model stałego zbioru granic klas, uczymy przestrzeń osadzeń, w której
-przykłady tej samej glosy tworzą skupiska, a klasyfikację pozostawiamy etapowi
+Rozdziale~\ref{chap:related-work} (Rysunek~\ref{fig:slt-problem-overview}), przyjęto podejście oparte na wyszukiwaniu:
+zamiast stałego zbioru granic klas model uczy się przestrzeni osadzeń, w której
+przykłady tej samej glosy tworzą skupiska, a klasyfikację pozostawia się etapowi
 wyszukiwania najbliższych sąsiadów w tej przestrzeni. Takie sformułowanie lepiej radzi sobie
 ze zmiennością wewnątrzklasową niż klasyfikator softmax, naturalnie skaluje się
 do nowego słownictwa bez konieczności ponownego trenowania głowicy
@@ -230,7 +230,7 @@ czasowe jednocześnie (rysunek~\ref{fig:transformer-encoder}). Rysunek
 pokazuje kolejne etapy, od dołu. Do rzutowanych osadzeń klatek
 $x_1, \ldots, x_T$ dodawane są osadzenia pozycji $p_1, \ldots, p_T$. Bez nich
 model nie odróżniałby kolejności klatek, bo mechanizm uwagi traktuje
-sekwencję jak nieuporządkowany zbiór. W naszym modelu osadzenia pozycji są
+sekwencję jak nieuporządkowany zbiór. W zastosowanym modelu osadzenia pozycji są
 parametrami uczonymi razem z resztą sieci, a nie stałymi funkcjami
 sinusoidalnymi z oryginalnej architektury. Następnie $N$ razy powtarzany jest
 ten sam blok złożony z dwóch podwarstw: wielogłowej uwagi (Multi-Head
@@ -313,7 +313,7 @@ i geometrii osadzeń (podrozdział~\ref{sec:gloss-recognition-extension}).
 
 \subsubsection{Złożona funkcja straty}
 
-Aby narzucić pożądaną strukturę geometryczną przestrzeni osadzeń, przyjmujemy
+Aby narzucić pożądaną strukturę geometryczną przestrzeni osadzeń, przyjęto
 funkcję straty Multi-Similarity (MS) \cite{wang2019msloss} jako cel uczenia
 metrycznego. W przeciwieństwie do prostszych funkcji kontrastowych lub
 triplet loss, które rozpatrują pojedyncze pary lub trójki niezależnie,
@@ -417,10 +417,10 @@ Główną miarą jest accuracy 1-NN: każde nagranie walidacyjne otrzymuje etyki
 najbliższego osadzenia spośród nagrań treningowych, tak jak przy wyszukiwaniu
 w indeksie FAISS w działającym systemie. Każdy trening powtórzono trzykrotnie,
 z ziarnami losowości 42, 43 i 44, przy niezmienionym podziale danych; ziarno
-zmienia inicjalizację wag, skład partii i losowanie augmentacji. Wyniki podajemy
+zmienia inicjalizację wag, skład partii i losowanie augmentacji. Wyniki podano
 jako średnią i odchylenie standardowe ze wszystkich przebiegów.
 
-Stosujemy trzy podziały danych, coraz trudniejsze dla modelu:
+Zastosowano trzy podziały danych, coraz trudniejsze dla modelu:
 \begin{enumerate}
   \item \textbf{podział losowy w obrębie glosy} -- 80/20 dla ASL i 5-krotna
         walidacja krzyżowa dla mniejszego zbioru PJM; te same osoby migające,
@@ -434,7 +434,7 @@ Stosujemy trzy podziały danych, coraz trudniejsze dla modelu:
         ani epoki, ani parametrów.
 \end{enumerate}
 W podziałach 1 i 2 część walidacyjna służy zarówno do wyboru najlepszej epoki, jak
-i do raportowania wyniku, co może go zawyżać; dlatego dla PJM podajemy też accuracy
+i do raportowania wyniku, co może go zawyżać; dlatego dla PJM podano też accuracy
 w ostatniej epoce. Wynik podziału losowego jest górnym oszacowaniem skuteczności dla
 nowych osób, a kolejne podziały pokazują, ile z niej zostaje, gdy osoby migającej
 nie ma w treningu.
@@ -789,7 +789,7 @@ z nich nagrała wszystkie 7 glos: osoba A 49 klipów w 37 nagraniach, B 53 klipy
 w 9 nagraniach, C 70 klipów w 70 nagraniach, D 42 klipy w 16 nagraniach, a E 36 klipów
 w 36 nagraniach.
 
-Ze względu na niewielki rozmiar zbioru zamiast jednego podziału 80/20 stosujemy
+Ze względu na niewielki rozmiar zbioru zamiast jednego podziału 80/20 zastosowano
 5-krotną walidację krzyżową ze stratyfikacją względem glos: każdy klip jest raz
 w części walidacyjnej. Fałdy są wspólne dla wszystkich wariantów i ziaren, więc każdy
 trenowany wariant to 15 przebiegów (5 fałdów $\times$ 3 ziarna). Ponieważ autorzy
@@ -961,7 +961,7 @@ nagrało kilka osób, w tym osoby korzystające z systemu.
 \label{sec:gloss-recognition-final}
 
 Do rozpoznawania ze strumienia kamery (rozdział~\ref{chap:realtime-recognition})
-przekazujemy enkoder Transformer trenowany wyłącznie na PJM, czyli wariant (b). Wariant (c)
+przekazywany jest enkoder Transformer trenowany wyłącznie na PJM, czyli wariant (b). Wariant (c)
 nie jest od niego dokładniejszy w żadnym z trzech podziałów, a (b) nie wymaga
 wcześniejszego treningu na ASL. W rozdziale~\ref{chap:realtime-recognition} używany jest
 model (b) z jednego z pięciu fałdów walidacji krzyżowej (ziarno 42), ze słownikiem
