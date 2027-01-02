@@ -1367,7 +1367,7 @@ sprawdzają dopiero testy integracyjne, w których wszystkie elementy są prawdz
       \hline
       \raggedright Jednostkowe usługi rozpoznawania & \raggedright\texttt{src/\allowbreak model-service/\allowbreak tests} & 18 & \raggedright Endpointy i token administratora, podmiana i przywracanie modeli, okno przesuwne i faza migania na sztucznych punktach \tabularnewline
       \hline
-      \raggedright Integracyjne interfejsu z usługą rozpoznawania & \raggedright\texttt{tests/\allowbreak integration} & 51 & \raggedright Adresy wywoływane przez stronę lekcji, rozpoznawanie nagrań PJM (przesłanie nagrania i strumień), panel administratora, wzorce w MinIO, scenariusze w przeglądarce \tabularnewline
+      \raggedright Integracyjne interfejsu z usługą rozpoznawania & \raggedright\texttt{tests/\allowbreak integration} & 57 & \raggedright Adresy wywoływane przez stronę lekcji, rozpoznawanie nagrań PJM (przesłanie nagrania i strumień), panel administratora, wzorce w MinIO, scenariusze w przeglądarce \tabularnewline
       \hline
     \end{tabular}
   \end{minipage}
@@ -1386,6 +1386,44 @@ ogląda wzorzec, a po jego zakończeniu miga do kamery, którą jest nagranie
 z platformy do anotacji, i strona wyświetla informację o poprawnym znaku.
 Drugi scenariusz odmawia dostępu do kamery i sprawdza, że lekcji nie da się
 rozpocząć, a po nadaniu zgody kamera włącza się bez przeładowania strony.
+
+\textbf{Minimalne tempo strumienia.} Tempo wysyłania klatek zależy od łącza: strona
+wysyła kolejną klatkę dopiero po odpowiedzi na poprzednią. W próbie z wolnym łączem,
+przy ok. 2--3 klatkach na sekundę, glosy były rozpoznawane bardzo rzadko. Testy
+integracyjne odtwarzają więc cztery sekwencje glos z nagrań P1 i P2
+(podrozdział~\ref{sec:realtime-method}; 16 glos) przy tempie ograniczonym do 2--12,5
+klatek na sekundę. W odróżnieniu od oceny z podrozdziału~\ref{sec:realtime-performance}
+MediaPipe działa tu na serwerze na każdej wysłanej klatce, więc wynik obejmuje także
+śledzenie dłoni przy rzadkich klatkach (tabela~\ref{tab:edu-platform-rate}).
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{Rozpoznawanie sekwencji glos przez całą platformę przy ograniczonym tempie
+      strumienia (4 nagrania, 16 glos, model wdrożony).}
+    \label{tab:edu-platform-rate}
+    \begin{tabular}{p{3.4cm}p{1.3cm}p{1.3cm}p{1.3cm}p{1.3cm}p{1.3cm}p{1.3cm}}
+      \hline
+      \raggedright\textbf{Klatki na sekundę} & \textbf{2} & \textbf{3} & \textbf{5} & \textbf{7,5}
+      & \textbf{10} & \textbf{12,5} \tabularnewline
+      \hline
+      \raggedright Decyzje & 0 & 0 & 6 & 14 & 12 & 16 \tabularnewline
+      \raggedright WER & 1{,}00 & 1{,}00 & 0{,}69 & 0{,}12 & 0{,}25 & 0{,}12 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Przy 2 i 3 klatkach na sekundę platforma nie zgłosiła żadnej glosy, a przy 5 klatkach
+na sekundę tylko 6 z 16, choć sama metoda na dokładnie wyznaczonych punktach działa już
+od 5 klatek na sekundę (tabela~\ref{tab:realtime-rate}). Różnica wynika ze śledzenia
+dłoni przez MediaPipe przy rzadkich klatkach. Od 7,5 klatki na sekundę WER jest taki
+sam jak przy 12,5 klatki na sekundę. Minimalne tempo, przy którym platforma
+rozpoznaje znaki, wynosi więc ok. 7,5 klatki na sekundę; test integracyjny sprawdza,
+że od tego tempa WER nie przekracza $0{,}34$.
 
 Na wersji opisanej w pracy wszystkie testy kończą się powodzeniem. Aplikację
 kliencką sprawdzają dodatkowo analiza statyczna ESLint i kompilacja TypeScript

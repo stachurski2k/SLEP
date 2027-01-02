@@ -311,8 +311,9 @@ okna mają w obu protokołach praktycznie ten sam WER.
 tempie ok. 30 klatek na sekundę. Parametry w sekundach dają podobny wynik:
 WER okna wynosi $0{,}17$ (P1) i $0{,}16$ (P2), a okna w fazie migania
 $0{,}15$ i $0{,}14$. Pogarsza się tylko segmentacja po ruchu w P2 ($0{,}57$).
-Wyrażenie parametrów w sekundach sprawia więc, że ustawienie okien nie zależy
-od tempa strumienia.
+W badanym zakresie 12,5--30 klatek na sekundę wyrażenie parametrów w sekundach
+pozwala więc zachować jedno ustawienie okien; niższe tempa omawia
+podrozdział~\ref{sec:realtime-performance}.
 
 \subsection{Analiza decyzji}
 \label{sec:realtime-decisions}
@@ -602,6 +603,56 @@ jest MediaPipe; enkoder jest mały i GPU skraca decyzję tylko nieznacznie.
 Okno $1{,}2$~s oceniane co $0{,}16$~s oznacza ok. 6 wywołań enkodera na
 sekundę, czyli ok. 25--40~ms obliczeń na sekundę strumienia.
 
+\textbf{Minimalne tempo strumienia.} Tempo zależy w praktyce od łącza, więc
+sprawdzono, ile klatek na sekundę potrzebuje sama metoda. Okno w fazie migania
+z parametrami dobranymi przy 12,5 klatki na sekundę odtworzono na nagraniach P1
+i P2 oraz na nagraniach osoby spoza zespołu przy tempach od 2 do 30 klatek na
+sekundę, trzema modelami (tabela~\ref{tab:realtime-rate}). Punkty charakterystyczne
+wyznaczono przy pełnym tempie nagrania i tylko przerzedzono, więc wynik pokazuje
+wymagania samej metody przy poprawnym śledzeniu dłoni.
+
+\begin{center}
+  \begin{minipage}{\textwidth}
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \captionof{table}{WER okna w fazie migania w zależności od tempa strumienia, parametry dobrane
+      przy 12,5 klatki na sekundę; średnia $\pm$ odchylenie standardowe z trzech modeli (ziarna
+      42--44). Okno i krok to wartości po zaokrągleniu do całych klatek.}
+    \label{tab:realtime-rate}
+    \begin{tabular}{p{2.2cm}p{1.6cm}p{1.6cm}p{2.5cm}p{2.5cm}p{2.5cm}}
+      \hline
+      \raggedright\textbf{Klatki na sekundę} & \raggedright\textbf{Klatek w oknie}
+      & \raggedright\textbf{Krok oceny [s]} & \raggedright\textbf{P1} & \raggedright\textbf{P2}
+      & \raggedright\textbf{Osoba spoza zespołu} \tabularnewline
+      \hline
+      2    & 2  & 0,50 & 0{,}76\,$\pm$\,0{,}01 & 0{,}73\,$\pm$\,0{,}02 & 0{,}86\,$\pm$\,0{,}02 \tabularnewline
+      3    & 4  & 0,33 & 0{,}57\,$\pm$\,0{,}02 & 0{,}48\,$\pm$\,0{,}02 & 0{,}60\,$\pm$\,0{,}02 \tabularnewline
+      5    & 6  & 0,20 & 0{,}15\,$\pm$\,0{,}01 & 0{,}13\,$\pm$\,0{,}03 & 0{,}29\,$\pm$\,0{,}00 \tabularnewline
+      7,5  & 9  & 0,13 & 0{,}15\,$\pm$\,0{,}04 & 0{,}10\,$\pm$\,0{,}03 & 0{,}17\,$\pm$\,0{,}04 \tabularnewline
+      10   & 12 & 0,20 & 0{,}22\,$\pm$\,0{,}03 & 0{,}15\,$\pm$\,0{,}01 & 0{,}31\,$\pm$\,0{,}02 \tabularnewline
+      12,5 & 15 & 0,16 & 0{,}15\,$\pm$\,0{,}04 & 0{,}12\,$\pm$\,0{,}04 & 0{,}18\,$\pm$\,0{,}02 \tabularnewline
+      20   & 24 & 0,15 & 0{,}14\,$\pm$\,0{,}04 & 0{,}15\,$\pm$\,0{,}04 & 0{,}17\,$\pm$\,0{,}00 \tabularnewline
+      30   & 36 & 0,17 & 0{,}15\,$\pm$\,0{,}04 & 0{,}14\,$\pm$\,0{,}03 & 0{,}17\,$\pm$\,0{,}00 \tabularnewline
+      \hline
+    \end{tabular}
+  \end{minipage}
+\end{center}
+
+Poniżej 5 klatek na sekundę rozpoznawanie się załamuje: przy 3 klatkach na sekundę
+WER wynosi ok. $0{,}5$--$0{,}6$, a przy 2 ok. $0{,}75$. Błędy to prawie wyłącznie
+usunięcia. Okno zawiera wtedy tylko 2--4 klatki, a ocena zapada co $0{,}33$--$0{,}5$~s,
+więc trzy zgodne wyniki z czterech nie zbierają się w czasie trwania znaku, tak jak
+przy kroku $0{,}32$~s w tabeli~\ref{tab:realtime-ablation}. Od 5 klatek na sekundę
+WER mieści się w zakresie $0{,}10$--$0{,}31$, bez wyraźnego trendu. Gorszy wynik przy
+10 klatkach na sekundę wynika z zaokrąglenia kroku do dwóch klatek ($0{,}2$~s zamiast
+$0{,}16$~s), co opóźnia zbieranie zgodnych wyników. Metoda potrzebuje więc co
+najmniej ok. 5 klatek na sekundę przy poprawnie wyznaczonych punktach. Przy wolnym
+łączu MediaPipe dostaje jednak rzadsze klatki i gorzej śledzi dłonie: w testach całej
+platformy (podrozdział~\ref{sec:edu-platform-verification}) rozpoznawanie działa
+dopiero od ok. 7,5 klatki na sekundę.
+
 \subsection{Metoda wdrożona}
 \label{sec:realtime-final}
 
@@ -614,6 +665,7 @@ podrozdział~\ref{sec:realtime-errors}). Po tej metodzie można się spodziewać
 ok. $0{,}14$ dla osoby obecnej w treningu, której nagrania posłużyły do doboru
 parametrów, i ok.
 $0{,}17$--$0{,}21$ dla nowej osoby, przy decyzji ok. 1,0--1,4~s od początku znaku
-oraz ok. 30~ms obliczeń serwera na klatkę. Tę samą logikę realizuje usługa
+oraz ok. 30~ms obliczeń serwera na klatkę; wymaga strumienia co najmniej ok. 7,5
+klatki na sekundę. Tę samą logikę realizuje usługa
 rozpoznawania (\texttt{model-service}), z której korzysta platforma do nauki
 języka migowego opisana w rozdziale~\ref{chap:educational-platform}.
